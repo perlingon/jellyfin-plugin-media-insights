@@ -58,7 +58,7 @@ public class WebUiInjector : IHostedService
         var json = JsonSerializer.Serialize(new Dictionary<string, string?>
         {
             ["id"] = TransformationId,
-            ["fileNamePattern"] = "^index\\.html$",
+            ["fileNamePattern"] = "(^|[\\\\/])index\\.html$",
             ["callbackAssembly"] = typeof(WebUiInjector).Assembly.FullName,
             ["callbackClass"] = typeof(WebUiInjector).FullName,
             ["callbackMethod"] = nameof(TransformIndex),
