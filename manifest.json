@@ -1,0 +1,20 @@
+[
+  {
+    "guid": "6f0c3a1e-8d2b-4b7a-9c55-2e4f1d7a9b31",
+    "name": "Media Insights",
+    "description": "Uses the Claude API to write a critics' consensus, mood, heads-up, awards summary and trivia for films and series, and serves them through the Jellyfin API for third-party clients.",
+    "overview": "Critics' consensus, mood, awards and trivia for third-party clients",
+    "owner": "perlingon",
+    "category": "Metadata",
+    "versions": [
+      {
+        "version": "1.0.0.0",
+        "changelog": "First release: consensus, mood, heads-up, awards and Wikipedia trivia",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.0.0.0/MediaInsights_1.0.0.0_jellyfin-12.zip",
+        "checksum": "52700b9c6be54fbadabc1531d042ec7b",
+        "timestamp": "2026-12-03T21:13:40Z"
+      }
+    ]
+  }
+]
