@@ -66,19 +66,19 @@
         if (data.awards) insights.push('<p class="mi-line"><b>Awards:</b> ' + esc(data.awards) + '</p>');
 
         var hasTrivia = data.trivia && data.trivia.length;
-        var source = 'AI summary';
-        if (hasTrivia && data.triviaSource) {
-            source += ' \u00b7 Trivia: <a href="' + esc(data.triviaSource) + '" target="_blank" rel="noopener">Wikipedia</a> (CC BY-SA)';
-        }
-        source = '<p class="mi-source">' + source + '</p>';
+        var triviaSource = data.triviaSource
+            ? 'Source: <a href="' + esc(data.triviaSource) + '" target="_blank" rel="noopener">Wikipedia</a> (CC BY-SA)'
+            : 'AI summary';
 
         var html = '';
         if (insights.length) {
-            html += '<div class="detailSectionContent mi-insights"><h2 class="sectionTitle">Insights</h2>' + insights.join('') + (hasTrivia ? '' : source) + '</div>';
+            html += '<div class="detailSectionContent mi-insights"><h2 class="sectionTitle">Insights</h2>' + insights.join('') +
+                '<p class="mi-source">AI summary</p></div>';
         }
         if (hasTrivia) {
             html += '<div class="detailSectionContent mi-triviaSection"><h2 class="sectionTitle">Trivia</h2><ul class="mi-trivia">' +
-                data.trivia.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' + source + '</div>';
+                data.trivia.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' +
+                '<p class="mi-source">' + triviaSource + '</p></div>';
         }
         return html;
     }
