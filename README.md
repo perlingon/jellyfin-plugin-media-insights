@@ -116,3 +116,7 @@ Raise the number in `VERSION` (four parts, e.g. `1.0.1.0`) in the commit that
 should ship, with a commit message that says what changed. When it reaches
 `main`, GitHub builds the zip, publishes release `v1.0.1.0` and adds it to
 `manifest.json`; the commit message becomes the changelog Jellyfin shows.
+
+## License
+
+GPLv3, see [LICENSE](LICENSE).
