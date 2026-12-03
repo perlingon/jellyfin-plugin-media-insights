@@ -14,5 +14,6 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<ClaudeWriter>();
         serviceCollection.AddSingleton<InsightsGenerator>();
         serviceCollection.AddHostedService<Web.WebUiInjector>();
+        serviceCollection.AddTransient<Microsoft.AspNetCore.Hosting.IStartupFilter, Web.FreshIndexStartupFilter>();
     }
 }
