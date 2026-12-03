@@ -20,7 +20,7 @@ public class WebController : ControllerBase
     [HttpGet("insights.js")]
     [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public ContentResult GetScript() => Content(Script.Value, "application/javascript");
+    public ContentResult GetScript() => Content(Script.Value, "application/javascript; charset=utf-8");
 
     [HttpGet("config")]
     [Authorize]

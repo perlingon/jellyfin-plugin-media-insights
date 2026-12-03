@@ -5,17 +5,44 @@
     var cache = {};
     var configPromise = null;
 
+    function log() {
+        var a = Array.prototype.slice.call(arguments);
+        a.unshift('[MediaInsights]');
+        console.info.apply(console, a);
+    }
+    log('script loaded');
+
+    // Works with or without the legacy global ApiClient.
+    function token() {
+        try {
+            if (window.ApiClient && window.ApiClient.accessToken && window.ApiClient.accessToken()) return window.ApiClient.accessToken();
+        } catch (e) { }
+        try {
+            var creds = JSON.parse(localStorage.getItem('jellyfin_credentials') || '{}');
+            var servers = (creds.Servers || []).filter(function (s) { return s.AccessToken; });
+            if (servers.length) return servers[0].AccessToken;
+        } catch (e) { }
+        return null;
+    }
+
+    function url(path) {
+        var i = location.pathname.indexOf('/web/');
+        var base = i >= 0 ? location.pathname.substring(0, i) : '';
+        return location.origin + base + '/' + path;
+    }
+
     function config() {
         if (!configPromise) {
-            configPromise = fetch(ApiClient.getUrl('MediaInsights/web/config'), { headers: auth() })
-                .then(function (r) { return r.ok ? r.json() : { showInWebUi: false }; })
-                .catch(function () { return { showInWebUi: false }; });
+            configPromise = fetch(url('MediaInsights/web/config'), { headers: auth() })
+                .then(function (r) { return r.ok ? r.json() : { showInWebUi: false, status: r.status }; })
+                .catch(function (e) { return { showInWebUi: false, error: String(e) }; })
+                .then(function (c) { log('config', c); if (c.status === 401) configPromise = null; return c; });
         }
         return configPromise;
     }
 
     function auth() {
-        return { Authorization: 'MediaBrowser Token="' + ApiClient.accessToken() + '"' };
+        return { Authorization: 'MediaBrowser Token="' + token() + '"' };
     }
 
     function itemId() {
@@ -42,7 +69,7 @@
         }
         var source = 'AI summary';
         if (data.triviaSource && data.trivia && data.trivia.length) {
-            source += ' · Trivia: <a href="' + esc(data.triviaSource) + '" target="_blank" rel="noopener">Wikipedia</a> (CC BY-SA)';
+            source += ' \u00b7 Trivia: <a href="' + esc(data.triviaSource) + '" target="_blank" rel="noopener">Wikipedia</a> (CC BY-SA)';
         }
         parts.push('<p class="mi-source">' + source + '</p>');
         return '<h2 class="sectionTitle">Insights</h2>' + parts.join('');
@@ -71,29 +98,30 @@
             content.insertBefore(block, content.firstChild);
             return true;
         }
+        page.appendChild(block);
         return false;
     }
 
     function update() {
         var id = itemId();
         var page = document.querySelector('.itemDetailPage:not(.hide)') || document.querySelector('#itemDetailPage:not(.hide)');
-        if (!id || !page || !window.ApiClient) return;
+        if (!id || !page || !token()) return;
         var existing = page.querySelector('.mediaInsights');
         if (existing && existing.getAttribute('data-id') === id) return;
         if (existing) existing.remove();
 
         config().then(function (cfg) {
             if (!cfg.showInWebUi) return;
-            var p = cache[id] || (cache[id] = fetch(ApiClient.getUrl('MediaInsights/Items/' + id), { headers: auth() })
-                .then(function (r) { return r.ok ? r.json() : null; })
-                .catch(function () { return null; }));
+            var p = cache[id] || (cache[id] = fetch(url('MediaInsights/Items/' + id), { headers: auth() })
+                .then(function (r) { log('item', id, r.status); return r.ok ? r.json() : null; })
+                .catch(function (e) { log('item', id, String(e)); return null; }));
             p.then(function (data) {
                 if (!data || data.skip || itemId() !== id || page.querySelector('.mediaInsights')) return;
                 var block = document.createElement('div');
                 block.className = 'mediaInsights detailSection';
                 block.setAttribute('data-id', id);
                 block.innerHTML = render(data);
-                place(page, block);
+                log('shown', id, place(page, block) ? 'after overview' : 'not placed');
             });
         });
     }
@@ -101,4 +129,5 @@
     document.addEventListener('viewshow', function () { setTimeout(update, 300); });
     window.addEventListener('hashchange', function () { setTimeout(update, 300); });
     new MutationObserver(function () { update(); }).observe(document.body, { childList: true, subtree: true });
+    setTimeout(update, 500);
 })();
