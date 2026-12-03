@@ -85,7 +85,7 @@
 
     var style = document.createElement('style');
     style.textContent =
-        '.mediaInsights{margin:1.5em 0}' +
+        '.mediaInsights.detailSection{margin:1.5em 0;align-items:start}' +
         '.mediaInsights .mi-insights{grid-column:1 / 3}' +
         '.mediaInsights .mi-triviaSection{grid-column:3 / 5}' +
         '.mediaInsights .mi-label{display:inline-block;font-size:.8em;text-transform:uppercase;letter-spacing:.05em;opacity:.8;border:1px solid currentColor;border-radius:4px;padding:.1em .5em;margin-bottom:.5em}' +
