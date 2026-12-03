@@ -14,7 +14,9 @@ namespace Jellyfin.Plugin.MediaInsights.Web;
 public class WebUiInjector : IHostedService
 {
     private const string TransformationId = "5c1d8e57-6a52-4f0e-9b8a-1f2b6d3c7e44";
-    private const string ScriptTag = "<script plugin=\"MediaInsights\" src=\"../MediaInsights/web/insights.js\" defer></script>";
+    // The version in the URL makes browsers fetch the script again after an update.
+    private static readonly string ScriptTag = "<script plugin=\"MediaInsights\" src=\"../MediaInsights/web/insights.js?v="
+        + typeof(WebUiInjector).Assembly.GetName().Version + "\" defer></script>";
 
     private readonly ILogger<WebUiInjector> _logger;
 

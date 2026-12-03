@@ -50,7 +50,7 @@ System.Xml.Linq.XDocument.Parse(text);
 Check(true, "nfo is still valid XML");
 
 var html = Jellyfin.Plugin.MediaInsights.Web.WebUiInjector.TransformIndex(new() { Contents = "<html><body><div></div></body></html>" });
-Check(html.Contains("insights.js\" defer></script></body>"), "script added before </body>");
+Check(html.Contains("insights.js?v=") && html.Contains("\" defer></script></body>"), "script added before </body>");
 Check(Jellyfin.Plugin.MediaInsights.Web.WebUiInjector.TransformIndex(new() { Contents = html }) == html, "script added once");
 Check(Jellyfin.Plugin.MediaInsights.Web.WebUiInjector.TransformIndex(new() { Contents = "push([1]);" }) == "push([1]);", "non-HTML file left alone");
 Check(typeof(Jellyfin.Plugin.MediaInsights.Plugin).Assembly.GetManifestResourceNames().Contains("Jellyfin.Plugin.MediaInsights.Web.insights.js"), "web script embedded");
