@@ -74,10 +74,10 @@
 
         var html = '';
         if (insights.length) {
-            html += '<div class="detailSectionContent"><h2 class="sectionTitle">Insights</h2>' + insights.join('') + (hasTrivia ? '' : source) + '</div>';
+            html += '<div class="detailSectionContent mi-insights"><h2 class="sectionTitle">Insights</h2>' + insights.join('') + (hasTrivia ? '' : source) + '</div>';
         }
         if (hasTrivia) {
-            html += '<div class="detailSectionContent"><h2 class="sectionTitle">Trivia</h2><ul class="mi-trivia">' +
+            html += '<div class="detailSectionContent mi-triviaSection"><h2 class="sectionTitle">Trivia</h2><ul class="mi-trivia">' +
                 data.trivia.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' + source + '</div>';
         }
         return html;
@@ -85,7 +85,9 @@
 
     var style = document.createElement('style');
     style.textContent =
-        '.mediaInsights{margin:1.5em 0;max-width:60em}' +
+        '.mediaInsights{margin:1.5em 0}' +
+        '.mediaInsights .mi-insights{grid-column:1 / 3}' +
+        '.mediaInsights .mi-triviaSection{grid-column:3 / 5}' +
         '.mediaInsights .mi-label{display:inline-block;font-size:.8em;text-transform:uppercase;letter-spacing:.05em;opacity:.8;border:1px solid currentColor;border-radius:4px;padding:.1em .5em;margin-bottom:.5em}' +
         '.mediaInsights .mi-consensus{font-size:1.05em;line-height:1.5}' +
         '.mediaInsights .mi-line{margin:.3em 0}' +
