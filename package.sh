@@ -2,11 +2,11 @@
 # Builds the plugin and zips it for manual install.
 set -e
 cd "$(dirname "$0")"
-VERSION=1.0.0.0
+VERSION=${VERSION:-1.0.0.0}
 rm -rf dist && mkdir -p dist
 build() { # framework abi
   out=dist/build-$1
-  dotnet publish src/Jellyfin.Plugin.MediaInsights -c Release -f "$1" -o "$out" >/dev/null
+  dotnet publish src/Jellyfin.Plugin.MediaInsights -c Release -f "$1" -o "$out" -p:AssemblyVersion="$VERSION" -p:FileVersion="$VERSION" >/dev/null
   rm -f "$out"/*.pdb
   cat > "$out/meta.json" <<JSON
 {

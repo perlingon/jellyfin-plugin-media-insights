@@ -71,7 +71,18 @@ is CC BY-SA, so show it as a source line ("Trivia: Wikipedia") with the trivia.
 
 ## Install
 
-1. Download the zip for your Jellyfin version.
+### From the plugin repository (recommended)
+
+1. Dashboard → Plugins → Repositories (Catalog → ⚙ in Jellyfin 12) → add
+   `https://raw.githubusercontent.com/perlingon/jellyfin-plugin-media-insights/main/manifest.json`
+2. Catalog → Media Insights → Install, then restart Jellyfin.
+3. Dashboard → Plugins → Media Insights: enter a Claude API key.
+
+New versions then show up as updates in Jellyfin.
+
+### By hand
+
+1. Download the zip from Releases.
 2. Unzip it into Jellyfin's plugin folder as `MediaInsights_1.0.0.0`
    (on Unraid with the official container usually
    `/mnt/user/appdata/jellyfin/config/plugins/` or `…/data/plugins/`).
@@ -99,7 +110,15 @@ Locally, with the .NET 10 SDK:
 dotnet run --project tests/MediaInsights.Tests  # self-checks
 ```
 
-Bump `<AssemblyVersion>` in the .csproj and `VERSION` in package.sh together.
+### Releasing a version
+
+```sh
+git tag -a v1.0.1 -m "What changed, in one line"
+git push origin v1.0.1
+```
+
+GitHub then builds the zip, publishes a release and adds the version to
+`manifest.json` (the tag message becomes the changelog Jellyfin shows).
 
 ## Cost
 
