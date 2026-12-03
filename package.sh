@@ -2,7 +2,7 @@
 # Builds the plugin and zips it for manual install.
 set -e
 cd "$(dirname "$0")"
-VERSION=${VERSION:-1.0.0.0}
+VERSION=${VERSION:-$(cat VERSION)}
 rm -rf dist && mkdir -p dist
 build() { # framework abi
   out=dist/build-$1

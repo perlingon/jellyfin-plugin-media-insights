@@ -1,9 +1,12 @@
 name: Build
 
+# Every push to main builds and checks the plugin. When the version in the
+# VERSION file has no release yet, the push also publishes one and adds it to
+# manifest.json, so Jellyfin offers it as an update.
+
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -20,36 +23,30 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Self-checks
         run: dotnet run --project tests/MediaInsights.Tests
-      - name: Version
-        run: |
-          if [ "${GITHUB_REF_TYPE}" = tag ]; then
-            v="${GITHUB_REF_NAME#v}"
-            # Jellyfin versions have four parts: v1.2.3 -> 1.2.3.0
-            while [ "$(echo "$v" | tr -cd . | wc -c)" -lt 3 ]; do v="$v.0"; done
-            echo "VERSION=$v" >> "$GITHUB_ENV"
-          fi
       - name: Package
         run: sh package.sh
       - uses: actions/upload-artifact@v4
         with:
           name: MediaInsights
           path: dist/*.zip
-      - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Release a new version
+        if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[skip release]')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --title "$GITHUB_REF_NAME" --generate-notes
-      - name: Add the release to manifest.json
-        if: startsWith(github.ref, 'refs/tags/v')
         run: |
+          version=$(cat VERSION)
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag is already released"
+            exit 0
+          fi
           zip=$(ls dist/*.zip)
-          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/$(basename "$zip")"
-          notes=$(git tag -l --format='%(contents:subject)' "$GITHUB_REF_NAME")
-          git fetch --depth=1 origin main
-          git checkout -B main origin/main
-          python3 scripts/update-manifest.py "$zip" "$VERSION" "$url" "$notes"
+          notes=$(git log -1 --format=%s)
+          gh release create "$tag" "$zip" --target "$GITHUB_SHA" --title "$tag" --notes "$notes"
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/$(basename "$zip")"
+          python3 scripts/update-manifest.py "$zip" "$version" "$url" "$notes"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add manifest.json
-          git commit -m "manifest.json: add $VERSION [skip ci]"
-          git push origin main
+          git commit -m "manifest.json: add $version [skip release]"
+          git push origin HEAD:main

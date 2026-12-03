@@ -112,16 +112,7 @@ dotnet run --project tests/MediaInsights.Tests  # self-checks
 
 ### Releasing a version
 
-```sh
-git tag -a v1.0.1 -m "What changed, in one line"
-git push origin v1.0.1
-```
-
-GitHub then builds the zip, publishes a release and adds the version to
-`manifest.json` (the tag message becomes the changelog Jellyfin shows).
-
-## Cost
-
-Each title is two Claude calls: a small one that draws trivia out of the
-Wikipedia sections, and one
-that writes the texts with up to five web searches.
+Raise the number in `VERSION` (four parts, e.g. `1.0.1.0`) in the commit that
+should ship, with a commit message that says what changed. When it reaches
+`main`, GitHub builds the zip, publishes release `v1.0.1.0` and adds it to
+`manifest.json`; the commit message becomes the changelog Jellyfin shows.
