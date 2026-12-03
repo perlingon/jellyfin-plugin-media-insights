@@ -53,7 +53,6 @@ var html = Jellyfin.Plugin.MediaInsights.Web.WebUiInjector.TransformIndex(new() 
 Check(html.Contains("insights.js\" defer></script></body>"), "script added before </body>");
 Check(Jellyfin.Plugin.MediaInsights.Web.WebUiInjector.TransformIndex(new() { Contents = html }) == html, "script added once");
 Check(Jellyfin.Plugin.MediaInsights.Web.WebUiInjector.TransformIndex(new() { Contents = "push([1]);" }) == "push([1]);", "non-HTML file left alone");
-Check(System.Text.RegularExpressions.Regex.IsMatch("index.html", @"(^|[\\/])index\.html$") && System.Text.RegularExpressions.Regex.IsMatch("/jellyfin/jellyfin-web/index.html", @"(^|[\\/])index\.html$") && !System.Text.RegularExpressions.Regex.IsMatch("session-login-index-html.abc.chunk.js", @"(^|[\\/])index\.html$"), "pattern matches index.html only");
 Check(typeof(Jellyfin.Plugin.MediaInsights.Plugin).Assembly.GetManifestResourceNames().Contains("Jellyfin.Plugin.MediaInsights.Web.insights.js"), "web script embedded");
 var store = new InsightsStore(new FakePaths(dir.FullName), NullLogger<InsightsStore>.Instance);
 var back = store.ReadNfo(nfo)!;

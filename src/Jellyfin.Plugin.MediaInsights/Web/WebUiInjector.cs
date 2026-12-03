@@ -58,7 +58,11 @@ public class WebUiInjector : IHostedService
         var json = JsonSerializer.Serialize(new Dictionary<string, string?>
         {
             ["id"] = TransformationId,
-            ["fileNamePattern"] = "(^|[\\\\/])index\\.html$",
+            // Must be exactly "index.html": File Transformation runs only the first pattern
+            // that matches a path (exact key first), so a different pattern for index.html is
+            // skipped when another plugin already registered "index.html". The pattern also
+            // matches some .js chunks; TransformIndex leaves anything without </body> alone.
+            ["fileNamePattern"] = "index.html",
             ["callbackAssembly"] = typeof(WebUiInjector).Assembly.FullName,
             ["callbackClass"] = typeof(WebUiInjector).FullName,
             ["callbackMethod"] = nameof(TransformIndex),
