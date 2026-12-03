@@ -58,7 +58,7 @@ public class WebUiInjector : IHostedService
         var json = JsonSerializer.Serialize(new Dictionary<string, string?>
         {
             ["id"] = TransformationId,
-            ["fileNamePattern"] = "index.html",
+            ["fileNamePattern"] = "^index\\.html$",
             ["callbackAssembly"] = typeof(WebUiInjector).Assembly.FullName,
             ["callbackClass"] = typeof(WebUiInjector).FullName,
             ["callbackMethod"] = nameof(TransformIndex),
@@ -82,8 +82,9 @@ public class WebUiInjector : IHostedService
             return html;
         }
 
+        // Only touch a real HTML page; never append to anything else.
         var end = html.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
-        return end < 0 ? html + ScriptTag : html.Insert(end, ScriptTag);
+        return end < 0 ? html : html.Insert(end, ScriptTag);
     }
 }
 
