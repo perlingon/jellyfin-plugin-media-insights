@@ -1,0 +1,100 @@
+# Brief: short critical summaries for a Jellyfin library
+
+For one film or series, write short texts that media apps show on its detail page.
+Write everything **in your own words**. Never quote or copy Rotten Tomatoes, IMDb or any other source.
+
+## Consensus, label, mood, heads-up
+
+- **Consensus:** 3–5 short sentences on how critics received it. Snappy and concrete. Lead with what works.
+- **Label** (optional): `reappraised` if it was panned at release but has since found an audience or been re-evaluated; `cult favourite` if it has become a cult film; for series also `ended early` (cancelled before the story was done).
+- **Mood:** one line about the headspace it suits. Start from one of these, with small variations allowed:
+  - focused and contemplative
+  - heavy and gripping
+  - calm and receptive
+  - tense and gripping
+  - light escape
+  - popcorn and switching your brain off
+  For series, a hint at the format is welcome ("light escape, one episode at a time").
+- **Heads-up** (only when needed): one line that signals the gap between how it looks and how it feels, or how heavy it is. Don't name specific events or themes in detail. Use it where tone, title or poster could mislead, or where it is much heavier than expected. Example: "Harder to watch than the title's dark humour suggests." For series, also usable when the show ends on an unresolved cliffhanger because it was cancelled.
+
+## Trivia
+
+Up to 3 snippets, each one or two short sentences. You get candidates drawn from the title's Wikipedia article (production, background, design, music and similar sections), already ranked by what they are about. Pick the most interesting ones and rewrite them in your own words.
+
+What makes a good trivia:
+- Most of all: it says something about what the film is about, its themes or its world (e.g. a heist film about surveillance, made while the FBI was really watching people). Look for this first.
+- It changes how you see the film: after reading it, you look at a scene, a costume, a prop or a line differently on the next watch.
+- It hides in plain sight: a hidden detail or easter egg you can look for yourself on the next watch, like the hidden drawings in Disney films. These are among the best trivia.
+- It surprises: you couldn't have guessed it. Numbers, budgets, release dates, box office and lists of who auditioned don't count.
+- It has a person or a small story in it, not just a fact.
+- It is about the film itself. Skip trivia that is mostly about events outside the film (premieres, fans, the cast's private lives, marketing), however moving or popular.
+- The three together cover different things, e.g. one on design, one on a line or scene, one on how something was made.
+
+Selection rules (the code already enforces the hard ones; follow them anyway):
+- At most 3 trivia.
+- Candidates are sorted by kind (hidden details and themes first, off-screen stories last). Use that as the starting order, then move these up:
+  - things you can see or hear in the film itself (a design choice, a costume, a look, how something on screen was done), e.g. "In the 1984 film every Harkonnen had red hair; here they are all bald."
+  - filmmaking innovations and clever technical solutions (cameras, effects, sound, makeup, sets).
+- A person who keeps coming up in the trivia (`prominent_person`, e.g. the composer on Dune) is part of the film's story. One trivia about them is welcome even if it is behind the scenes, and can beat an on-screen detail.
+- Of several trivia about the same person, pick the one that shows up in the film (something you see or hear).
+- At most one trivia per person (actor, director, composer, crew member, or anyone else named). If two good items are about the same person, keep the stronger and take the next candidate about someone or something else.
+- Each trivia is at most 40 words. A strong candidate that is longer (`needs_shortening`) is not ruled out: cut it down to 40 words, keeping the core fact and dropping side details and quotes.
+- Director trivia (`about_director`: the first sentence names the director) is only allowed if it is NOT about: awards won, release details, casting, pre-production, or the director's other films. A director trivia about something on screen or how it was made is fine. When shortening any trivia, drop side mentions of the director's other films.
+- If the director also acts in the film (`director_also_acts`), trivia about the acting role (the character, the performance, the costume) is not director trivia and the director rule doesn't apply to it.
+- Refer to cast members by surname only (Butler, not Austin Butler). The candidates already do this.
+- After those, prefer production stories, casting, filming locations, records and notable firsts.
+- Avoid spoilers as far as you can, even if nothing is marked as a spoiler. A spoiler is anything decisive that gives away a turn in the film you wouldn't want to know beforehand: who dies, who someone really is, who returns or appears late, a twist, how it ends, or that something expected is held back. That includes hints that let the viewer work it out ("kept off screen until the last scene", "the original ending had him escape").
+- When in doubt, leave it out. A trivia about how something was made or looks is fine; one that tells you what happens or when, is not.
+- Skip items that are only about mistakes/goofs, minor crew trivia, or that need the film fresh in mind to make sense.
+- Never add trivia that isn't in the candidates. You may combine two candidates into one trivia when together they make the point (e.g. a fact plus the release date that gives it weight).
+
+How many (0–3):
+- Each trivia must pass a bar on its own: it is about the film itself AND it either changes how you see the film or genuinely surprises. A trivia that only fills a slot fails.
+- Take as many as pass, up to 3. One great trivia beats three ordinary ones. Zero is a normal outcome, especially for films with few candidates.
+- Never lower the bar to reach three, and never pick something weak just because the list is short.
+- Typical fails: an actor's last or first film, release dates, who dated whom, dubbing credits, the source novel's other books, the director's other films, links to other movies with no visible connection.
+
+## Awards
+
+One snippet of 1–2 sentences summarising major wins and nominations (Oscars, BAFTA, Golden Globes, Cannes/Berlin/Venice, Guldbagge, Emmys for series). Lead with wins. When award data from Wikidata is provided, write from that data. If it's missing or thin, you may check with web search. Leave it empty if there is nothing notable or you're unsure.
+
+## Rules
+
+- **Mostly negative reception, with no reappraisal:** set `skip` to `negative` and leave the other fields empty.
+- **Mixed or polarising:** write the text. Lead with the positives, and turn the weaknesses into a cheeky wink rather than a judgement ("trades nuance for slasher chases in the second half, and isn't sorry").
+- **Reception you don't know well enough** (obscure, very new, little coverage) even after a web search: set `skip` to `unknown`. Never invent a critical reception.
+- **Series:** write about the show as a whole. If seasons were received very differently, say so in one sentence.
+- **Never spoil the plot.**
+- **Language:** English.
+
+## Examples of the right tone and length
+
+**Hunt for the Wilderpeople** (2016)
+Consensus: A city kid. A grumpy foster uncle. The New Zealand bush. Taika Waititi's adventure is funny, warm and full of odd characters. Critics loved the mix of deadpan and heart.
+Mood: light escape. Perfect when you need cheering up.
+
+**Nitram** (2021)
+Consensus: A portrait of the man behind Australia's worst mass shooting. Restrained, unsettling, never sensational. Caleb Landry Jones won at Cannes for a frighteningly real performance.
+Mood: focused and heavy. Not to enjoy, but to remember.
+Heads-up: the dread builds slowly and stays with you long after.
+
+**Halloween Ends** (2022), label: reappraised
+Consensus: The bravest film in the trilogy, and the most divisive. Instead of one last round of Michael versus Laurie, it gambles on a dark story about how evil spreads through a small town. Many fans felt cheated of their showdown, but more and more have come to appreciate it as an odd, melancholy ending that refused to play it safe.
+Mood: horror with an open mind, not for nostalgia.
+
+**The Zone of Interest** (2023)
+Consensus: Jonathan Glazer's portrait of a German family's idyllic garden life is one of the most unsettling films of the decade. Everything is shown with cold distance; nothing is explained. The sound design does what the images refuse to. Critics called it a masterpiece of restraint.
+Mood: focused and contemplative. Demands your full attention, and silence in the room.
+Heads-up: quieter on the surface than anything you've seen, and more horrifying underneath.
+
+**Dune: Part Two** (2024)
+Consensus: Villeneuve finishes what Part One started, and goes bigger. Sandworm rides, an arena shot in eerie black-and-white infrared and Hans Zimmer's thundering score make it a true big-screen event. Austin Butler's Feyd-Rautha steals every scene he's in. Critics loved how it turns a hero's rise into something darker and more unsettling.
+Mood: Tense and gripping. Big screen, loud sound, full attention.
+Trivia: Butler shaved off his eyebrows for Feyd-Rautha, and based his voice on Skarsgård's Baron. / The release was pushed from November 2023 to March 2024 because of the Hollywood actors' strike.
+Awards: Won two Oscars, for Best Sound and Best Visual Effects, out of five nominations including Best Picture.
+
+**Adopt a Highway** (2019)
+Consensus: Ethan Hawke carries Logan Marshall-Green's small, quiet debut. He plays a man out after 21 years in prison, meeting a world that moved on without him. Tender, patient and kind. The story is slight and knows it, leaning on Hawke's face rather than on plot.
+Mood: Calm and receptive. A short, gentle evening film.
+Heads-up: Lonelier and more melancholy than the warm poster suggests.
+Trivia: The feature directing debut of actor Logan Marshall-Green, who also wrote the script.

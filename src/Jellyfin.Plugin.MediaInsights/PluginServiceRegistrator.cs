@@ -1,0 +1,17 @@
+using Jellyfin.Plugin.MediaInsights.Generation;
+using MediaBrowser.Controller;
+using MediaBrowser.Controller.Plugins;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Jellyfin.Plugin.MediaInsights;
+
+public class PluginServiceRegistrator : IPluginServiceRegistrator
+{
+    public void RegisterServices(IServiceCollection serviceCollection, IServerApplicationHost applicationHost)
+    {
+        serviceCollection.AddSingleton<InsightsStore>();
+        serviceCollection.AddSingleton<Sources>();
+        serviceCollection.AddSingleton<ClaudeWriter>();
+        serviceCollection.AddSingleton<InsightsGenerator>();
+    }
+}

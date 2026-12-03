@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Media Insights</title>
+</head>
+<body>
+<div id="MediaInsightsConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary">
+            <h2>Media Insights</h2>
+            <p>Writes a short critics' consensus, a mood line, a heads-up when the tone could surprise, an awards summary and up to three trivia items for your films and series, using Claude. The texts are stored in each title's .nfo file and served at <code>GET /MediaInsights/Items/{itemId}</code> so that other apps can show them.</p>
+            <p>New titles are picked up by the scheduled task <i>Generate media insights</i> (Dashboard &gt; Scheduled Tasks).</p>
+            <form id="MediaInsightsConfigForm">
+                <h3>Claude</h3>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="ApiKey">API key</label>
+                    <input id="ApiKey" name="ApiKey" type="password" is="emby-input" autocomplete="off" />
+                    <div class="fieldDescription">From console.anthropic.com. Leave empty to use the ANTHROPIC_API_KEY environment variable of the server.</div>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="Model">Model</label>
+                    <input id="Model" name="Model" type="text" is="emby-input" />
+                </div>
+                <div class="selectContainer">
+                    <label class="selectLabel" for="Effort">Effort</label>
+                    <select is="emby-select" id="Effort" name="Effort" class="emby-select-withcolor emby-select">
+                        <option value="low">Low</option>
+                        <option value="medium">Medium</option>
+                        <option value="high">High</option>
+                        <option value="max">Max</option>
+                    </select>
+                    <div class="fieldDescription">Higher effort writes more carefully and costs more.</div>
+                </div>
+
+                <h3>Titles</h3>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label"><input id="EnableMovies" type="checkbox" is="emby-checkbox" /><span>Films</span></label>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label"><input id="EnableSeries" type="checkbox" is="emby-checkbox" /><span>Series</span></label>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="TitlesPerRun">Titles per run</label>
+                    <input id="TitlesPerRun" type="number" min="1" is="emby-input" />
+                    <div class="fieldDescription">Newest titles first. The rest is picked up on the next run.</div>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="RetryUnknownDays">Retry unknown titles after (days)</label>
+                    <input id="RetryUnknownDays" type="number" min="1" is="emby-input" />
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label"><input id="WriteToNfo" type="checkbox" is="emby-checkbox" /><span>Write the texts into the .nfo files</span></label>
+                    <div class="fieldDescription checkboxFieldDescription">A copy is always kept in the plugin's own folder.</div>
+                </div>
+
+                <h3>Sources</h3>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label"><input id="FetchWikipediaTrivia" type="checkbox" is="emby-checkbox" /><span>Draw trivia from Wikipedia</span></label>
+                    <div class="fieldDescription checkboxFieldDescription">From the production, background, design, music and similar sections of the title's English Wikipedia article (CC BY-SA). The article link is returned as triviaSource for attribution.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label"><input id="FetchWikidataAwards" type="checkbox" is="emby-checkbox" /><span>Fetch awards from Wikidata</span></label>
+                </div>
+
+                <h3>Trivia ranking</h3>
+                <p class="fieldDescription">Each candidate scores the boost for what it is about. Claude then picks 0 to 3 that pass the quality bar.</p>
+                <div class="inputContainer"><label class="inputLabel inputLabelUnfocused" for="TriviaMaxWords">Max words per trivia</label><input id="TriviaMaxWords" type="number" min="10" is="emby-input" /></div>
+                <div class="inputContainer"><label class="inputLabel inputLabelUnfocused" for="BoostHiddenDetail">Boost: hidden details and easter eggs</label><input id="BoostHiddenDetail" type="number" step="0.1" is="emby-input" /></div>
+                <div class="inputContainer"><label class="inputLabel inputLabelUnfocused" for="BoostTheme">Boost: what the film is about</label><input id="BoostTheme" type="number" step="0.1" is="emby-input" /></div>
+                <div class="inputContainer"><label class="inputLabel inputLabelUnfocused" for="BoostOnScreen">Boost: on screen</label><input id="BoostOnScreen" type="number" step="0.1" is="emby-input" /></div>
+                <div class="inputContainer"><label class="inputLabel inputLabelUnfocused" for="BoostCraft">Boost: craft</label><input id="BoostCraft" type="number" step="0.1" is="emby-input" /></div>
+                <div class="inputContainer"><label class="inputLabel inputLabelUnfocused" for="BoostProduction">Boost: production</label><input id="BoostProduction" type="number" step="0.1" is="emby-input" /></div>
+                <div class="inputContainer"><label class="inputLabel inputLabelUnfocused" for="BoostFranchise">Boost: franchise</label><input id="BoostFranchise" type="number" step="0.1" is="emby-input" /></div>
+                <div class="inputContainer"><label class="inputLabel inputLabelUnfocused" for="BoostOffScreen">Boost: off screen</label><input id="BoostOffScreen" type="number" step="0.1" is="emby-input" /></div>
+                <div class="inputContainer"><label class="inputLabel inputLabelUnfocused" for="TriviaProminentBoost">Boost: people who come up again and again</label><input id="TriviaProminentBoost" type="number" step="0.1" is="emby-input" /></div>
+
+                <div>
+                    <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>Save</span></button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <script type="text/javascript">
+        (function () {
+            var pluginId = '6f0c3a1e-8d2b-4b7a-9c55-2e4f1d7a9b31';
+            var text = ['ApiKey', 'Model', 'Effort'];
+            var numbers = ['TitlesPerRun', 'RetryUnknownDays', 'TriviaMaxWords',
+                'BoostHiddenDetail', 'BoostTheme', 'BoostOnScreen', 'BoostCraft', 'BoostProduction',
+                'BoostFranchise', 'BoostOffScreen', 'TriviaProminentBoost'];
+            var checks = ['EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards'];
+            var page = document.querySelector('#MediaInsightsConfigPage');
+
+            page.addEventListener('pageshow', function () {
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    text.concat(numbers).forEach(function (k) { page.querySelector('#' + k).value = config[k]; });
+                    checks.forEach(function (k) { page.querySelector('#' + k).checked = config[k]; });
+                    Dashboard.hideLoadingMsg();
+                });
+            });
+
+            page.querySelector('#MediaInsightsConfigForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    text.forEach(function (k) { config[k] = page.querySelector('#' + k).value; });
+                    numbers.forEach(function (k) { config[k] = parseFloat(page.querySelector('#' + k).value); });
+                    checks.forEach(function (k) { config[k] = page.querySelector('#' + k).checked; });
+                    ApiClient.updatePluginConfiguration(pluginId, config).then(Dashboard.processPluginConfigurationUpdateResult);
+                });
+                return false;
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>

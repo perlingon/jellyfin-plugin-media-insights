@@ -1,0 +1,223 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using MediaBrowser.Common.Configuration;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.TV;
+using Microsoft.Extensions.Logging;
+
+namespace Jellyfin.Plugin.MediaInsights.Generation;
+
+/// <summary>
+/// Reads and writes insights. The .nfo file next to the media is the source of
+/// truth (a &lt;mediainsights&gt; block; Jellyfin keeps unknown elements when
+/// it rewrites an nfo). A JSON copy in the plugin's data folder covers titles
+/// without an nfo.
+/// </summary>
+public partial class InsightsStore
+{
+    public const string BlockTag = "mediainsights";
+
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private readonly string _dataDir;
+    private readonly ILogger<InsightsStore> _logger;
+
+    public InsightsStore(IApplicationPaths paths, ILogger<InsightsStore> logger)
+    {
+        _dataDir = Path.Combine(paths.PluginConfigurationsPath, "MediaInsights", "items");
+        _logger = logger;
+    }
+
+    [GeneratedRegex(@"\s*<mediainsights\b[^>]*?(/>|>.*?</mediainsights>)", RegexOptions.Singleline)]
+    private static partial Regex BlockRegex();
+
+    [GeneratedRegex(@"</(movie|tvshow)>\s*$")]
+    private static partial Regex RootEndRegex();
+
+    public static string? NfoPath(BaseItem item)
+    {
+        if (string.IsNullOrEmpty(item.Path))
+        {
+            return null;
+        }
+
+        IEnumerable<string> candidates = item is Series
+            ? new[] { Path.Combine(item.Path, "tvshow.nfo") }
+            : new[]
+            {
+                Path.ChangeExtension(item.Path, ".nfo"),
+                Path.Combine(Path.GetDirectoryName(item.Path) ?? string.Empty, "movie.nfo"),
+                Path.Combine(item.Path, "movie.nfo"), // DVD/BD folder
+            };
+        return candidates.FirstOrDefault(File.Exists);
+    }
+
+    public Insights? Read(BaseItem item)
+    {
+        var nfo = NfoPath(item);
+        if (nfo is not null)
+        {
+            var fromNfo = ReadNfo(nfo);
+            if (fromNfo is not null)
+            {
+                return fromNfo;
+            }
+        }
+
+        var json = JsonPath(item);
+        if (!File.Exists(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<Insights>(File.ReadAllText(json));
+        }
+        catch (JsonException e)
+        {
+            _logger.LogWarning(e, "Unreadable insights file {Path}", json);
+            return null;
+        }
+    }
+
+    public void Write(BaseItem item, Insights data, bool writeNfo)
+    {
+        Directory.CreateDirectory(_dataDir);
+        var json = JsonPath(item);
+        File.WriteAllText(json + ".tmp", JsonSerializer.Serialize(data, JsonOptions));
+        File.Move(json + ".tmp", json, true);
+
+        var nfo = NfoPath(item);
+        if (writeNfo && nfo is not null)
+        {
+            WriteNfo(nfo, data);
+        }
+    }
+
+    private string JsonPath(BaseItem item) => Path.Combine(_dataDir, item.Id.ToString("N") + ".json");
+
+    private static (string Text, bool Bom) ReadText(string path)
+    {
+        var raw = File.ReadAllBytes(path);
+        var bom = raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF;
+        return (Encoding.UTF8.GetString(raw, bom ? 3 : 0, raw.Length - (bom ? 3 : 0)), bom);
+    }
+
+    internal Insights? ReadNfo(string path)
+    {
+        string text;
+        try
+        {
+            text = ReadText(path).Text;
+        }
+        catch (IOException e)
+        {
+            _logger.LogWarning(e, "Could not read {Path}", path);
+            return null;
+        }
+
+        var m = BlockRegex().Match(text);
+        if (!m.Success)
+        {
+            return null;
+        }
+
+        try
+        {
+            var el = XElement.Parse(m.Value.Trim());
+            string? Child(string name) => el.Element(name)?.Value is { Length: > 0 } v ? v : null;
+            return new Insights
+            {
+                Version = int.TryParse((string?)el.Attribute("version"), out var v) ? v : Insights.FormatVersion,
+                Generated = DateTime.TryParse((string?)el.Attribute("generated"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var g) ? g : DateTime.MinValue,
+                Model = (string?)el.Attribute("model"),
+                Skip = (string?)el.Attribute("skip"),
+                Label = Child("label"),
+                Consensus = Child("consensus"),
+                Mood = Child("mood"),
+                HeadsUp = Child("headsup"),
+                Awards = Child("awards"),
+                TriviaSource = (string?)el.Element("trivia")?.Attribute("source"),
+                Trivia = el.Element("trivia")?.Elements("item").Select(i => i.Value).Where(s => s.Length > 0).ToList() ?? new(),
+            };
+        }
+        catch (System.Xml.XmlException e)
+        {
+            _logger.LogWarning(e, "Broken <{Tag}> block in {Path}", BlockTag, path);
+            return null;
+        }
+    }
+
+    private static string BuildBlock(Insights data)
+    {
+        var el = new XElement(
+            BlockTag,
+            new XAttribute("version", data.Version),
+            new XAttribute("generated", data.Generated.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)),
+            new XAttribute("model", data.Model ?? string.Empty));
+        if (data.Skip is not null)
+        {
+            el.Add(new XAttribute("skip", data.Skip));
+        }
+        else
+        {
+            void Add(string name, string? value)
+            {
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    el.Add(new XElement(name, value));
+                }
+            }
+
+            Add("label", data.Label);
+            Add("consensus", data.Consensus);
+            Add("mood", data.Mood);
+            Add("headsup", data.HeadsUp);
+            Add("awards", data.Awards);
+            if (data.Trivia.Count > 0)
+            {
+                var trivia = new XElement("trivia", data.Trivia.Select(t => new XElement("item", t)));
+                if (data.TriviaSource is not null)
+                {
+                    trivia.Add(new XAttribute("source", data.TriviaSource));
+                }
+
+                el.Add(trivia);
+            }
+        }
+
+        // Indent the block one level, like the rest of a Jellyfin nfo.
+        var lines = el.ToString().Split('\n');
+        return string.Join('\n', lines.Select(l => "  " + l.TrimEnd('\r')));
+    }
+
+    internal static void WriteNfo(string path, Insights data)
+    {
+        var (text, bom) = ReadText(path);
+        text = BlockRegex().Replace(text, string.Empty);
+        var ends = RootEndRegex().Matches(text);
+        if (ends.Count == 0)
+        {
+            throw new InvalidDataException($"No closing </movie> or </tvshow> in {path}");
+        }
+
+        var pos = ends[^1].Index;
+        var updated = text[..pos].TrimEnd() + "\n" + BuildBlock(data) + "\n" + text[pos..];
+        var bytes = Encoding.UTF8.GetBytes(updated);
+        var tmp = path + ".tmp";
+        using (var fs = File.Create(tmp))
+        {
+            if (bom)
+            {
+                fs.Write(new byte[] { 0xEF, 0xBB, 0xBF });
+            }
+
+            fs.Write(bytes);
+        }
+
+        File.Move(tmp, path, true);
+    }
+}

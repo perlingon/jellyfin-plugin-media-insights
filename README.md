@@ -1,0 +1,108 @@
+# Media Insights for Jellyfin
+
+Media Insights writes short texts about every film and series in a Jellyfin
+library and serves them through the Jellyfin API, so that third-party clients
+can show them on their detail pages:
+
+| Field | What it is |
+|---|---|
+| `consensus` | 3–5 short sentences on how critics received the title |
+| `label` | `reappraised`, `cult favourite` or `ended early` when it fits |
+| `mood` | one line on the headspace it suits ("tense and gripping") |
+| `headsup` | one line when the tone or weight could surprise |
+| `awards` | one line on the awards it won and was nominated for |
+| `trivia` | 0–3 trivia items of at most 40 words |
+
+The texts are written by Claude (Anthropic) from the title's metadata, a web
+search on how critics received it, trivia drawn from the production,
+background, design and music sections of the title's English Wikipedia
+article (found via Wikidata from the IMDb id; CC BY-SA) and awards from
+Wikidata. The trivia candidates are ranked before Claude picks the final
+ones: hidden details and easter eggs, what the film is about, and things you
+see or hear in the film rank high; release, box office and private lives rank
+low. Claude may also write none, if no candidate is good enough.
+
+## How it works
+
+- A scheduled task, **Generate media insights** (daily at 04:00 by default),
+  takes the newest films and series that have no insights yet, up to *Titles
+  per run* each time.
+- The texts are stored in a `<mediainsights>` block in the title's `.nfo`
+  file (Jellyfin keeps unknown elements when it rewrites an nfo) and as a JSON
+  copy in the plugin's configuration folder.
+- If Claude doesn't know a title well enough, it is marked `skip="unknown"`
+  and retried after 30 days.
+
+## API
+
+All endpoints need a Jellyfin access token or API key.
+
+### `GET /MediaInsights/Items/{itemId}`
+
+Returns the insights for a film or series. For an episode or season, the
+series' insights are returned. `404` when there are none yet.
+
+```json
+{
+  "version": 1,
+  "generated": "2026-12-03T20:00:00Z",
+  "model": "claude-opus-5-5",
+  "skip": null,
+  "label": null,
+  "consensus": "…",
+  "mood": "focused and contemplative",
+  "headsup": null,
+  "awards": "Won six Oscars, including …",
+  "triviaSource": "https://en.wikipedia.org/wiki/Dune_(2021_film)",
+  "trivia": ["…", "…"]
+}
+```
+
+`skip` is `"negative"` (critics disliked it; no texts by design) or
+`"unknown"` (too little known), and the text fields are then empty.
+
+### `POST /MediaInsights/Items/{itemId}/Generate`
+
+Administrators only. Writes (or rewrites) the insights for one title now and
+returns them.
+
+`triviaSource` is the Wikipedia article the trivia came from. Wikipedia text
+is CC BY-SA, so show it as a source line ("Trivia: Wikipedia") with the trivia.
+
+## Install
+
+1. Download the zip for your Jellyfin version.
+2. Unzip it into Jellyfin's plugin folder as `MediaInsights_1.0.0.0`
+   (on Unraid with the official container usually
+   `/mnt/user/appdata/jellyfin/config/plugins/` or `…/data/plugins/`).
+3. Restart Jellyfin.
+4. Dashboard → Plugins → Media Insights: enter a Claude API key from
+   console.anthropic.com.
+5. Run the scheduled task once, or wait for the nightly run.
+
+## Settings
+
+API key, model, effort, films and/or series, titles per run, whether to write
+into the nfo files, Wikipedia trivia and Wikidata awards on or off, and the trivia ranking
+weights.
+
+## Build
+
+GitHub builds the zip on every push to `main` (Actions → Build → the
+`MediaInsights` artifact). Pushing a tag such as `v1.0.1` also publishes a
+release with the zip attached.
+
+Locally, with the .NET 10 SDK:
+
+```sh
+./package.sh                                   # dist/MediaInsights_<version>_jellyfin-12.zip
+dotnet run --project tests/MediaInsights.Tests  # self-checks
+```
+
+Bump `<AssemblyVersion>` in the .csproj and `VERSION` in package.sh together.
+
+## Cost
+
+Each title is two Claude calls: a small one that draws trivia out of the
+Wikipedia sections, and one
+that writes the texts with up to five web searches.

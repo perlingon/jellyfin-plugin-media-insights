@@ -1,0 +1,282 @@
+using System.Reflection;
+using System.Text.Json;
+using Anthropic;
+using Anthropic.Core;
+using Anthropic.Models.Messages;
+using Jellyfin.Plugin.MediaInsights.Configuration;
+using Microsoft.Extensions.Logging;
+
+namespace Jellyfin.Plugin.MediaInsights.Generation;
+
+/// <summary>Facts about a title that Claude writes from.</summary>
+public class TitleFacts
+{
+    public string Type { get; set; } = "film";
+
+    public string Title { get; set; } = string.Empty;
+
+    public int? Year { get; set; }
+
+    public IReadOnlyList<string> Genres { get; set; } = Array.Empty<string>();
+
+    public string? Overview { get; set; }
+
+    public IReadOnlyDictionary<string, string> Ids { get; set; } = new Dictionary<string, string>();
+
+    public IReadOnlyList<string> Director { get; set; } = Array.Empty<string>();
+
+    public IReadOnlyList<string> Cast { get; set; } = Array.Empty<string>();
+}
+
+/// <summary>The two Claude calls: sorting trivia by kind, and writing the texts.</summary>
+public class ClaudeWriter
+{
+    private static readonly Lazy<string> Brief = new(() =>
+    {
+        var asm = Assembly.GetExecutingAssembly();
+        using var s = asm.GetManifestResourceStream(typeof(Plugin).Namespace + ".Resources.brief.md")
+            ?? throw new InvalidOperationException("brief.md is missing from the plugin");
+        using var r = new StreamReader(s);
+        return r.ReadToEnd();
+    });
+
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    private readonly ILogger<ClaudeWriter> _logger;
+
+    public ClaudeWriter(ILogger<ClaudeWriter> logger)
+    {
+        _logger = logger;
+    }
+
+    private static AnthropicClient Client(PluginConfiguration cfg)
+    {
+        var key = string.IsNullOrWhiteSpace(cfg.ApiKey) ? Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY") : cfg.ApiKey;
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            throw new InvalidOperationException("No Claude API key: set one on the Media Insights settings page.");
+        }
+
+        return new AnthropicClient { ApiKey = key };
+    }
+
+    private static Dictionary<string, JsonElement> Schema(object schema) =>
+        JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(JsonSerializer.Serialize(schema))!;
+
+    private static ApiEnum<string, Effort> ParseEffort(string? s) => s?.ToLowerInvariant() switch
+    {
+        "low" => Effort.Low,
+        "high" => Effort.High,
+        "max" => Effort.Max,
+        _ => Effort.Medium,
+    };
+
+    /// <summary>
+    /// Draw trivia candidates out of Wikipedia article sections, each sorted
+    /// into a kind, with one cheap call.
+    /// </summary>
+    public async Task<List<TriviaItem>> ExtractTriviaAsync(string title, int? year, string sections, PluginConfiguration cfg, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(sections))
+        {
+            return new();
+        }
+
+        var kinds = string.Join('\n', Trivia.Kinds.Select(k => $"- {k.Key}: {k.Value}"));
+        var schema = new
+        {
+            type = "object",
+            properties = new
+            {
+                trivia = new
+                {
+                    type = "array",
+                    items = new
+                    {
+                        type = "object",
+                        properties = new
+                        {
+                            text = new { type = "string" },
+                            kind = new { type = "string", @enum = Trivia.Kinds.Keys.ToArray() },
+                        },
+                        required = new[] { "text", "kind" },
+                        additionalProperties = false,
+                    },
+                },
+            },
+            required = new[] { "trivia" },
+            additionalProperties = false,
+        };
+
+        var prompt =
+            $"Below are sections of the Wikipedia article on \"{title}\"{(year is null ? string.Empty : $" ({year})")}. "
+            + "List up to 30 standalone trivia facts from them that a viewer would enjoy: one or two sentences each, "
+            + "at most 60 words, in your own words, each understandable without the others. Keep names as written. "
+            + "Only use facts stated in the text. Leave out spoilers: anything that gives away a turn in the story "
+            + "(who dies, who someone really is, who appears late or only at the end, twists, how it ends, changed endings), "
+            + "even as a hint; when in doubt, leave it out. Also leave out plain lists of names, dates and numbers, "
+            + "and anything you would have to guess. Keep the article's order.\n\n"
+            + "Sort each fact into exactly one kind. When several fit, pick the first that fits in this order:\n"
+            + kinds + "\n\nArticle sections:\n" + sections;
+
+        var resp = await Client(cfg).Messages.Create(
+            new MessageCreateParams
+            {
+                Model = cfg.Model,
+                MaxTokens = 16000,
+                Messages = [new UserMessageParam { Content = prompt }],
+                OutputConfig = new OutputConfig
+                {
+                    Effort = Effort.Low,
+                    Format = new JsonOutputFormat { Schema = Schema(schema) },
+                },
+            },
+            cancellationToken: ct).ConfigureAwait(false);
+
+        if (resp.StopReason != StopReason.EndTurn)
+        {
+            _logger.LogWarning("Drawing trivia from Wikipedia stopped: {Reason}", resp.StopReason);
+            return new();
+        }
+
+        var text = resp.Content.Select(b => b.Value).OfType<TextBlock>().LastOrDefault()?.Text;
+        if (text is null)
+        {
+            return new();
+        }
+
+        using var doc = JsonDocument.Parse(text);
+        return doc.RootElement.GetProperty("trivia").EnumerateArray()
+            .Select(row => new TriviaItem
+            {
+                Text = row.GetProperty("text").GetString() ?? string.Empty,
+                Kind = row.GetProperty("kind").GetString(),
+            })
+            .Where(t => t.Text.Length > 0)
+            .ToList();
+    }
+
+    private static readonly object OutputSchema = new
+    {
+        type = "object",
+        properties = new
+        {
+            skip = new { type = "string", @enum = new[] { string.Empty, "negative", "unknown" }, description = "Empty string unless the title should be skipped." },
+            label = new { type = "string", @enum = new[] { string.Empty, "reappraised", "cult favourite", "ended early" } },
+            consensus = new { type = "string" },
+            mood = new { type = "string" },
+            headsup = new { type = "string", description = "Empty string when not needed." },
+            trivia = new { type = "array", items = new { type = "string" } },
+            awards = new { type = "string", description = "Empty string when nothing notable." },
+        },
+        required = new[] { "skip", "label", "consensus", "mood", "headsup", "trivia", "awards" },
+        additionalProperties = false,
+    };
+
+    /// <summary>Write the texts for one title following brief.md.</summary>
+    public async Task<Insights> WriteAsync(
+        TitleFacts facts,
+        IReadOnlyList<TriviaItem> trivia,
+        IReadOnlyList<AwardRow>? awards,
+        PluginConfiguration cfg,
+        CancellationToken ct)
+    {
+        var payload = new Dictionary<string, object?>
+        {
+            ["type"] = facts.Type,
+            ["title"] = facts.Title,
+            ["year"] = facts.Year,
+            ["genres"] = facts.Genres,
+            ["overview"] = facts.Overview,
+            ["ids"] = facts.Ids,
+            ["director"] = facts.Director,
+            ["cast"] = facts.Cast,
+            ["trivia_candidates"] = trivia.Select(t => new Dictionary<string, object?>
+            {
+                ["text"] = t.Text,
+                ["words"] = Trivia.WordCount(t.Text),
+                ["needs_shortening"] = Trivia.WordCount(t.Text) > cfg.TriviaMaxWords,
+                ["about_director"] = t.AboutDirector,
+                ["director_also_acts"] = t.DirectorAlsoActs,
+                ["prominent_person"] = t.ProminentPerson,
+            }).ToList(),
+            ["wikidata_awards"] = awards is null
+                ? "not available"
+                : awards.Select(a => new Dictionary<string, string?>
+                {
+                    ["result"] = a.Result,
+                    ["award"] = a.Award,
+                    ["for"] = a.For,
+                    ["year"] = a.Year,
+                }).ToList(),
+        };
+        var prompt = $"Write the detail-page texts for this {facts.Type}. Use web search to check how critics "
+            + "received it unless you know it well. Reply with the JSON object only.\n\n"
+            + JsonSerializer.Serialize(payload, Indented);
+
+        var client = Client(cfg);
+        var messages = new List<MessageParam> { new UserMessageParam { Content = prompt } };
+        Message resp;
+        var rounds = 0;
+        while (true)
+        {
+            resp = await client.Messages.Create(
+                new MessageCreateParams
+                {
+                    Model = cfg.Model,
+                    MaxTokens = 16000,
+                    System = Brief.Value,
+                    Messages = messages,
+                    Tools = [new ToolUnion(new WebSearchTool20260209 { MaxUses = 5 })],
+                    OutputConfig = new OutputConfig
+                    {
+                        Effort = ParseEffort(cfg.Effort),
+                        Format = new JsonOutputFormat { Schema = Schema(OutputSchema) },
+                    },
+                },
+                cancellationToken: ct).ConfigureAwait(false);
+
+            // A long web-search turn can pause; send the turn back to let it continue.
+            if (resp.StopReason == StopReason.PauseTurn && ++rounds < 5)
+            {
+                var blocks = JsonSerializer.Deserialize<List<ContentBlockParam>>(JsonSerializer.Serialize(resp.Content))!;
+                messages.Add(new AssistantMessageParam { Content = blocks });
+                continue;
+            }
+
+            break;
+        }
+
+        if (resp.StopReason == StopReason.Refusal)
+        {
+            throw new InvalidOperationException("Claude declined to write texts for this title.");
+        }
+
+        if (resp.StopReason != StopReason.EndTurn)
+        {
+            throw new InvalidOperationException($"Claude stopped early: {resp.StopReason}");
+        }
+
+        var text = resp.Content.Select(b => b.Value).OfType<TextBlock>().LastOrDefault()?.Text
+            ?? throw new InvalidOperationException("No text in Claude's reply.");
+        using var doc = JsonDocument.Parse(text);
+        var root = doc.RootElement;
+        string? Str(string name) => root.TryGetProperty(name, out var v) && v.GetString() is { Length: > 0 } s ? s.Trim() : null;
+        var triviaOut = root.TryGetProperty("trivia", out var tv)
+            ? tv.EnumerateArray().Select(e => e.GetString() ?? string.Empty)
+            : Enumerable.Empty<string>();
+
+        return new Insights
+        {
+            Generated = DateTime.UtcNow,
+            Model = resp.Model.Raw(),
+            Skip = Str("skip"),
+            Label = Str("label"),
+            Consensus = Str("consensus"),
+            Mood = Str("mood"),
+            HeadsUp = Str("headsup"),
+            Awards = Str("awards"),
+            Trivia = Trivia.CheckFinal(triviaOut, cfg),
+        };
+    }
+}

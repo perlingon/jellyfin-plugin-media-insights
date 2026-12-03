@@ -1,0 +1,95 @@
+using Jellyfin.Data.Enums;
+using Jellyfin.Database.Implementations.Enums;
+using Jellyfin.Plugin.MediaInsights.Generation;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Model.Entities;
+using MediaBrowser.Model.Tasks;
+using Microsoft.Extensions.Logging;
+
+namespace Jellyfin.Plugin.MediaInsights.ScheduledTasks;
+
+/// <summary>Writes insights for the newest titles that don't have any yet.</summary>
+public class GenerateInsightsTask : IScheduledTask
+{
+    private readonly ILibraryManager _libraryManager;
+    private readonly InsightsGenerator _generator;
+    private readonly ILogger<GenerateInsightsTask> _logger;
+
+    public GenerateInsightsTask(ILibraryManager libraryManager, InsightsGenerator generator, ILogger<GenerateInsightsTask> logger)
+    {
+        _libraryManager = libraryManager;
+        _generator = generator;
+        _logger = logger;
+    }
+
+    public string Name => "Generate media insights";
+
+    public string Key => "MediaInsightsGenerate";
+
+    public string Description =>
+        "Writes a critics' consensus, mood, heads-up, awards summary and trivia for new films and series. "
+        + "Newest titles first, up to the number per run set on the plugin page.";
+
+    public string Category => "Media Insights";
+
+    public IEnumerable<TaskTriggerInfo> GetDefaultTriggers()
+    {
+        yield return new TaskTriggerInfo
+        {
+            Type = TaskTriggerInfoType.DailyTrigger,
+            TimeOfDayTicks = TimeSpan.FromHours(4).Ticks,
+        };
+    }
+
+    public async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
+    {
+        var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
+        var kinds = new List<BaseItemKind>();
+        if (cfg.EnableMovies)
+        {
+            kinds.Add(BaseItemKind.Movie);
+        }
+
+        if (cfg.EnableSeries)
+        {
+            kinds.Add(BaseItemKind.Series);
+        }
+
+        if (kinds.Count == 0)
+        {
+            return;
+        }
+
+        var items = _libraryManager.GetItemList(new InternalItemsQuery
+        {
+            IncludeItemTypes = kinds.ToArray(),
+            Recursive = true,
+            IsVirtualItem = false,
+            OrderBy = new[] { (ItemSortBy.DateCreated, SortOrder.Descending) },
+        });
+
+        var todo = items.Where(_generator.NeedsWork).Take(Math.Max(1, cfg.TitlesPerRun)).ToList();
+        _logger.LogInformation("Media Insights: {Count} titles to write this run", todo.Count);
+        for (var i = 0; i < todo.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var item = todo[i];
+            try
+            {
+                await _generator.GenerateAsync(item, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Anthropic.Exceptions.AnthropicRateLimitException)
+            {
+                _logger.LogWarning("Media Insights: rate limited by the Claude API; the rest waits for the next run");
+                break;
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                _logger.LogError(e, "Media Insights: {Name} failed", item.Name);
+            }
+
+            progress.Report(100.0 * (i + 1) / todo.Count);
+        }
+    }
+}

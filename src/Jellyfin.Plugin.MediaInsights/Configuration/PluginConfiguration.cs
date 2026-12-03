@@ -1,0 +1,72 @@
+using MediaBrowser.Model.Plugins;
+
+namespace Jellyfin.Plugin.MediaInsights.Configuration;
+
+public class PluginConfiguration : BasePluginConfiguration
+{
+    /// <summary>Claude API key. Falls back to the ANTHROPIC_API_KEY environment variable.</summary>
+    public string ApiKey { get; set; } = string.Empty;
+
+    public string Model { get; set; } = "claude-opus-5-5";
+
+    /// <summary>low, medium, high or max.</summary>
+    public string Effort { get; set; } = "medium";
+
+    /// <summary>Generate for films.</summary>
+    public bool EnableMovies { get; set; } = true;
+
+    /// <summary>Generate for series.</summary>
+    public bool EnableSeries { get; set; } = true;
+
+    /// <summary>Most titles generated per run of the scheduled task.</summary>
+    public int TitlesPerRun { get; set; } = 20;
+
+    /// <summary>Also write the texts into the title's .nfo file (kept when Jellyfin rewrites it).</summary>
+    public bool WriteToNfo { get; set; } = true;
+
+    /// <summary>Draw trivia from the title's English Wikipedia article.</summary>
+    public bool FetchWikipediaTrivia { get; set; } = true;
+
+    /// <summary>Fetch won and nominated awards from Wikidata.</summary>
+    public bool FetchWikidataAwards { get; set; } = true;
+
+    /// <summary>Titles Claude didn't know are retried after this many days.</summary>
+    public int RetryUnknownDays { get; set; } = 30;
+
+    public int TriviaCandidates { get; set; } = 40;
+
+    public int TriviaMaxWords { get; set; } = 40;
+
+    public int TriviaMaxSourceWords { get; set; } = 150;
+
+    public int TriviaProminentMin { get; set; } = 3;
+
+    public double TriviaProminentShare { get; set; } = 0.08;
+
+    public double TriviaProminentBoost { get; set; } = 2.5;
+
+    public double BoostHiddenDetail { get; set; } = 4.0;
+
+    public double BoostTheme { get; set; } = 3.0;
+
+    public double BoostOnScreen { get; set; } = 2.5;
+
+    public double BoostCraft { get; set; } = 2.5;
+
+    public double BoostProduction { get; set; } = 1.0;
+
+    public double BoostFranchise { get; set; } = 0.6;
+
+    public double BoostOffScreen { get; set; } = 0.4;
+
+    public double KindBoost(string? kind) => kind switch
+    {
+        "hidden_detail" => BoostHiddenDetail,
+        "theme" => BoostTheme,
+        "on_screen" => BoostOnScreen,
+        "craft" => BoostCraft,
+        "franchise" => BoostFranchise,
+        "off_screen" => BoostOffScreen,
+        _ => BoostProduction,
+    };
+}

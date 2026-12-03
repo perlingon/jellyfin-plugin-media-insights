@@ -1,0 +1,100 @@
+using System.Net.Mime;
+using System.Text.Json;
+using Jellyfin.Plugin.MediaInsights.Generation;
+using MediaBrowser.Controller.Library;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Jellyfin.Plugin.MediaInsights.Api;
+
+/// <summary>Insights for third-party clients.</summary>
+[ApiController]
+[Route("MediaInsights")]
+[Produces(MediaTypeNames.Application.Json)]
+public class InsightsController : ControllerBase
+{
+    private readonly ILibraryManager _libraryManager;
+    private readonly IUserManager _userManager;
+    private readonly InsightsStore _store;
+    private readonly InsightsGenerator _generator;
+
+    public InsightsController(ILibraryManager libraryManager, IUserManager userManager, InsightsStore store, InsightsGenerator generator)
+    {
+        _libraryManager = libraryManager;
+        _userManager = userManager;
+        _store = store;
+        _generator = generator;
+    }
+
+    /// <summary>
+    /// Get the insights for a film or series. For an episode or season, the
+    /// series' insights are returned.
+    /// </summary>
+    /// <response code="200">The insights. "skip" is set when there are no texts for this title.</response>
+    /// <response code="404">Unknown item, or no insights written yet.</response>
+    [HttpGet("Items/{itemId}")]
+    [Authorize]
+    [ProducesResponseType(typeof(Insights), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult GetInsights([FromRoute] Guid itemId)
+    {
+        var item = _libraryManager.GetItemById(itemId);
+        if (item is MediaBrowser.Controller.Entities.TV.Episode ep)
+        {
+            item = ep.Series;
+        }
+        else if (item is MediaBrowser.Controller.Entities.TV.Season season)
+        {
+            item = season.Series;
+        }
+
+        if (item is null || !CanSee(item))
+        {
+            return NotFound();
+        }
+
+        var data = _store.Read(item);
+        return data is null ? NotFound() : Json(data);
+    }
+
+    /// <summary>Generate (or regenerate) the insights for a film or series now. Administrators only.</summary>
+    /// <param name="itemId">Item id.</param>
+    /// <param name="ct">Cancellation.</param>
+    [HttpPost("Items/{itemId}/Generate")]
+    [Authorize(Policy = "RequiresElevation")]
+    [ProducesResponseType(typeof(Insights), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> Generate([FromRoute] Guid itemId, CancellationToken ct)
+    {
+        var item = _libraryManager.GetItemById(itemId);
+        if (item is null || !InsightsGenerator.IsSupported(item))
+        {
+            return NotFound();
+        }
+
+        return Json(await _generator.GenerateAsync(item, ct).ConfigureAwait(false));
+    }
+
+    // Serialized here rather than by ASP.NET: the plugin ships its own
+    // System.Text.Json, so the server's serializer wouldn't see the
+    // [JsonPropertyName] attributes on Insights.
+    private static ContentResult Json(Insights data) => new()
+    {
+        Content = JsonSerializer.Serialize(data),
+        ContentType = MediaTypeNames.Application.Json,
+        StatusCode = StatusCodes.Status200OK,
+    };
+
+    private bool CanSee(MediaBrowser.Controller.Entities.BaseItem item)
+    {
+        var claim = User.Claims.FirstOrDefault(c => c.Type == "Jellyfin-UserId")?.Value;
+        if (!Guid.TryParse(claim, out var userId))
+        {
+            return true; // API key: server-wide access
+        }
+
+        var user = _userManager.GetUserById(userId);
+        return user is not null && item.IsVisibleStandalone(user);
+    }
+}
