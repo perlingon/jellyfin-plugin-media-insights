@@ -56,6 +56,18 @@ public partial class InsightsStore
 
     public Insights? Read(BaseItem item)
     {
+        var data = ReadStored(item);
+        if (data is not null)
+        {
+            data.Title ??= item.Name;
+            data.Year ??= item.ProductionYear;
+        }
+
+        return data;
+    }
+
+    private Insights? ReadStored(BaseItem item)
+    {
         var nfo = NfoPath(item);
         if (nfo is not null)
         {
@@ -85,6 +97,8 @@ public partial class InsightsStore
 
     public void Write(BaseItem item, Insights data, bool writeNfo)
     {
+        data.Title = item.Name;
+        data.Year = item.ProductionYear;
         Directory.CreateDirectory(_dataDir);
         var json = JsonPath(item);
         File.WriteAllText(json + ".tmp", JsonSerializer.Serialize(data, JsonOptions));
@@ -94,6 +108,34 @@ public partial class InsightsStore
         if (writeNfo && nfo is not null)
         {
             WriteNfo(nfo, data);
+        }
+    }
+
+    /// <summary>Add title and year to a stored JSON file written before they were included.</summary>
+    public void AddTitleIfMissing(BaseItem item)
+    {
+        var json = JsonPath(item);
+        if (!File.Exists(json))
+        {
+            return;
+        }
+
+        try
+        {
+            var data = JsonSerializer.Deserialize<Insights>(File.ReadAllText(json));
+            if (data is null || data.Title is not null)
+            {
+                return;
+            }
+
+            data.Title = item.Name;
+            data.Year = item.ProductionYear;
+            File.WriteAllText(json + ".tmp", JsonSerializer.Serialize(data, JsonOptions));
+            File.Move(json + ".tmp", json, true);
+        }
+        catch (Exception e) when (e is JsonException or IOException)
+        {
+            _logger.LogWarning(e, "Could not update {Path}", json);
         }
     }
 

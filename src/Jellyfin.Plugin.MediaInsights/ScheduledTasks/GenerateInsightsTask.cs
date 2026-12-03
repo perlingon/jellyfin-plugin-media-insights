@@ -14,10 +14,12 @@ public class GenerateInsightsTask : IScheduledTask
 {
     private readonly ILibraryManager _libraryManager;
     private readonly InsightsGenerator _generator;
+    private readonly InsightsStore _store;
     private readonly ILogger<GenerateInsightsTask> _logger;
 
-    public GenerateInsightsTask(ILibraryManager libraryManager, InsightsGenerator generator, ILogger<GenerateInsightsTask> logger)
+    public GenerateInsightsTask(ILibraryManager libraryManager, InsightsGenerator generator, InsightsStore store, ILogger<GenerateInsightsTask> logger)
     {
+        _store = store;
         _libraryManager = libraryManager;
         _generator = generator;
         _logger = logger;
@@ -68,6 +70,11 @@ public class GenerateInsightsTask : IScheduledTask
             IsVirtualItem = false,
             OrderBy = new[] { (ItemSortBy.DateCreated, SortOrder.Descending) },
         });
+
+        foreach (var item in items)
+        {
+            _store.AddTitleIfMissing(item);
+        }
 
         var todo = items.Where(_generator.NeedsWork).Take(Math.Max(1, cfg.TitlesPerRun)).ToList();
         _logger.LogInformation("Media Insights: {Count} titles to write this run", todo.Count);

@@ -10,6 +10,13 @@ public class Insights
     [JsonPropertyName("version")]
     public int Version { get; set; } = FormatVersion;
 
+    /// <summary>The film or series, so the stored files are easy to tell apart.</summary>
+    [JsonPropertyName("title")]
+    public string? Title { get; set; }
+
+    [JsonPropertyName("year")]
+    public int? Year { get; set; }
+
     [JsonPropertyName("generated")]
     public DateTime Generated { get; set; }
 
