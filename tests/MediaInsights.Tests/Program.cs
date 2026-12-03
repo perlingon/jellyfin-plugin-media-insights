@@ -48,6 +48,11 @@ Check(text.Split("<mediainsights").Length == 2, "one block after two writes");
 Check(File.ReadAllBytes(nfo)[0] == 0xEF, "BOM kept");
 System.Xml.Linq.XDocument.Parse(text);
 Check(true, "nfo is still valid XML");
+
+var html = Jellyfin.Plugin.MediaInsights.Web.WebUiInjector.TransformIndex(new() { Contents = "<html><body><div></div></body></html>" });
+Check(html.Contains("insights.js\" defer></script></body>"), "script added before </body>");
+Check(Jellyfin.Plugin.MediaInsights.Web.WebUiInjector.TransformIndex(new() { Contents = html }) == html, "script added once");
+Check(typeof(Jellyfin.Plugin.MediaInsights.Plugin).Assembly.GetManifestResourceNames().Contains("Jellyfin.Plugin.MediaInsights.Web.insights.js"), "web script embedded");
 var store = new InsightsStore(new FakePaths(dir.FullName), NullLogger<InsightsStore>.Instance);
 var back = store.ReadNfo(nfo)!;
 Check(back.Consensus == data.Consensus && back.Trivia.Count == 2 && back.TriviaSource == data.TriviaSource && back.Generated == data.Generated, "block reads back");

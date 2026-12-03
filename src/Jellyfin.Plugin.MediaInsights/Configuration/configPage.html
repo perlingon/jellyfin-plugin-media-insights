@@ -54,6 +54,22 @@
                     <div class="fieldDescription checkboxFieldDescription">A copy is always kept in the plugin's own folder.</div>
                 </div>
 
+                <h3>Jellyfin web</h3>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label"><input id="ShowInWebUi" type="checkbox" is="emby-checkbox" /><span>Show insights on detail pages in the web UI</span></label>
+                    <div class="fieldDescription checkboxFieldDescription">Needs the <a is="emby-linkbutton" class="button-link" href="https://github.com/IAmParadox27/jellyfin-plugin-file-transformation" target="_blank">File Transformation</a> plugin. Reload the web page after changing this.</div>
+                    <div id="MediaInsightsFtMissing" class="fieldDescription checkboxFieldDescription" style="display:none;color:#ff9800;">File Transformation is not installed or not loaded, so this setting is unavailable. Install it from the plugin catalog and restart Jellyfin.</div>
+                </div>
+
+                <h3>Use in other apps</h3>
+                <p class="fieldDescription">Any Jellyfin client can read the texts for a film or series. Episodes and seasons return their series. The request needs a signed-in user's token or an API key (Dashboard &gt; API Keys), and users only get titles they have access to.</p>
+                <pre style="white-space:pre-wrap;font-size:.85em;opacity:.85;">GET /MediaInsights/Items/{itemId}
+Authorization: MediaBrowser Token="&lt;token&gt;"
+
+curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
+  https://your-server/MediaInsights/Items/{itemId}</pre>
+                <p class="fieldDescription">The JSON has title, year, label, consensus, mood, headsup, awards, trivia (a list), triviaSource (the Wikipedia article, to credit under CC BY-SA), model and generated. A 404 means nothing has been written for that title yet.</p>
+
                 <h3>Sources</h3>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="FetchWikipediaTrivia" type="checkbox" is="emby-checkbox" /><span>Draw trivia from Wikipedia</span></label>
@@ -88,7 +104,7 @@
             var numbers = ['TitlesPerRun', 'RetryUnknownDays', 'TriviaMaxWords',
                 'BoostHiddenDetail', 'BoostTheme', 'BoostOnScreen', 'BoostCraft', 'BoostProduction',
                 'BoostFranchise', 'BoostOffScreen', 'TriviaProminentBoost'];
-            var checks = ['EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards'];
+            var checks = ['EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'ShowInWebUi'];
             var page = document.querySelector('#MediaInsightsConfigPage');
 
             page.addEventListener('pageshow', function () {
@@ -97,6 +113,14 @@
                     text.concat(numbers).forEach(function (k) { page.querySelector('#' + k).value = config[k]; });
                     checks.forEach(function (k) { page.querySelector('#' + k).checked = config[k]; });
                     Dashboard.hideLoadingMsg();
+                    fetch(ApiClient.getUrl('MediaInsights/web/config'), { headers: { Authorization: 'MediaBrowser Token="' + ApiClient.accessToken() + '"' } })
+                        .then(function (r) { return r.json(); })
+                        .then(function (s) {
+                            var box = page.querySelector('#ShowInWebUi');
+                            box.disabled = !s.fileTransformation;
+                            page.querySelector('#MediaInsightsFtMissing').style.display = s.fileTransformation ? 'none' : 'block';
+                        })
+                        .catch(function () { });
                 });
             });
 

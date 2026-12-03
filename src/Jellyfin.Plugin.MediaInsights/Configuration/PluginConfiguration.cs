@@ -12,6 +12,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>low, medium, high or max.</summary>
     public string Effort { get; set; } = "medium";
 
+    /// <summary>Show the insights on detail pages in the Jellyfin web client (needs the File Transformation plugin).</summary>
+    public bool ShowInWebUi { get; set; } = true;
+
     /// <summary>Generate for films.</summary>
     public bool EnableMovies { get; set; } = true;
 

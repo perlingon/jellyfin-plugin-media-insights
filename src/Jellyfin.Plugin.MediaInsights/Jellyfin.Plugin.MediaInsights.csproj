@@ -27,6 +27,8 @@
     <EmbeddedResource Include="Configuration\configPage.html" />
     <None Remove="Resources\brief.md" />
     <EmbeddedResource Include="Resources\brief.md" />
+    <None Remove="Web\insights.js" />
+    <EmbeddedResource Include="Web\insights.js" />
   </ItemGroup>
 
   <ItemGroup>

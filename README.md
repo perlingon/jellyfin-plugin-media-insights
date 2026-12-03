@@ -35,7 +35,8 @@ low. Claude may also write none, if no candidate is good enough.
 
 ## API
 
-All endpoints need a Jellyfin access token or API key.
+All endpoints need a Jellyfin access token or API key, sent as
+`Authorization: MediaBrowser Token="<token>"`. Users only get titles they can see.
 
 ### `GET /MediaInsights/Items/{itemId}`
 
@@ -92,6 +93,15 @@ New versions then show up as updates in Jellyfin.
 4. Dashboard → Plugins → Media Insights: enter a Claude API key from
    console.anthropic.com.
 5. Run the scheduled task once, or wait for the nightly run.
+
+## Jellyfin web UI
+
+With **Show insights on detail pages in the web UI** on (the default), the
+plugin adds a small script to the Jellyfin web client that shows the consensus,
+mood, heads-up, awards and trivia under the overview on film and series pages.
+This needs the [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation)
+plugin. Without it the setting is greyed out. Reload the web page after
+changing it.
 
 ## Settings
 

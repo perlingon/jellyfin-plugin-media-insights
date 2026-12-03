@@ -13,5 +13,6 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<Sources>();
         serviceCollection.AddSingleton<ClaudeWriter>();
         serviceCollection.AddSingleton<InsightsGenerator>();
+        serviceCollection.AddHostedService<Web.WebUiInjector>();
     }
 }
