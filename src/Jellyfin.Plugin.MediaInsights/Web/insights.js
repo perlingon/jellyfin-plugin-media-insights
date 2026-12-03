@@ -63,10 +63,11 @@
         if (data.mood) insights.push('<p class="mi-line tagline">' + esc(data.mood) + '</p>');
         if (data.consensus) insights.push('<p class="mi-consensus">' + esc(data.consensus) + '</p>');
         if (data.headsup) insights.push('<p class="mi-line"><b>Heads-up:</b> ' + esc(data.headsup) + '</p>');
-        if (data.awards) insights.push('<p class="mi-line"><b>Awards:</b> ' + esc(data.awards) + '</p>');
 
-        var hasTrivia = data.trivia && data.trivia.length;
-        var triviaSource = data.triviaSource
+        var items = (data.trivia || []).map(function (t) { return '<li>' + esc(t) + '</li>'; });
+        if (data.awards) items.push('<li class="mi-awards">' + esc(data.awards) + '</li>');
+        var hasTrivia = items.length > 0;
+        var triviaSource = data.triviaSource && data.trivia && data.trivia.length
             ? 'Source: <a href="' + esc(data.triviaSource) + '" target="_blank" rel="noopener">Wikipedia</a> (CC BY-SA)'
             : 'AI summary';
 
@@ -77,7 +78,7 @@
         }
         if (hasTrivia) {
             html += '<div class="detailSectionContent mi-triviaSection"><h2 class="sectionTitle">Trivia</h2><ul class="mi-trivia">' +
-                data.trivia.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' +
+                items.join('') + '</ul>' +
                 '<p class="mi-source">' + triviaSource + '</p></div>';
         }
         return html;
