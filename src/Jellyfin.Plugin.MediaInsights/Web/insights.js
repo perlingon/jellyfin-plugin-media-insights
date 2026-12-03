@@ -60,8 +60,8 @@
     function render(data) {
         var insights = [];
         if (data.label) insights.push('<div class="mi-label">' + esc(data.label) + '</div>');
+        if (data.mood) insights.push('<p class="mi-line tagline">' + esc(data.mood) + '</p>');
         if (data.consensus) insights.push('<p class="mi-consensus">' + esc(data.consensus) + '</p>');
-        if (data.mood) insights.push('<p class="mi-line"><b>Mood:</b> ' + esc(data.mood) + '</p>');
         if (data.headsup) insights.push('<p class="mi-line"><b>Heads-up:</b> ' + esc(data.headsup) + '</p>');
         if (data.awards) insights.push('<p class="mi-line"><b>Awards:</b> ' + esc(data.awards) + '</p>');
 
