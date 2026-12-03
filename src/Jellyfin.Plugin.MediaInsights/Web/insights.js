@@ -56,23 +56,31 @@
         return d.innerHTML;
     }
 
+    // Two sections, Insights and Trivia, each in its own div.detailSectionContent.
     function render(data) {
-        var parts = [];
-        if (data.label) parts.push('<div class="mi-label">' + esc(data.label) + '</div>');
-        if (data.consensus) parts.push('<p class="mi-consensus">' + esc(data.consensus) + '</p>');
-        if (data.mood) parts.push('<p class="mi-line"><b>Mood:</b> ' + esc(data.mood) + '</p>');
-        if (data.headsup) parts.push('<p class="mi-line"><b>Heads-up:</b> ' + esc(data.headsup) + '</p>');
-        if (data.awards) parts.push('<p class="mi-line"><b>Awards:</b> ' + esc(data.awards) + '</p>');
-        if (data.trivia && data.trivia.length) {
-            parts.push('<h3 class="mi-sub">Trivia</h3><ul class="mi-trivia">' +
-                data.trivia.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>');
-        }
+        var insights = [];
+        if (data.label) insights.push('<div class="mi-label">' + esc(data.label) + '</div>');
+        if (data.consensus) insights.push('<p class="mi-consensus">' + esc(data.consensus) + '</p>');
+        if (data.mood) insights.push('<p class="mi-line"><b>Mood:</b> ' + esc(data.mood) + '</p>');
+        if (data.headsup) insights.push('<p class="mi-line"><b>Heads-up:</b> ' + esc(data.headsup) + '</p>');
+        if (data.awards) insights.push('<p class="mi-line"><b>Awards:</b> ' + esc(data.awards) + '</p>');
+
+        var hasTrivia = data.trivia && data.trivia.length;
         var source = 'AI summary';
-        if (data.triviaSource && data.trivia && data.trivia.length) {
+        if (hasTrivia && data.triviaSource) {
             source += ' \u00b7 Trivia: <a href="' + esc(data.triviaSource) + '" target="_blank" rel="noopener">Wikipedia</a> (CC BY-SA)';
         }
-        parts.push('<p class="mi-source">' + source + '</p>');
-        return '<h2 class="sectionTitle">Insights</h2>' + parts.join('');
+        source = '<p class="mi-source">' + source + '</p>';
+
+        var html = '';
+        if (insights.length) {
+            html += '<div class="detailSectionContent"><h2 class="sectionTitle">Insights</h2>' + insights.join('') + (hasTrivia ? '' : source) + '</div>';
+        }
+        if (hasTrivia) {
+            html += '<div class="detailSectionContent"><h2 class="sectionTitle">Trivia</h2><ul class="mi-trivia">' +
+                data.trivia.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' + source + '</div>';
+        }
+        return html;
     }
 
     var style = document.createElement('style');
@@ -81,7 +89,6 @@
         '.mediaInsights .mi-label{display:inline-block;font-size:.8em;text-transform:uppercase;letter-spacing:.05em;opacity:.8;border:1px solid currentColor;border-radius:4px;padding:.1em .5em;margin-bottom:.5em}' +
         '.mediaInsights .mi-consensus{font-size:1.05em;line-height:1.5}' +
         '.mediaInsights .mi-line{margin:.3em 0}' +
-        '.mediaInsights .mi-sub{font-size:1em;margin:1em 0 .3em}' +
         '.mediaInsights .mi-trivia{margin:0;padding-left:1.2em}.mediaInsights .mi-trivia li{margin:.3em 0}' +
         '.mediaInsights .mi-source{font-size:.8em;opacity:.6;margin-top:.8em}';
     document.head.appendChild(style);
@@ -117,10 +124,12 @@
                 .catch(function (e) { log('item', id, String(e)); return null; }));
             p.then(function (data) {
                 if (!data || data.skip || itemId() !== id || page.querySelector('.mediaInsights')) return;
+                var html = render(data);
+                if (!html) return;
                 var block = document.createElement('div');
                 block.className = 'mediaInsights detailSection';
                 block.setAttribute('data-id', id);
-                block.innerHTML = render(data);
+                block.innerHTML = html;
                 log('shown', id, place(page, block) ? 'after overview' : 'not placed');
             });
         });
