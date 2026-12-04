@@ -8,7 +8,7 @@ public class Insights
     public const int FormatVersion = 2;
 
     /// <summary>The tags Claude may set; apps can show them as a headline.</summary>
-    public static readonly string[] Labels = { "A modern classic", "Aged like fine wine", "A cult classic", "A hidden gem", "Cancelled too soon" };
+    public static readonly string[] Labels = { "A modern classic", "Aged like fine wine", "A cult classic", "A mind-bender", "A hidden gem", "Cancelled too soon" };
 
     /// <summary>First letter upper case, e.g. for the mood line.</summary>
     public static string? Capitalize(string? text) =>

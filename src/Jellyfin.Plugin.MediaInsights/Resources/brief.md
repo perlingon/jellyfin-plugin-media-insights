@@ -7,10 +7,11 @@ Write everything **in your own words**. Never quote or copy Rotten Tomatoes, IMD
 
 - **Consensus:** 3–5 short sentences on how critics received it. Snappy and concrete. Lead with what works.
 - **Consensus, short** (`consensus_short`): one sentence of about 20–25 words that apps show first, with the full consensus behind a "More" link. Say what it is and why it's worth watching. Mention a label story (panned then embraced, cult following) only when it is the main point. Example: "A slow-burning love triangle and political thriller in 1950s Saigon, anchored by one of Michael Caine's finest late performances."
-- **Label** (optional, at most one; apps show it as a headline, so most titles get none):
+- **Label** (optional, at most one; apps show it as a headline, so most titles get none). When several fit, `A mind-bender` wins, since it says the most about what watching it is like:
   - `A modern classic`: rare. Near-unanimous acclaim on release AND it has held up: at least about ten years old, from roughly the 1970s on, and still widely counted among the best of its year or genre. Great reviews alone are not enough. Never for recent titles.
   - `Aged like fine wine`: panned or ignored at release, but has since found an audience or been re-evaluated.
   - `A cult classic`: has become a cult film with a devoted following.
+  - `A mind-bender`: surreal, dreamlike or built like a puzzle, where not quite following along is part of the experience (Mulholland Drive, Primer, Synecdoche, New York). A twist ending alone is not enough.
   - `A hidden gem`: critics rated it well, but few people saw it and it is still little known.
   - `Cancelled too soon` (series only): cancelled before the story was done.
 - **Mood:** one line about the headspace it suits, written as a sentence starting with a capital letter. Start from one of these, with small variations allowed:
