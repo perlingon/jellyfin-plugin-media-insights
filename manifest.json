@@ -8,6 +8,14 @@
     "category": "Metadata",
     "versions": [
       {
+        "version": "1.1.1.0",
+        "changelog": "Headline tags: Aged like fine wine, A cult classic, A hidden gem, Cancelled too soon",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.1.1.0/MediaInsights_1.1.1.0_jellyfin-12.zip",
+        "checksum": "82f4f240110a9717484cc90b394c2c50",
+        "timestamp": "2026-12-04T00:29:42Z"
+      },
+      {
         "version": "1.1.0.0",
         "changelog": "Release 1.1.0.0: short consensus, tag as heading",
         "targetAbi": "12.0.0.0",
