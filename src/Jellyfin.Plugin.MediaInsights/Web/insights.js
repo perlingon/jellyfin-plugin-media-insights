@@ -61,7 +61,7 @@
         var insights = [];
         var labels = [].concat(data.labels || [], data.label ? String(data.label).split(',') : [])
             .map(function (l) { return String(l).trim(); }).filter(Boolean);
-        // A tag such as "Cult favourite" replaces "Insights" as the heading.
+        // A tag such as "A cult classic" replaces "Insights" as the heading.
         var heading = labels.length
             ? '<h2 class="sectionTitle mi-labelTitle">' + labels.map(function (l) { return esc(l.charAt(0).toUpperCase() + l.slice(1)); }).join(' \u00b7 ') + '</h2>'
             : '<h2 class="sectionTitle">Insights</h2>';

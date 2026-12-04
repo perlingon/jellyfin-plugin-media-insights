@@ -59,6 +59,7 @@ Check(Jellyfin.Plugin.MediaInsights.Web.WebUiInjector.TransformIndex(new() { Con
 Check(typeof(Jellyfin.Plugin.MediaInsights.Plugin).Assembly.GetManifestResourceNames().Contains("Jellyfin.Plugin.MediaInsights.Web.insights.js"), "web script embedded");
 var store = new InsightsStore(new FakePaths(dir.FullName), NullLogger<InsightsStore>.Instance);
 var back = store.ReadNfo(nfo)!;
+Check(Insights.CurrentLabel("cult favourite") == "A cult classic" && Insights.CurrentLabel("") is null && Insights.CurrentLabel("A hidden gem") == "A hidden gem", "old tag wording mapped");
 Check(back.Consensus == data.Consensus && back.ConsensusShort == data.ConsensusShort && back.Trivia.Count == 2 && back.TriviaSource == data.TriviaSource && back.Generated == data.Generated, "block reads back");
 Console.WriteLine(text);
 

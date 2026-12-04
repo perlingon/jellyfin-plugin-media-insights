@@ -60,6 +60,7 @@ public partial class InsightsStore
         if (data is not null)
         {
             data.Title ??= item.Name;
+            data.Label = Insights.CurrentLabel(data.Label);
             data.Year ??= item.ProductionYear;
         }
 

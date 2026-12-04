@@ -7,6 +7,19 @@ public class Insights
 {
     public const int FormatVersion = 2;
 
+    /// <summary>The tags Claude may set; apps can show them as a headline.</summary>
+    public static readonly string[] Labels = { "Better than its reputation", "A cult classic", "A hidden gem", "Cancelled too soon" };
+
+    /// <summary>Wording from earlier versions, shown with today's wording.</summary>
+    public static string? CurrentLabel(string? label) => label?.Trim().ToLowerInvariant() switch
+    {
+        null or "" => null,
+        "reappraised" => "Better than its reputation",
+        "cult favourite" => "A cult classic",
+        "ended early" => "Cancelled too soon",
+        _ => label.Trim(),
+    };
+
     [JsonPropertyName("version")]
     public int Version { get; set; } = FormatVersion;
 
@@ -30,7 +43,7 @@ public class Insights
     [JsonPropertyName("skip")]
     public string? Skip { get; set; }
 
-    /// <summary>"reappraised", "cult favourite", "ended early" or null.</summary>
+    /// <summary>Headline tag: one of <see cref="Labels"/>, or null.</summary>
     [JsonPropertyName("label")]
     public string? Label { get; set; }
 

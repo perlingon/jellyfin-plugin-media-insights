@@ -162,7 +162,7 @@ public class ClaudeWriter
         properties = new
         {
             skip = new { type = "string", @enum = new[] { string.Empty, "negative", "unknown" }, description = "Empty string unless the title should be skipped." },
-            label = new { type = "string", @enum = new[] { string.Empty, "reappraised", "cult favourite", "ended early" } },
+            label = new { type = "string", @enum = new[] { string.Empty }.Concat(Insights.Labels).ToArray() },
             consensus = new { type = "string" },
             consensus_short = new { type = "string" },
             mood = new { type = "string" },

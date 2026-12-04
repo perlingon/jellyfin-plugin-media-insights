@@ -7,7 +7,11 @@ Write everything **in your own words**. Never quote or copy Rotten Tomatoes, IMD
 
 - **Consensus:** 3–5 short sentences on how critics received it. Snappy and concrete. Lead with what works.
 - **Consensus, short** (`consensus_short`): one sentence of about 20–25 words that apps show first, with the full consensus behind a "More" link. Say what it is and why it's worth watching. Mention a label story (panned then embraced, cult following) only when it is the main point. Example: "A slow-burning love triangle and political thriller in 1950s Saigon, anchored by one of Michael Caine's finest late performances."
-- **Label** (optional): `reappraised` if it was panned at release but has since found an audience or been re-evaluated; `cult favourite` if it has become a cult film; for series also `ended early` (cancelled before the story was done).
+- **Label** (optional, at most one; apps show it as a headline, so most titles get none):
+  - `Better than its reputation`: panned or ignored at release, but has since found an audience or been re-evaluated.
+  - `A cult classic`: has become a cult film with a devoted following.
+  - `A hidden gem`: critics rated it well, but few people saw it and it is still little known.
+  - `Cancelled too soon` (series only): cancelled before the story was done.
 - **Mood:** one line about the headspace it suits. Start from one of these, with small variations allowed:
   - focused and contemplative
   - heavy and gripping
@@ -79,7 +83,7 @@ Consensus: A portrait of the man behind Australia's worst mass shooting. Restrai
 Mood: focused and heavy. Not to enjoy, but to remember.
 Heads-up: the dread builds slowly and stays with you long after.
 
-**Halloween Ends** (2022), label: reappraised
+**Halloween Ends** (2022), label: Better than its reputation
 Consensus: The bravest film in the trilogy, and the most divisive. Instead of one last round of Michael versus Laurie, it gambles on a dark story about how evil spreads through a small town. Many fans felt cheated of their showdown, but more and more have come to appreciate it as an odd, melancholy ending that refused to play it safe.
 Mood: horror with an open mind, not for nostalgia.
 
