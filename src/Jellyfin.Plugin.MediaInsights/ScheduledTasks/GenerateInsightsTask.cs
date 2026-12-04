@@ -76,7 +76,13 @@ public class GenerateInsightsTask : IScheduledTask
             _store.AddTitleIfMissing(item);
         }
 
-        var todo = items.Where(_generator.NeedsWork).Take(Math.Max(1, cfg.TitlesPerRun)).ToList();
+        var perRun = Math.Max(1, cfg.TitlesPerRun);
+        var todo = items.Where(_generator.NeedsWork).Take(perRun).ToList();
+        if (todo.Count < perRun && cfg.UpgradeOldTexts)
+        {
+            // New titles first; leftover slots rewrite titles from an older format.
+            todo.AddRange(items.Where(_generator.NeedsUpgrade).Take(perRun - todo.Count));
+        }
         _logger.LogInformation("Media Insights: {Count} titles to write this run", todo.Count);
         for (var i = 0; i < todo.Count; i++)
         {

@@ -6,6 +6,7 @@ Write everything **in your own words**. Never quote or copy Rotten Tomatoes, IMD
 ## Consensus, label, mood, heads-up
 
 - **Consensus:** 3–5 short sentences on how critics received it. Snappy and concrete. Lead with what works.
+- **Consensus, short** (`consensus_short`): one sentence of about 20–25 words that apps show first, with the full consensus behind a "More" link. Say what it is and why it's worth watching. Mention a label story (panned then embraced, cult following) only when it is the main point. Example: "A slow-burning love triangle and political thriller in 1950s Saigon, anchored by one of Michael Caine's finest late performances."
 - **Label** (optional): `reappraised` if it was panned at release but has since found an audience or been re-evaluated; `cult favourite` if it has become a cult film; for series also `ended early` (cancelled before the story was done).
 - **Mood:** one line about the headspace it suits. Start from one of these, with small variations allowed:
   - focused and contemplative

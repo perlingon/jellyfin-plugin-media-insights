@@ -37,6 +37,7 @@ var data = new Insights
     Generated = new DateTime(2026, 12, 3, 20, 0, 0, DateTimeKind.Utc),
     Model = "claude-opus-5-5",
     Consensus = "Vast & strange <in a good way>.",
+    ConsensusShort = "Short & sweet.",
     Mood = "focused and contemplative",
     Trivia = new() { "One.", "Two." },
     TriviaSource = "https://en.wikipedia.org/wiki/Dune_(2021_film)",
@@ -58,7 +59,7 @@ Check(Jellyfin.Plugin.MediaInsights.Web.WebUiInjector.TransformIndex(new() { Con
 Check(typeof(Jellyfin.Plugin.MediaInsights.Plugin).Assembly.GetManifestResourceNames().Contains("Jellyfin.Plugin.MediaInsights.Web.insights.js"), "web script embedded");
 var store = new InsightsStore(new FakePaths(dir.FullName), NullLogger<InsightsStore>.Instance);
 var back = store.ReadNfo(nfo)!;
-Check(back.Consensus == data.Consensus && back.Trivia.Count == 2 && back.TriviaSource == data.TriviaSource && back.Generated == data.Generated, "block reads back");
+Check(back.Consensus == data.Consensus && back.ConsensusShort == data.ConsensusShort && back.Trivia.Count == 2 && back.TriviaSource == data.TriviaSource && back.Generated == data.Generated, "block reads back");
 Console.WriteLine(text);
 
 // pause_turn: response blocks must survive the round trip to request params.

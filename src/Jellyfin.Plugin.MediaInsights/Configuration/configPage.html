@@ -50,6 +50,10 @@
                     <input id="RetryUnknownDays" type="number" min="1" is="emby-input" />
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label"><input id="UpgradeOldTexts" type="checkbox" is="emby-checkbox" /><span>Update titles written by an older version</span></label>
+                    <div class="fieldDescription checkboxFieldDescription">Rewrites them, for example to add the short consensus, using the slots left over after new titles. Costs about as much as the first run.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="WriteToNfo" type="checkbox" is="emby-checkbox" /><span>Write the texts into the .nfo files</span></label>
                     <div class="fieldDescription checkboxFieldDescription">A copy is always kept in the plugin's own folder.</div>
                 </div>
@@ -68,7 +72,7 @@ Authorization: MediaBrowser Token="&lt;token&gt;"
 
 curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
   https://your-server/MediaInsights/Items/{itemId}</pre>
-                <p class="fieldDescription">The JSON has title, year, label, consensus, mood, headsup, awards, trivia (a list), triviaSource (the Wikipedia article, to credit under CC BY-SA), model and generated. A 404 means nothing has been written for that title yet.</p>
+                <p class="fieldDescription">The JSON has title, year, label, consensus, consensusShort, mood, headsup, awards, trivia (a list), triviaSource (the Wikipedia article, to credit under CC BY-SA), model and generated. A 404 means nothing has been written for that title yet.</p>
 
                 <h3>Sources</h3>
                 <div class="checkboxContainer checkboxContainer-withDescription">
@@ -104,7 +108,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
             var numbers = ['TitlesPerRun', 'RetryUnknownDays', 'TriviaMaxWords',
                 'BoostHiddenDetail', 'BoostTheme', 'BoostOnScreen', 'BoostCraft', 'BoostProduction',
                 'BoostFranchise', 'BoostOffScreen', 'TriviaProminentBoost'];
-            var checks = ['EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'ShowInWebUi'];
+            var checks = ['EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'ShowInWebUi', 'UpgradeOldTexts'];
             var page = document.querySelector('#MediaInsightsConfigPage');
 
             page.addEventListener('pageshow', function () {

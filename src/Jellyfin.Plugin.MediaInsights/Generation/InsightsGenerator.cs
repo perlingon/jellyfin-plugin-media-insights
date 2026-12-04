@@ -51,6 +51,16 @@ public class InsightsGenerator
     }
 
     /// <summary>
+    /// Whether the title has texts from an older format (e.g. without the short
+    /// consensus) and should be rewritten once new titles are done.
+    /// </summary>
+    public bool NeedsUpgrade(BaseItem item)
+    {
+        var existing = _store.Read(item);
+        return existing is not null && existing.Skip is null && existing.Version < Insights.FormatVersion;
+    }
+
+    /// <summary>
     /// Generate and store insights for one title.
     /// </summary>
     /// <param name="item">A movie or series.</param>

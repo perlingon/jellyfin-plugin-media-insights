@@ -61,11 +61,18 @@
         var insights = [];
         var labels = [].concat(data.labels || [], data.label ? String(data.label).split(',') : [])
             .map(function (l) { return String(l).trim(); }).filter(Boolean);
-        if (labels.length) {
-            insights.push('<div class="mi-labels">' + labels.map(function (l) { return '<span class="mi-label">' + esc(l) + '</span>'; }).join('') + '</div>');
-        }
+        // A tag such as "Cult favourite" replaces "Insights" as the heading.
+        var heading = labels.length
+            ? '<h2 class="sectionTitle mi-labelTitle">' + labels.map(function (l) { return esc(l.charAt(0).toUpperCase() + l.slice(1)); }).join(' \u00b7 ') + '</h2>'
+            : '<h2 class="sectionTitle">Insights</h2>';
         if (data.mood) insights.push('<p class="mi-line tagline">' + esc(data.mood) + '</p>');
-        if (data.consensus) insights.push('<p class="mi-consensus">' + esc(data.consensus) + '</p>');
+        if (data.consensusShort && data.consensus) {
+            insights.push('<p class="mi-consensus mi-consensusShort">' + esc(data.consensusShort) +
+                ' <button type="button" class="button-link mi-more">More</button></p>' +
+                '<p class="mi-consensus mi-consensusLong" hidden>' + esc(data.consensus) + '</p>');
+        } else if (data.consensus || data.consensusShort) {
+            insights.push('<p class="mi-consensus">' + esc(data.consensus || data.consensusShort) + '</p>');
+        }
         if (data.headsup) insights.push('<p class="mi-line"><b>Heads-up:</b> ' + esc(data.headsup) + '</p>');
 
         var items = (data.trivia || []).map(function (t) { return '<li>' + esc(t) + '</li>'; });
@@ -77,7 +84,7 @@
 
         var html = '';
         if (insights.length) {
-            html += '<div class="detailSectionContent mi-insights"><h2 class="sectionTitle">Insights</h2>' + insights.join('') +
+            html += '<div class="detailSectionContent mi-insights">' + heading + insights.join('') +
                 '<p class="mi-source">AI summary</p></div>';
         }
         if (hasTrivia) {
@@ -93,7 +100,7 @@
         '.mediaInsights.detailSection{margin:1.5em 0;align-items:start}' +
         '.mediaInsights .mi-insights{grid-column:1 / 3}' +
         '.mediaInsights .mi-triviaSection{grid-column:3 / 5}' +
-        '.mediaInsights .mi-label{display:inline-block;vertical-align:top;margin:0 .5em .5em 0;background-color:var(--selectorBackgroundColor);border-radius:var(--smallerRadius);color:var(--textColor);padding:.125em .5em;text-transform:capitalize}' +
+        '.mediaInsights .mi-more{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer}' +
         '.mediaInsights .mi-consensus{font-size:1.05em;line-height:1.5}' +
         '.mediaInsights .mi-line{margin:.3em 0}' +
         '.mediaInsights .mi-trivia{margin:0;padding-left:1.2em}.mediaInsights .mi-trivia li{margin:.3em 0}' +
@@ -137,6 +144,15 @@
                 block.className = 'mediaInsights detailSection';
                 block.setAttribute('data-id', id);
                 block.innerHTML = html;
+                block.addEventListener('click', function (e) {
+                    var more = e.target.closest && e.target.closest('.mi-more');
+                    if (!more) return;
+                    e.preventDefault();
+                    var shortText = block.querySelector('.mi-consensusShort');
+                    var longText = block.querySelector('.mi-consensusLong');
+                    if (shortText) shortText.hidden = true;
+                    if (longText) longText.hidden = false;
+                });
                 log('shown', id, place(page, block) ? 'after overview' : 'not placed');
             });
         });

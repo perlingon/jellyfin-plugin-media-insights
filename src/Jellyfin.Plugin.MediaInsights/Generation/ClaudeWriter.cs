@@ -164,12 +164,13 @@ public class ClaudeWriter
             skip = new { type = "string", @enum = new[] { string.Empty, "negative", "unknown" }, description = "Empty string unless the title should be skipped." },
             label = new { type = "string", @enum = new[] { string.Empty, "reappraised", "cult favourite", "ended early" } },
             consensus = new { type = "string" },
+            consensus_short = new { type = "string" },
             mood = new { type = "string" },
             headsup = new { type = "string", description = "Empty string when not needed." },
             trivia = new { type = "array", items = new { type = "string" } },
             awards = new { type = "string", description = "Empty string when nothing notable." },
         },
-        required = new[] { "skip", "label", "consensus", "mood", "headsup", "trivia", "awards" },
+        required = new[] { "skip", "label", "consensus", "consensus_short", "mood", "headsup", "trivia", "awards" },
         additionalProperties = false,
     };
 
@@ -273,6 +274,7 @@ public class ClaudeWriter
             Skip = Str("skip"),
             Label = Str("label"),
             Consensus = Str("consensus"),
+            ConsensusShort = Str("consensus_short"),
             Mood = Str("mood"),
             HeadsUp = Str("headsup"),
             Awards = Str("awards"),

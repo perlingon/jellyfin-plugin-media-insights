@@ -179,6 +179,7 @@ public partial class InsightsStore
                 Skip = (string?)el.Attribute("skip"),
                 Label = Child("label"),
                 Consensus = Child("consensus"),
+                ConsensusShort = Child("consensusshort"),
                 Mood = Child("mood"),
                 HeadsUp = Child("headsup"),
                 Awards = Child("awards"),
@@ -216,6 +217,7 @@ public partial class InsightsStore
 
             Add("label", data.Label);
             Add("consensus", data.Consensus);
+            Add("consensusshort", data.ConsensusShort);
             Add("mood", data.Mood);
             Add("headsup", data.HeadsUp);
             Add("awards", data.Awards);

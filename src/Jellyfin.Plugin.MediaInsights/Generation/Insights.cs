@@ -5,7 +5,7 @@ namespace Jellyfin.Plugin.MediaInsights.Generation;
 /// <summary>The texts for one film or series, as served by the API.</summary>
 public class Insights
 {
-    public const int FormatVersion = 1;
+    public const int FormatVersion = 2;
 
     [JsonPropertyName("version")]
     public int Version { get; set; } = FormatVersion;
@@ -37,6 +37,10 @@ public class Insights
     /// <summary>3-5 sentences on how critics received it.</summary>
     [JsonPropertyName("consensus")]
     public string? Consensus { get; set; }
+
+    /// <summary>One sentence (about 20-25 words) version of the consensus.</summary>
+    [JsonPropertyName("consensusShort")]
+    public string? ConsensusShort { get; set; }
 
     /// <summary>One line on the headspace it suits.</summary>
     [JsonPropertyName("mood")]

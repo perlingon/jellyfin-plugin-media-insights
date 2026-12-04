@@ -15,6 +15,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Show the insights on detail pages in the Jellyfin web client (needs the File Transformation plugin).</summary>
     public bool ShowInWebUi { get; set; } = true;
 
+    /// <summary>Rewrite titles whose texts predate the current format (e.g. no short consensus), after new titles.</summary>
+    public bool UpgradeOldTexts { get; set; } = true;
+
     /// <summary>Generate for films.</summary>
     public bool EnableMovies { get; set; } = true;
 
