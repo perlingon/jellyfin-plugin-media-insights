@@ -10,6 +10,10 @@ public class Insights
     /// <summary>The tags Claude may set; apps can show them as a headline.</summary>
     public static readonly string[] Labels = { "A modern classic", "Aged like fine wine", "A cult classic", "A hidden gem", "Cancelled too soon" };
 
+    /// <summary>First letter upper case, e.g. for the mood line.</summary>
+    public static string? Capitalize(string? text) =>
+        string.IsNullOrEmpty(text) ? text : char.ToUpperInvariant(text[0]) + text[1..];
+
     /// <summary>Wording from earlier versions, shown with today's wording.</summary>
     public static string? CurrentLabel(string? label) => label?.Trim().ToLowerInvariant() switch
     {

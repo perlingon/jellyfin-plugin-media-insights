@@ -13,7 +13,7 @@ Write everything **in your own words**. Never quote or copy Rotten Tomatoes, IMD
   - `A cult classic`: has become a cult film with a devoted following.
   - `A hidden gem`: critics rated it well, but few people saw it and it is still little known.
   - `Cancelled too soon` (series only): cancelled before the story was done.
-- **Mood:** one line about the headspace it suits. Start from one of these, with small variations allowed:
+- **Mood:** one line about the headspace it suits, written as a sentence starting with a capital letter. Start from one of these, with small variations allowed:
   - focused and contemplative
   - heavy and gripping
   - calm and receptive

@@ -65,7 +65,7 @@
         var heading = labels.length
             ? '<h2 class="sectionTitle mi-labelTitle">' + labels.map(function (l) { return esc(l.charAt(0).toUpperCase() + l.slice(1)); }).join(' \u00b7 ') + '</h2>'
             : '<h2 class="sectionTitle">The quick take</h2>';
-        if (data.mood) insights.push('<p class="mi-line tagline">' + esc(data.mood) + '</p>');
+        if (data.mood) insights.push('<p class="mi-line tagline">' + esc(data.mood.charAt(0).toUpperCase() + data.mood.slice(1)) + '</p>');
         if (data.consensusShort && data.consensus) {
             insights.push('<p class="mi-consensus mi-consensusShort">' + esc(data.consensusShort) +
                 ' <button type="button" class="button-link mi-more">More</button></p>' +

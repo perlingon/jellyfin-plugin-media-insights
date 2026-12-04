@@ -275,7 +275,7 @@ public class ClaudeWriter
             Label = Str("label"),
             Consensus = Str("consensus"),
             ConsensusShort = Str("consensus_short"),
-            Mood = Str("mood"),
+            Mood = Insights.Capitalize(Str("mood")),
             HeadsUp = Str("headsup"),
             Awards = Str("awards"),
             Trivia = Trivia.CheckFinal(triviaOut, cfg),

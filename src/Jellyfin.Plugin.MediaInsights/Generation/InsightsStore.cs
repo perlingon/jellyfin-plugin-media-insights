@@ -61,6 +61,7 @@ public partial class InsightsStore
         {
             data.Title ??= item.Name;
             data.Label = Insights.CurrentLabel(data.Label);
+            data.Mood = Insights.Capitalize(data.Mood);
             data.Year ??= item.ProductionYear;
         }
 
