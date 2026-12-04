@@ -61,10 +61,10 @@
         var insights = [];
         var labels = [].concat(data.labels || [], data.label ? String(data.label).split(',') : [])
             .map(function (l) { return String(l).trim(); }).filter(Boolean);
-        // A tag such as "A cult classic" replaces "Insights" as the heading.
+        // A tag such as "A cult classic" replaces "The quick take" as the heading.
         var heading = labels.length
             ? '<h2 class="sectionTitle mi-labelTitle">' + labels.map(function (l) { return esc(l.charAt(0).toUpperCase() + l.slice(1)); }).join(' \u00b7 ') + '</h2>'
-            : '<h2 class="sectionTitle">Insights</h2>';
+            : '<h2 class="sectionTitle">The quick take</h2>';
         if (data.mood) insights.push('<p class="mi-line tagline">' + esc(data.mood) + '</p>');
         if (data.consensusShort && data.consensus) {
             insights.push('<p class="mi-consensus mi-consensusShort">' + esc(data.consensusShort) +
