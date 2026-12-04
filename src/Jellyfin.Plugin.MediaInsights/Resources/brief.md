@@ -8,6 +8,7 @@ Write everything **in your own words**. Never quote or copy Rotten Tomatoes, IMD
 - **Consensus:** 3–5 short sentences on how critics received it. Snappy and concrete. Lead with what works.
 - **Consensus, short** (`consensus_short`): one sentence of about 20–25 words that apps show first, with the full consensus behind a "More" link. Say what it is and why it's worth watching. Mention a label story (panned then embraced, cult following) only when it is the main point. Example: "A slow-burning love triangle and political thriller in 1950s Saigon, anchored by one of Michael Caine's finest late performances."
 - **Label** (optional, at most one; apps show it as a headline, so most titles get none):
+  - `A modern classic`: rare. Near-unanimous acclaim on release AND it has held up: at least about ten years old, from roughly the 1970s on, and still widely counted among the best of its year or genre. Great reviews alone are not enough. Never for recent titles.
   - `Aged like fine wine`: panned or ignored at release, but has since found an audience or been re-evaluated.
   - `A cult classic`: has become a cult film with a devoted following.
   - `A hidden gem`: critics rated it well, but few people saw it and it is still little known.
