@@ -8,6 +8,14 @@
     "category": "Metadata",
     "versions": [
       {
+        "version": "1.0.3.3",
+        "changelog": "Merge branch 'main' of https://github.com/perlingon/jellyfin-plugin-media-insights",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.0.3.3/MediaInsights_1.0.3.3_jellyfin-12.zip",
+        "checksum": "b292ef7bf1cb5e8aaac86fbe9dd61ae8",
+        "timestamp": "2026-12-03T23:59:48Z"
+      },
+      {
         "version": "1.0.3.2",
         "changelog": "Merge branch 'main' of https://github.com/perlingon/jellyfin-plugin-media-insights",
         "targetAbi": "12.0.0.0",
