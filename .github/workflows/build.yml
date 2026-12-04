@@ -30,7 +30,7 @@ jobs:
           name: MediaInsights
           path: dist/*.zip
       - name: Release a new version
-        if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[skip release]')
+        if: (github.event_name == 'push' && !contains(github.event.head_commit.message, '[skip release]')) || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
