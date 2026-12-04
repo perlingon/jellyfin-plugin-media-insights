@@ -7,7 +7,7 @@ can show them on their detail pages:
 | Field | What it is |
 |---|---|
 | `consensus` | 3–5 short sentences on how critics received the title |
-| `label` | A headline tag when it fits: `Better than its reputation`, `A cult classic`, `A hidden gem` or `Cancelled too soon` (series) |
+| `label` | A headline tag when it fits: `Aged like fine wine`, `A cult classic`, `A hidden gem` or `Cancelled too soon` (series) |
 | `mood` | one line on the headspace it suits ("tense and gripping") |
 | `headsup` | one line when the tone or weight could surprise |
 | `awards` | one line on the awards it won and was nominated for |
