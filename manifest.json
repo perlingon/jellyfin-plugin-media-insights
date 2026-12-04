@@ -8,6 +8,14 @@
     "category": "Metadata",
     "versions": [
       {
+        "version": "1.1.4.0",
+        "changelog": "Merge branch 'main' of https://github.com/perlingon/jellyfin-plugin-media-insights",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.1.4.0/MediaInsights_1.1.4.0_jellyfin-12.zip",
+        "checksum": "69b866bbea7e3c69d4c7e014084e3380",
+        "timestamp": "2026-12-04T01:20:27Z"
+      },
+      {
         "version": "1.1.3.0",
         "changelog": "Mood line always starts with a capital letter",
         "targetAbi": "12.0.0.0",
