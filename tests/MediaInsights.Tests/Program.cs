@@ -60,6 +60,9 @@ Check(typeof(Jellyfin.Plugin.MediaInsights.Plugin).Assembly.GetManifestResourceN
 var store = new InsightsStore(new FakePaths(dir.FullName), NullLogger<InsightsStore>.Instance);
 var back = store.ReadNfo(nfo)!;
 Check(Insights.Capitalize("tense and gripping") == "Tense and gripping" && Insights.Capitalize("") == "", "mood capitalised");
+var rel = Path.Combine(Path.GetTempPath(), "mi-release.nfo");
+File.WriteAllText(rel, "  RELEASE GROUP\n  Video: 1080p\n");
+Check(!InsightsStore.IsMetadataNfo(rel) && InsightsStore.IsMetadataNfo(nfo), "release .nfo ignored");
 var st = new InsightsStats();
 st.Add(false, null);
 st.Add(false, new Insights { Skip = "negative" });

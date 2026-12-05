@@ -47,11 +47,28 @@ public partial class InsightsStore
             ? new[] { Path.Combine(item.Path, "tvshow.nfo") }
             : new[]
             {
-                Path.ChangeExtension(item.Path, ".nfo"),
+                // movie.nfo first: that is the one Jellyfin itself reads and writes.
                 Path.Combine(Path.GetDirectoryName(item.Path) ?? string.Empty, "movie.nfo"),
                 Path.Combine(item.Path, "movie.nfo"), // DVD/BD folder
+                Path.ChangeExtension(item.Path, ".nfo"),
             };
-        return candidates.FirstOrDefault(File.Exists);
+
+        // Skip files that aren't Kodi/Jellyfin metadata (e.g. a release .nfo with a text banner).
+        return candidates.FirstOrDefault(p => File.Exists(p) && IsMetadataNfo(p));
+    }
+
+    internal static bool IsMetadataNfo(string path)
+    {
+        try
+        {
+            var text = File.ReadAllText(path);
+            return text.Contains("</movie>", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("</tvshow>", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (IOException)
+        {
+            return false;
+        }
     }
 
     public Insights? Read(BaseItem item)
@@ -109,7 +126,46 @@ public partial class InsightsStore
         var nfo = NfoPath(item);
         if (writeNfo && nfo is not null)
         {
+            TryWriteNfo(nfo, data);
+        }
+    }
+
+    /// <summary>
+    /// Put the stored texts into the nfo when it lacks them, e.g. because the nfo
+    /// was missing or unreadable when the texts were written, or Jellyfin rewrote it.
+    /// </summary>
+    public void EnsureNfo(BaseItem item)
+    {
+        var nfo = NfoPath(item);
+        var json = JsonPath(item);
+        if (nfo is null || !File.Exists(json) || ReadNfo(nfo) is not null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (JsonSerializer.Deserialize<Insights>(File.ReadAllText(json)) is { } data)
+            {
+                TryWriteNfo(nfo, data);
+            }
+        }
+        catch (JsonException e)
+        {
+            _logger.LogWarning(e, "Broken insights file {Path}", json);
+        }
+    }
+
+    private void TryWriteNfo(string nfo, Insights data)
+    {
+        try
+        {
             WriteNfo(nfo, data);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            // The texts are already saved in the plugin's own folder; the nfo copy is a bonus.
+            _logger.LogWarning("Media Insights: could not write {Path}: {Message}", nfo, e.Message);
         }
     }
 

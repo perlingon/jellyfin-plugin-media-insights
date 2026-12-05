@@ -74,6 +74,10 @@ public class GenerateInsightsTask : IScheduledTask
         foreach (var item in items)
         {
             _store.AddTitleIfMissing(item);
+            if (cfg.WriteToNfo)
+            {
+                _store.EnsureNfo(item);
+            }
         }
 
         var perRun = Math.Max(1, cfg.TitlesPerRun);
