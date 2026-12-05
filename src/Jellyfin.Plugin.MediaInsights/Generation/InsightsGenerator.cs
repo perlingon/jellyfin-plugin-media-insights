@@ -101,7 +101,7 @@ public class InsightsGenerator
     /// <summary>Look up taglines on TMDb and store them in <paramref name="data"/>.</summary>
     private async Task FetchTaglinesAsync(BaseItem item, Insights data, List<string> languages, PluginConfiguration cfg, CancellationToken ct)
     {
-        var found = await _sources.TmdbTaglinesAsync(item.GetProviderId(MetadataProvider.Tmdb)!, item is Series, languages.Append("en").ToList(), cfg.TmdbApiKey, ct).ConfigureAwait(false);
+        var (found, _) = await _sources.TmdbTaglinesAsync(item.GetProviderId(MetadataProvider.Tmdb)!, item is Series, languages.Append("en").ToList(), cfg.TmdbApiKey, ct).ConfigureAwait(false);
         data.Tagline = !string.IsNullOrWhiteSpace(item.Tagline) ? item.Tagline.Trim() : found.GetValueOrDefault("en") ?? data.Tagline;
         data.TaglinesChecked = (data.TaglinesChecked ?? new()).Union(languages).ToList();
         foreach (var lang in languages)
@@ -159,7 +159,8 @@ public class InsightsGenerator
             var (shortPlot, longPlot) = await _sources.OmdbPlotsAsync(imdb, cfg.OmdbApiKey, ct).ConfigureAwait(false);
             if (shortPlot is not null || longPlot is not null)
             {
-                existing.PlotShort = shortPlot ?? longPlot;
+                var tmdbOverview = await TmdbOverviewAsync(item, existing.OriginalOverview, cfg, ct).ConfigureAwait(false);
+                existing.PlotShort = ShortestPlot(shortPlot ?? longPlot, tmdbOverview);
                 existing.PlotLong = longPlot ?? shortPlot;
                 existing.PlotSource = "omdb";
                 changed = true;
@@ -194,6 +195,37 @@ public class InsightsGenerator
 
         return job;
     }
+
+    /// <summary>
+    /// TMDb's English overview, to weigh against OMDb's short plot: from TMDb when a
+    /// key is set, else Jellyfin's own overview (usually TMDb's) in an English library.
+    /// </summary>
+    private async Task<string?> TmdbOverviewAsync(BaseItem item, string? originalOverview, PluginConfiguration cfg, CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(cfg.TmdbApiKey) && item.GetProviderId(MetadataProvider.Tmdb) is { Length: > 0 } tmdb)
+        {
+            try
+            {
+                var (_, overview) = await _sources.TmdbTaglinesAsync(tmdb, item is Series, Array.Empty<string>(), cfg.TmdbApiKey, ct).ConfigureAwait(false);
+                return overview;
+            }
+            catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning("{Name}: TMDb failed: {Error}", item.Name, e.Message);
+            }
+        }
+
+        var lang = item.GetPreferredMetadataLanguage();
+        return string.IsNullOrEmpty(lang) || lang.StartsWith("en", StringComparison.OrdinalIgnoreCase)
+            ? (originalOverview ?? item.Overview)?.Trim()
+            : null;
+    }
+
+    /// <summary>The shorter of OMDb's short plot and TMDb's overview.</summary>
+    internal static string? ShortestPlot(string? omdbShort, string? tmdbOverview) =>
+        !string.IsNullOrWhiteSpace(tmdbOverview) && (omdbShort is null || tmdbOverview.Length < omdbShort.Length)
+            ? tmdbOverview
+            : omdbShort;
 
     private static void MergeTitles(Insights data, IEnumerable<string> checkedLangs, Dictionary<string, string>? titles)
     {
@@ -442,6 +474,12 @@ public class InsightsGenerator
             try
             {
                 (p.OmdbShort, p.OmdbLong) = await _sources.OmdbPlotsAsync(imdb, cfg.OmdbApiKey, ct).ConfigureAwait(false);
+                if (p.OmdbShort is not null || p.OmdbLong is not null)
+                {
+                    // Sometimes TMDb's overview is the shorter one; the short plot is the shortest of the two.
+                    var tmdbOverview = await TmdbOverviewAsync(item, _store.Read(item)?.OriginalOverview, cfg, ct).ConfigureAwait(false);
+                    p.OmdbShort = ShortestPlot(p.OmdbShort ?? p.OmdbLong, tmdbOverview);
+                }
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
             {

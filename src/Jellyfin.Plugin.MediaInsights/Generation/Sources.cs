@@ -361,7 +361,7 @@ public partial class Sources
     /// codes ("en" included when asked for). Languages TMDb has no tagline for are left out.
     /// Accepts a v3 API key or a v4 read access token.
     /// </summary>
-    public async Task<Dictionary<string, string>> TmdbTaglinesAsync(string tmdbId, bool isSeries, IReadOnlyCollection<string> languages, string apiKey, CancellationToken ct)
+    public async Task<(Dictionary<string, string> Taglines, string? EnglishOverview)> TmdbTaglinesAsync(string tmdbId, bool isSeries, IReadOnlyCollection<string> languages, string apiKey, CancellationToken ct)
     {
         var key = apiKey.Trim();
         var bearer = key.Length > 40 ? key : null;
@@ -373,7 +373,13 @@ public partial class Sources
             throw new HttpRequestException("TMDb: invalid API key");
         }
 
-        var entries = (data?["translations"]?.AsArray() ?? new JsonArray())
+        var all = data?["translations"]?.AsArray() ?? new JsonArray();
+        var englishOverview = all
+            .Where(t => t?["iso_639_1"]?.ToString() == "en")
+            .OrderByDescending(t => t?["iso_3166_1"]?.ToString() == "US")
+            .Select(t => t?["data"]?["overview"]?.ToString().Trim())
+            .FirstOrDefault(o => !string.IsNullOrEmpty(o));
+        var entries = all
             .Select(t => (
                 Lang: t?["iso_639_1"]?.ToString().ToLowerInvariant() ?? string.Empty,
                 Region: t?["iso_3166_1"]?.ToString().ToLowerInvariant() ?? string.Empty,
@@ -395,7 +401,7 @@ public partial class Sources
             }
         }
 
-        return taglines;
+        return (taglines, englishOverview);
     }
 
     private async Task<JsonNode?> GetJsonAsync(string url, string accept, CancellationToken ct, bool allowErrorBody = false, string? bearer = null)

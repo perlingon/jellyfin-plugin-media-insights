@@ -127,7 +127,9 @@ With **Add short and long plot summaries** on, every title gets a short (one
 sentence) and a long (one paragraph) plot. They come from OMDb, looked up by IMDb
 id, which is exact where a title and year search is not. Get a free key at
 [omdbapi.com](https://www.omdbapi.com/apikey.aspx); it allows 1,000 requests a day,
-two per title. When OMDb has no plot, or no key is set, Claude writes one in the
+two per title. The short plot is the shorter of OMDb's short plot and TMDb's
+overview (from TMDb when a TMDb key is set, else Jellyfin's own overview in an
+English library). When OMDb has no plot, or no key is set, Claude writes one in the
 same plain style, from the set-up only, without spoilers. Plots are translated
 like the other texts. Titles written earlier get their plot in later runs.
 

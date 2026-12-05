@@ -115,6 +115,7 @@ Check(plBack.PlotShort == pl.PlotShort && plBack.PlotSource == "omdb" && plBack.
     && plBack.TitlesChecked!.SequenceEqual(new[] { "sv", "de" }) && plBack.Taglines!["de"] == "Flucht ist alles." && plBack.Tagline == pl.Tagline
     && plBack.Translations!["sv"].PlotLong == "Lång handling.", "plots, titles and taglines kept in the nfo");
 Check(Sources.CleanTitle("Papillon (film, 2017)") == "Papillon" && Sources.CleanTitle("Dark (TV-serie)") == "Dark" && Sources.CleanTitle("Gudfadern") == "Gudfadern" && Sources.CleanTitle("M (Fritz Lang)") == "M (Fritz Lang)", "wikidata label cleaned");
+Check(InsightsGenerator.ShortestPlot("A long OMDb short plot here.", "Shorter TMDb.") == "Shorter TMDb." && InsightsGenerator.ShortestPlot("Short.", "A longer TMDb overview.") == "Short." && InsightsGenerator.ShortestPlot("Short.", null) == "Short.", "shortest short plot");
 var pcfg = new PluginConfiguration { Languages = "sv" };
 var withOmdb = System.Text.Json.JsonSerializer.Serialize(ClaudeWriter.WriteRequest(new TitleFacts { Title = "X" }, new List<TriviaItem>(), null, pcfg, "Short.", "Long.").ToBatchParams());
 var noOmdb = System.Text.Json.JsonSerializer.Serialize(ClaudeWriter.WriteRequest(new TitleFacts { Title = "X" }, new List<TriviaItem>(), null, pcfg).ToBatchParams());
