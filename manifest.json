@@ -8,6 +8,14 @@
     "category": "Metadata",
     "versions": [
       {
+        "version": "1.4.0.7",
+        "changelog": "Show the lookup phase in the task's progress",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.4.0.7/MediaInsights_1.4.0.7_jellyfin-12.zip",
+        "checksum": "dc5136d5ac8008a42e61689951573e62",
+        "timestamp": "2026-12-05T19:47:17Z"
+      },
+      {
         "version": "1.4.0.6",
         "changelog": "Log the start of a run and each fill-in lookup",
         "targetAbi": "12.0.0.0",
