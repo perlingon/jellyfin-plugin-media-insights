@@ -60,6 +60,12 @@ Check(typeof(Jellyfin.Plugin.MediaInsights.Plugin).Assembly.GetManifestResourceN
 var store = new InsightsStore(new FakePaths(dir.FullName), NullLogger<InsightsStore>.Instance);
 var back = store.ReadNfo(nfo)!;
 Check(Insights.Capitalize("tense and gripping") == "Tense and gripping" && Insights.Capitalize("") == "", "mood capitalised");
+var st = new InsightsStats();
+st.Add(false, null);
+st.Add(false, new Insights { Skip = "negative" });
+st.Add(false, new Insights { Version = 1, Label = "A mind-bender", Trivia = new() { "x" }, Generated = new DateTime(2026, 12, 3) });
+st.Add(true, new Insights { Skip = "unknown" });
+Check(st.Films.InLibrary == 3 && st.Films.Waiting == 1 && st.Films.SkippedNegative == 1 && st.Films.Done == 1 && st.Films.OlderFormat == 1 && st.Films.WithTrivia == 1 && st.Series.SkippedUnknown == 1 && st.Tags["A mind-bender"] == 1, "statistics");
 Check(Insights.CurrentLabel("cult favourite") == "A cult classic" && Insights.CurrentLabel("") is null && Insights.CurrentLabel("A hidden gem") == "A hidden gem", "old tag wording mapped");
 Check(back.Consensus == data.Consensus && back.ConsensusShort == data.ConsensusShort && back.Trivia.Count == 2 && back.TriviaSource == data.TriviaSource && back.Generated == data.Generated, "block reads back");
 Console.WriteLine(text);

@@ -27,6 +27,27 @@ public class InsightsController : ControllerBase
         _generator = generator;
     }
 
+    /// <summary>Counts of titles done, skipped and waiting, for the settings page.</summary>
+    [HttpGet("Stats")]
+    [Authorize(Policy = "RequiresElevation")]
+    [ProducesResponseType(typeof(InsightsStats), StatusCodes.Status200OK)]
+    public ContentResult GetStats()
+    {
+        var stats = new InsightsStats();
+        var items = _libraryManager.GetItemList(new MediaBrowser.Controller.Entities.InternalItemsQuery
+        {
+            IncludeItemTypes = new[] { Jellyfin.Data.Enums.BaseItemKind.Movie, Jellyfin.Data.Enums.BaseItemKind.Series },
+            Recursive = true,
+            IsVirtualItem = false,
+        });
+        foreach (var item in items)
+        {
+            stats.Add(item is MediaBrowser.Controller.Entities.TV.Series, _store.Read(item));
+        }
+
+        return Content(JsonSerializer.Serialize(stats), MediaTypeNames.Application.Json);
+    }
+
     /// <summary>
     /// Get the insights for a film or series. For an episode or season, the
     /// series' insights are returned.

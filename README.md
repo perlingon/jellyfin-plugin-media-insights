@@ -64,6 +64,12 @@ series' insights are returned. `404` when there are none yet.
 `skip` is `"negative"` (critics disliked it; no texts by design) or
 `"unknown"` (too little known), and the text fields are then empty.
 
+### `GET /MediaInsights/Stats` (administrators)
+
+Counts of films and series in the library, written, skipped (poorly reviewed or
+too little known), waiting and written by an older version, plus how many titles
+carry each tag. Shown on the plugin's settings page.
+
 ### `POST /MediaInsights/Items/{itemId}/Generate`
 
 Administrators only. Writes (or rewrites) the insights for one title now and
