@@ -62,7 +62,7 @@ public class ClaudeRequest
 {
     public required string Model { get; init; }
 
-    public long MaxTokens { get; init; } = 16000;
+    public long MaxTokens { get; init; } = 32000;
 
     public string? System { get; init; }
 
