@@ -238,7 +238,20 @@ public class Insights
 
     /// <summary>The title in <paramref name="wanted"/> ("sv-SE" finds "sv"), or null when there is none.</summary>
     public string? TitleIn(string? wanted) =>
-        Pick(Titles, wanted) is { } t && !string.Equals(t.Trim(), Title?.Trim(), StringComparison.OrdinalIgnoreCase) ? t : null;
+        Pick(Titles, wanted) is { } t && !SameTitle(t, Title) ? t : null;
+
+    /// <summary>
+    /// Whether two titles differ only in case, punctuation, spacing or accents
+    /// ("Mother, Couch" and "Mother Couch").
+    /// </summary>
+    public static bool SameTitle(string? a, string? b) =>
+        a is not null && b is not null && TitleKey(a) == TitleKey(b);
+
+    private static string TitleKey(string title) =>
+        new string(title.Normalize(System.Text.NormalizationForm.FormD)
+            .Where(char.IsLetterOrDigit)
+            .Select(char.ToLowerInvariant)
+            .ToArray());
 
     /// <summary>The tagline in <paramref name="wanted"/>, or null when TMDb has none.</summary>
     public string? LocalTagline(string? wanted) => Pick(Taglines, wanted);
@@ -296,7 +309,7 @@ public class Insights
 
         var original = OriginalTitle ?? OriginalLanguages?.Select(o => Pick(Titles, o)).FirstOrDefault(t => t is not null);
         if (original is { Length: > 0 }
-            && !string.Equals(original.Trim(), Title?.Trim(), StringComparison.OrdinalIgnoreCase)
+            && !SameTitle(original, Title)
             && originalTitleLanguages is { Count: > 0 }
             && OriginalLanguages is { Count: > 0 }
             && OriginalLanguages.Any(o => originalTitleLanguages.Any(l => l.Split('-')[0] == o)))

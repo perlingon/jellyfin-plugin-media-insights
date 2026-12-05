@@ -140,6 +140,7 @@ var mcSv = mc.Localized("sv", new[] { "sv", "da" }, localizedTitleMain: true);
 var mcEn = mc.Localized("en", new[] { "sv", "da" }, localizedTitleMain: true);
 var mcOff = mc.Localized("sv", new[] { "sv" });
 Check(mcSv.Title == "Män & höns" && mcSv.AkaTitle == "Men & Chicken" && mcEn.Title == "Mænd & høns" && mcEn.AkaTitle == "Men & Chicken" && mcOff.Title == "Men & Chicken" && mcOff.AkaTitle == "Män & höns" && mcSv.MoodLabel == "Mood" && mcSv.Titles is null, "localized title as main title");
+Check(Insights.SameTitle("Mother, Couch", "Mother Couch") && Insights.SameTitle("Amélie", "AMELIE") && !Insights.SameTitle("Män & höns", "Men & Chicken"), "titles differing only in punctuation count as the same");
 var pcfg = new PluginConfiguration { Languages = "sv" };
 var withOmdb = System.Text.Json.JsonSerializer.Serialize(ClaudeWriter.WriteRequest(new TitleFacts { Title = "X" }, new List<TriviaItem>(), null, pcfg, "Short.", "Long.").ToBatchParams());
 var noOmdb = System.Text.Json.JsonSerializer.Serialize(ClaudeWriter.WriteRequest(new TitleFacts { Title = "X" }, new List<TriviaItem>(), null, pcfg).ToBatchParams());

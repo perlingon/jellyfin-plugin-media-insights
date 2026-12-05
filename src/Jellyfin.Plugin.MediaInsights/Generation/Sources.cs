@@ -174,7 +174,7 @@ public partial class Sources
             if (row?["lang"]?["value"]?.ToString()?.ToLowerInvariant() is { } lang
                 && CleanTitle(row["label"]?["value"]?.ToString()) is { } label
                 && !titles.ContainsKey(lang)
-                && !string.Equals(label, ids.Name.Trim(), StringComparison.OrdinalIgnoreCase))
+                && !Insights.SameTitle(label, ids.Name))
             {
                 titles[lang] = label;
             }
