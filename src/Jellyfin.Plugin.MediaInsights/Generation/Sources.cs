@@ -57,7 +57,8 @@ public partial class Sources
           { ?work p:P1411 ?st . ?st ps:P1411 ?award . BIND("nominated" AS ?kind) }
           OPTIONAL { ?st pq:P585 ?date . BIND(YEAR(?date) AS ?year) }
           OPTIONAL { ?st pq:P1686 ?for . }
-          SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+          OPTIONAL { ?award rdfs:label ?awardLabel . FILTER(LANG(?awardLabel) = "en") }
+          OPTIONAL { ?for rdfs:label ?forLabel . FILTER(LANG(?forLabel) = "en") }
         }
         """;
 
@@ -127,7 +128,7 @@ public partial class Sources
         if (WorkPattern(ids) is { } work)
         {
             var query = ArticleQuery.Replace("WORK", work, StringComparison.Ordinal);
-            var data = await GetJsonAsync("https://query.wikidata.org/sparql?format=json&query=" + Uri.EscapeDataString(query), "application/sparql-results+json", ct).ConfigureAwait(false);
+            var data = await SparqlAsync(query, ct).ConfigureAwait(false);
             var row = data?["results"]?["bindings"]?.AsArray().FirstOrDefault();
             if (row?["article"]?["value"]?.ToString() is { } url)
             {
@@ -157,7 +158,7 @@ public partial class Sources
 
         var langs = languages.Count == 0 ? "\"-\"" : string.Join(", ", languages.Select(l => "\"" + new string(l.Where(c => char.IsLetterOrDigit(c) || c == '-').ToArray()) + "\""));
         var query = TitlesQuery.Replace("WORK", work, StringComparison.Ordinal).Replace("LANGS", langs, StringComparison.Ordinal);
-        var data = await GetJsonAsync("https://query.wikidata.org/sparql?format=json&query=" + Uri.EscapeDataString(query), "application/sparql-results+json", ct).ConfigureAwait(false);
+        var data = await SparqlAsync(query, ct).ConfigureAwait(false);
         foreach (var row in data?["results"]?["bindings"]?.AsArray() ?? new JsonArray())
         {
             if (ids.WikidataId is null && row?["work"]?["value"]?.ToString() is { } w)
@@ -335,6 +336,47 @@ public partial class Sources
         : host.Contains("omdbapi", StringComparison.OrdinalIgnoreCase) || host.Contains("themoviedb", StringComparison.OrdinalIgnoreCase) ? TimeSpan.FromSeconds(0.2)
         : TimeSpan.FromSeconds(0.5);
 
+    // Wikidata moved its query service to a QLever backend at query-next.wikidata.org;
+    // the old Blazegraph host stays as a fallback while it still answers. Prefixes are
+    // declared explicitly and no Blazegraph-only features (SERVICE wikibase:label) are used.
+    private static readonly string[] SparqlEndpoints = { "https://query-next.wikidata.org/sparql", "https://query.wikidata.org/sparql" };
+
+    private const string SparqlPrefixes = """
+        PREFIX wd: <http://www.wikidata.org/entity/>
+        PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+        PREFIX p: <http://www.wikidata.org/prop/>
+        PREFIX ps: <http://www.wikidata.org/prop/statement/>
+        PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
+        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+        PREFIX schema: <http://schema.org/>
+
+        """;
+
+    private static int _endpoint;
+
+    private async Task<JsonNode?> SparqlAsync(string query, CancellationToken ct)
+    {
+        var start = _endpoint;
+        for (var i = start; ; i++)
+        {
+            try
+            {
+                var data = await GetJsonAsync(SparqlEndpoints[i] + "?query=" + Uri.EscapeDataString(SparqlPrefixes + query), "application/sparql-results+json", ct).ConfigureAwait(false);
+                if (i != _endpoint)
+                {
+                    _endpoint = i;
+                    _logger.LogWarning("Media Insights: {Endpoint} failed; using {Fallback} for the rest of this session", SparqlEndpoints[start], SparqlEndpoints[i]);
+                }
+
+                return data;
+            }
+            catch (Exception e) when ((e is HttpRequestException or System.Text.Json.JsonException) && i + 1 < SparqlEndpoints.Length)
+            {
+                _logger.LogInformation("Media Insights: {Endpoint} failed ({Error}); trying {Next}", SparqlEndpoints[i], e.Message, SparqlEndpoints[i + 1]);
+            }
+        }
+    }
+
     /// <summary>
     /// OMDb's short and long plot, looked up by IMDb id (exact, unlike a title and
     /// year search). Nulls when OMDb doesn't know the title or has no plot.
@@ -480,7 +522,7 @@ public partial class Sources
         }
 
         var query = AwardsQuery.Replace("WORK", work, StringComparison.Ordinal);
-        var data = await GetJsonAsync("https://query.wikidata.org/sparql?format=json&query=" + Uri.EscapeDataString(query), "application/sparql-results+json", ct).ConfigureAwait(false);
+        var data = await SparqlAsync(query, ct).ConfigureAwait(false);
         var rows = new List<AwardRow>();
         foreach (var b in data?["results"]?["bindings"]?.AsArray() ?? new JsonArray())
         {

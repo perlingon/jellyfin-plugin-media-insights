@@ -164,6 +164,9 @@ asked language wins in that language ("Män & höns", aka "Men & Chicken").
 English tagline on a Swedish page. Titles inside the texts are
 also left as they are in English.
 
+Wikidata is queried at `query-next.wikidata.org` (the new QLever-based query
+service), falling back to `query.wikidata.org` if that fails.
+
 ## Batch API
 
 With **Use the Batch API** on, the scheduled task (nightly or started by hand)
