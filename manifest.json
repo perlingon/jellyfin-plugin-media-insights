@@ -8,6 +8,14 @@
     "category": "Metadata",
     "versions": [
       {
+        "version": "1.4.0.3",
+        "changelog": "API: label is now consensusLabel; localized moodLabel, headsupLabel and awardsLabel",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.4.0.3/MediaInsights_1.4.0.3_jellyfin-12.zip",
+        "checksum": "354edf10f17ec8c327db5157d705be2f",
+        "timestamp": "2026-12-05T19:23:36Z"
+      },
+      {
         "version": "1.4.0.2",
         "changelog": "API: taglineLanguage and titleLanguage, so apps can hide an English fallback",
         "targetAbi": "12.0.0.0",
