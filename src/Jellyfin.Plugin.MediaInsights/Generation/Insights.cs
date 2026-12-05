@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Text.Json.Serialization;
 
 namespace Jellyfin.Plugin.MediaInsights.Generation;
@@ -238,20 +239,45 @@ public class Insights
 
     /// <summary>The title in <paramref name="wanted"/> ("sv-SE" finds "sv"), or null when there is none.</summary>
     public string? TitleIn(string? wanted) =>
-        Pick(Titles, wanted) is { } t && !SameTitle(t, Title) ? t : null;
+        Pick(Titles, wanted) is { } t && !NotATranslation(t, Title) ? t : null;
 
     /// <summary>
-    /// Whether two titles differ only in case, punctuation, spacing or accents
-    /// ("Mother, Couch" and "Mother Couch").
+    /// Whether two titles differ only in case, punctuation, spacing, accents or
+    /// spelling of "number" and "and" ("Mother, Couch" and "Mother Couch", "Juror #2"
+    /// and "Juror No. 2").
     /// </summary>
     public static bool SameTitle(string? a, string? b) =>
-        a is not null && b is not null && TitleKey(a) == TitleKey(b);
+        a is not null && b is not null && TitleWords(a).SequenceEqual(TitleWords(b));
 
-    private static string TitleKey(string title) =>
-        new string(title.Normalize(System.Text.NormalizationForm.FormD)
-            .Where(char.IsLetterOrDigit)
-            .Select(char.ToLowerInvariant)
-            .ToArray());
+    /// <summary>
+    /// Whether a localized title is really just the English one, or part of it
+    /// ("The Road Warrior" for "Mad Max 2: The Road Warrior"), rather than a translation.
+    /// </summary>
+    public static bool NotATranslation(string? local, string? english)
+    {
+        if (local is null || english is null)
+        {
+            return false;
+        }
+
+        var words = TitleWords(local);
+        var englishWords = TitleWords(english).ToHashSet();
+        return words.Count > 0 && words.All(englishWords.Contains);
+    }
+
+    private static List<string> TitleWords(string title)
+    {
+        var plain = new string(title.Normalize(System.Text.NormalizationForm.FormD)
+            .Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark)
+            .ToArray())
+            .ToLowerInvariant()
+            .Replace("&", " and ", StringComparison.Ordinal)
+            .Replace("#", " no ", StringComparison.Ordinal);
+        return Regex.Split(plain, @"[^\p{L}\p{N}]+")
+            .Where(w => w.Length > 0)
+            .Select(w => w is "nr" or "number" or "num" ? "no" : w)
+            .ToList();
+    }
 
     /// <summary>The tagline in <paramref name="wanted"/>, or null when TMDb has none.</summary>
     public string? LocalTagline(string? wanted) => Pick(Taglines, wanted);

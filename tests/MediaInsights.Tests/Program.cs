@@ -141,6 +141,8 @@ var mcEn = mc.Localized("en", new[] { "sv", "da" }, localizedTitleMain: true);
 var mcOff = mc.Localized("sv", new[] { "sv" });
 Check(mcSv.Title == "Män & höns" && mcSv.AkaTitle == "Men & Chicken" && mcEn.Title == "Mænd & høns" && mcEn.AkaTitle == "Men & Chicken" && mcOff.Title == "Men & Chicken" && mcOff.AkaTitle == "Män & höns" && mcSv.MoodLabel == "Mood" && mcSv.Titles is null, "localized title as main title");
 Check(Insights.SameTitle("Mother, Couch", "Mother Couch") && Insights.SameTitle("Amélie", "AMELIE") && !Insights.SameTitle("Män & höns", "Men & Chicken"), "titles differing only in punctuation count as the same");
+Check(Insights.NotATranslation("Juror No. 2", "Juror #2") && Insights.NotATranslation("The Road Warrior", "Mad Max 2: The Road Warrior (1981)") && Insights.NotATranslation("Men and Chicken", "Men & Chicken")
+    && !Insights.NotATranslation("Män & höns", "Men & Chicken") && !Insights.NotATranslation("Papillon – flykten", "Papillon") && !Insights.NotATranslation("Gudfadern", "The Godfather"), "English or partial titles are not translations");
 var pcfg = new PluginConfiguration { Languages = "sv" };
 var withOmdb = System.Text.Json.JsonSerializer.Serialize(ClaudeWriter.WriteRequest(new TitleFacts { Title = "X" }, new List<TriviaItem>(), null, pcfg, "Short.", "Long.").ToBatchParams());
 var noOmdb = System.Text.Json.JsonSerializer.Serialize(ClaudeWriter.WriteRequest(new TitleFacts { Title = "X" }, new List<TriviaItem>(), null, pcfg).ToBatchParams());

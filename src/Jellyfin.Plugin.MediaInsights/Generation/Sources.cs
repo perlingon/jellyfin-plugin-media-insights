@@ -190,7 +190,7 @@ public partial class Sources
             if (row?["lang"]?["value"]?.ToString()?.ToLowerInvariant() is { } lang
                 && CleanTitle(row["label"]?["value"]?.ToString()) is { } label
                 && !titles.ContainsKey(lang)
-                && !Insights.SameTitle(label, ids.Name))
+                && !Insights.NotATranslation(label, ids.Name))
             {
                 titles[lang] = label;
             }
@@ -314,7 +314,7 @@ public partial class Sources
             }
 
             if (Value(b, "lang")?.ToLowerInvariant() is { } lang && CleanTitle(Value(b, "label")) is { } label
-                && !f.Titles.ContainsKey(lang) && !Insights.SameTitle(label, ids.Name))
+                && !f.Titles.ContainsKey(lang) && !Insights.NotATranslation(label, ids.Name))
             {
                 f.Titles[lang] = label;
             }
