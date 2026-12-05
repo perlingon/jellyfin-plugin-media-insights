@@ -8,6 +8,14 @@
     "category": "Metadata",
     "versions": [
       {
+        "version": "1.4.1.0",
+        "changelog": "Option: localized title as main title",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.4.1.0/MediaInsights_1.4.1.0_jellyfin-12.zip",
+        "checksum": "25a80873b3d09805a33daf3947c33b9b",
+        "timestamp": "2026-12-05T20:08:17Z"
+      },
+      {
         "version": "1.4.0.9",
         "changelog": "Original title as main title for films in a chosen language; localTitle is now akaTitle",
         "targetAbi": "12.0.0.0",
