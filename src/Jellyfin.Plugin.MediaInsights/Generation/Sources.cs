@@ -441,7 +441,9 @@ public partial class Sources
 
             using (resp)
             {
-                var busy = resp.StatusCode is System.Net.HttpStatusCode.TooManyRequests or System.Net.HttpStatusCode.ServiceUnavailable;
+                // 502/504: the Wikidata query service timed out or was overloaded; worth another try.
+                var busy = resp.StatusCode is System.Net.HttpStatusCode.TooManyRequests or System.Net.HttpStatusCode.ServiceUnavailable
+                    or System.Net.HttpStatusCode.BadGateway or System.Net.HttpStatusCode.GatewayTimeout;
                 if (busy && attempt < Backoff.Length)
                 {
                     var delay = resp.Headers.RetryAfter?.Delta is { } d && d <= TimeSpan.FromMinutes(2) ? d : Backoff[attempt];
