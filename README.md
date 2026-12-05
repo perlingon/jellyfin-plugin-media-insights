@@ -49,7 +49,7 @@ series' insights are returned. `404` when there are none yet.
   "title": "Dune",
   "year": 2021,
   "generated": "2026-12-03T20:00:00Z",
-  "model": "claude-opus-5-5",
+  "model": "claude-sonnet-5-5",
   "skip": null,
   "label": null,
   "consensus": "…",

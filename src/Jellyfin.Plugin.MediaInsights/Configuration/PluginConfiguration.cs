@@ -7,7 +7,7 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Claude API key. Falls back to the ANTHROPIC_API_KEY environment variable.</summary>
     public string ApiKey { get; set; } = string.Empty;
 
-    public string Model { get; set; } = "claude-opus-5-5";
+    public string Model { get; set; } = "claude-sonnet-5-5";
 
     /// <summary>low, medium, high or max.</summary>
     public string Effort { get; set; } = "medium";
