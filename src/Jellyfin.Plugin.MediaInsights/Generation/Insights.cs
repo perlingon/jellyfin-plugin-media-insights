@@ -86,8 +86,49 @@ public class Insights
     public string? Skip { get; set; }
 
     /// <summary>Headline tag: one of <see cref="Labels"/>, or null.</summary>
-    [JsonPropertyName("label")]
+    [JsonPropertyName("consensusLabel")]
     public string? Label { get; set; }
+
+    /// <summary>Reads the field's name before 1.4.0.3 ("label") from stored files; never written.</summary>
+    [JsonPropertyName("label")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LegacyLabel
+    {
+        get => null;
+        set => Label ??= value;
+    }
+
+    /// <summary>In an API answer: the heading for <see cref="Mood"/> in the answer's language.</summary>
+    [JsonPropertyName("moodLabel")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? MoodLabel { get; set; }
+
+    /// <summary>In an API answer: the heading for <see cref="HeadsUp"/> in the answer's language.</summary>
+    [JsonPropertyName("headsupLabel")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? HeadsUpLabel { get; set; }
+
+    /// <summary>In an API answer: the heading for <see cref="Awards"/> in the answer's language.</summary>
+    [JsonPropertyName("awardsLabel")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AwardsLabel { get; set; }
+
+    /// <summary>Fixed headings (mood, heads-up, awards) per language; English for others.</summary>
+    internal static readonly Dictionary<string, (string Mood, string HeadsUp, string Awards)> FieldLabels = new()
+    {
+        ["en"] = ("Mood", "Heads-up", "Awards"),
+        ["sv"] = ("Stämning", "Bra att veta", "Priser"),
+        ["da"] = ("Stemning", "Godt at vide", "Priser"),
+        ["nb"] = ("Stemning", "Greit å vite", "Priser"),
+        ["no"] = ("Stemning", "Greit å vite", "Priser"),
+        ["fi"] = ("Tunnelma", "Hyvä tietää", "Palkinnot"),
+        ["de"] = ("Stimmung", "Gut zu wissen", "Auszeichnungen"),
+        ["nl"] = ("Sfeer", "Goed om te weten", "Prijzen"),
+        ["fr"] = ("Ambiance", "À savoir", "Récompenses"),
+        ["es"] = ("Ambiente", "Ten en cuenta", "Premios"),
+        ["it"] = ("Atmosfera", "Da sapere", "Premi"),
+        ["pt"] = ("Clima", "Bom saber", "Prêmios"),
+    };
 
     /// <summary>3-5 sentences on how critics received it.</summary>
     [JsonPropertyName("consensus")]
@@ -213,6 +254,10 @@ public class Insights
         copy.TitlesChecked = null;
         copy.Taglines = null;
         copy.TaglinesChecked = null;
+        var labels = FieldLabels.TryGetValue((BestLanguage(wanted) ?? "en").Split('-')[0], out var l) ? l : FieldLabels["en"];
+        copy.MoodLabel = labels.Mood;
+        copy.HeadsUpLabel = labels.HeadsUp;
+        copy.AwardsLabel = labels.Awards;
         copy.TitleLanguage = "en";
         if (LocalTitle(wanted) is { } localTitle)
         {

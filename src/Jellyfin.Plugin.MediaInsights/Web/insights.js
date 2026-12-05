@@ -85,7 +85,7 @@
     function render(data) {
         var T = uiText(data.language);
         var insights = [];
-        var labels = [].concat(data.labels || [], data.label ? String(data.label).split(',') : [])
+        var labels = [].concat(data.labels || [], (data.consensusLabel || data.label) ? String(data.consensusLabel || data.label).split(',') : [])
             .map(function (l) { return String(l).trim(); }).filter(Boolean);
         // A tag such as "A cult classic" replaces "The quick take" as the heading.
         var heading = labels.length

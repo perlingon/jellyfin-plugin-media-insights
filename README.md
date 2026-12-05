@@ -10,7 +10,7 @@ can show them on their detail pages:
 | `consensusShort` | the consensus in one sentence of about 20–25 words |
 | `plotShort`, `plotLong` | the plot in a sentence and in a paragraph, without spoilers (`plotSource`: `omdb` or `ai`) |
 | `title`, `tagline` | in the asked language when Wikidata (title) or TMDb (tagline) has one, else English |
-| `label` | A headline tag when it fits: `A modern classic`, `Aged like fine wine`, `A cult classic`, `A mind-bender`, `A hidden gem` or `Cancelled too soon` (series) |
+| `consensusLabel` | A headline tag when it fits: `A modern classic`, `Aged like fine wine`, `A cult classic`, `A mind-bender`, `A hidden gem` or `Cancelled too soon` (series) |
 | `mood` | one line on the headspace it suits ("tense and gripping") |
 | `headsup` | one line when the tone or weight could surprise |
 | `awards` | one line on the awards it won and was nominated for |
@@ -54,7 +54,7 @@ series' insights are returned. `404` when there are none yet.
   "generated": "2026-12-03T20:00:00Z",
   "model": "claude-sonnet-5-5",
   "skip": null,
-  "label": null,
+  "consensusLabel": null,
   "consensus": "…",
   "consensusShort": "…",
   "plotShort": "…",
@@ -64,12 +64,20 @@ series' insights are returned. `404` when there are none yet.
   "taglineLanguage": "en",
   "titleLanguage": "en",
   "mood": "focused and contemplative",
+  "moodLabel": "Mood",
   "headsup": null,
+  "headsupLabel": "Heads-up",
+  "awardsLabel": "Awards",
   "awards": "Won six Oscars, including …",
   "triviaSource": "https://en.wikipedia.org/wiki/Dune_(2021_film)",
   "trivia": ["…", "…"]
 }
 ```
+
+`moodLabel`, `headsupLabel` and `awardsLabel` are fixed headings in the language
+of the texts (English, Swedish, Danish, Norwegian, Finnish, German, Dutch, French,
+Spanish, Italian and Portuguese; English for other languages). Before 1.4.0.3
+`consensusLabel` was called `label`.
 
 `skip` is `"negative"` (critics disliked it; no texts by design) or
 `"unknown"` (too little known), and the text fields are then empty.

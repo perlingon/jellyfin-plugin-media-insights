@@ -108,6 +108,10 @@ Check(plSv.Title == "Papillon – flykten" && plSv.PlotShort!.StartsWith("En kas
 var plDe = pl.Localized("de-DE");
 Check(plDe.Title == "Papillon" && plDe.Tagline == "Flucht ist alles." && plDe.PlotShort == pl.PlotShort, "German tagline, English title and plot");
 Check(plSv.TaglineLanguage == "en" && plSv.TitleLanguage == "sv" && plDe.TaglineLanguage == "de" && plDe.TitleLanguage == "en" && new Insights().Localized("sv").TaglineLanguage is null, "tagline and title language reported");
+var legacy = System.Text.Json.JsonSerializer.Deserialize<Insights>("{\"label\":\"A cult classic\",\"consensus\":\"x\"}")!;
+var ljson = System.Text.Json.JsonSerializer.Serialize(legacy.Localized("sv"));
+Check(legacy.Label == "A cult classic" && ljson.Contains("\"consensusLabel\":\"A cult classic\"") && !ljson.Contains("\"label\"") && ljson.Contains("\"moodLabel\":\"Stämning\"") == false && ljson.Contains("\"moodLabel\":\"Mood\""), "old label field read, served as consensusLabel");
+Check(plSv.MoodLabel == "Stämning" && plSv.HeadsUpLabel == "Bra att veta" && plSv.AwardsLabel == "Priser" && plDe.MoodLabel == "Mood", "field labels follow the texts' language");
 var plNfo = Path.Combine(Path.GetTempPath(), "mi-pl.nfo");
 File.WriteAllText(plNfo, "<?xml version=\"1.0\"?>\n<movie>\n  <title>X</title>\n</movie>\n");
 InsightsStore.WriteNfo(plNfo, pl);
