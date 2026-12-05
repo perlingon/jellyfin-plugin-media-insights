@@ -49,16 +49,16 @@ public partial class Sources
         } LIMIT 1
         """;
 
+    // Labels are fetched separately (wbgetentities): an OPTIONAL rdfs:label join made
+    // this query hang on the new QLever service for titles with many awards.
     private const string AwardsQuery = """
-        SELECT ?kind ?awardLabel ?forLabel ?year WHERE {
+        SELECT ?kind ?award ?for ?year WHERE {
           WORK
           { ?work p:P166 ?st . ?st ps:P166 ?award . BIND("won" AS ?kind) }
           UNION
           { ?work p:P1411 ?st . ?st ps:P1411 ?award . BIND("nominated" AS ?kind) }
           OPTIONAL { ?st pq:P585 ?date . BIND(YEAR(?date) AS ?year) }
           OPTIONAL { ?st pq:P1686 ?for . }
-          OPTIONAL { ?award rdfs:label ?awardLabel . FILTER(LANG(?awardLabel) = "en") }
-          OPTIONAL { ?for rdfs:label ?forLabel . FILTER(LANG(?forLabel) = "en") }
         }
         """;
 
@@ -521,6 +521,26 @@ public partial class Sources
         }
     }
 
+    /// <summary>English labels for Wikidata items, 50 per request.</summary>
+    private async Task<Dictionary<string, string>> WikidataLabelsAsync(IReadOnlyList<string> ids, CancellationToken ct)
+    {
+        var labels = new Dictionary<string, string>();
+        foreach (var chunk in ids.Chunk(50))
+        {
+            var url = "https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&props=labels&languages=en&ids=" + string.Join("%7C", chunk.Select(Clean));
+            var data = await GetJsonAsync(url, "application/json", ct).ConfigureAwait(false);
+            foreach (var id in chunk)
+            {
+                if (data?["entities"]?[id]?["labels"]?["en"]?["value"]?.ToString() is { Length: > 0 } label)
+                {
+                    labels[id] = label;
+                }
+            }
+        }
+
+        return labels;
+    }
+
     public async Task<List<AwardRow>> WikidataAwardsAsync(TitleIds ids, CancellationToken ct)
     {
         if (WorkPattern(ids) is not { } work)
@@ -530,19 +550,23 @@ public partial class Sources
 
         var query = AwardsQuery.Replace("WORK", work, StringComparison.Ordinal);
         var data = await SparqlAsync(query, ct).ConfigureAwait(false);
+        static string? QId(JsonNode? b, string name) =>
+            b?[name]?["value"]?.ToString() is { } uri && uri.LastIndexOf('/') is var i and >= 0 && uri[(i + 1)..] is { Length: > 1 } q && q[0] == 'Q' ? q : null;
+        var bindings = (data?["results"]?["bindings"]?.AsArray() ?? new JsonArray()).Where(b => b is not null).ToList();
+        var labels = await WikidataLabelsAsync(bindings.SelectMany(b => new[] { QId(b, "award"), QId(b, "for") }).OfType<string>().Distinct().ToList(), ct).ConfigureAwait(false);
         var rows = new List<AwardRow>();
-        foreach (var b in data?["results"]?["bindings"]?.AsArray() ?? new JsonArray())
+        foreach (var b in bindings)
         {
-            if (b is null)
+            if (QId(b, "award") is not { } award || !labels.TryGetValue(award, out var awardLabel))
             {
                 continue;
             }
 
             rows.Add(new AwardRow
             {
-                Result = b["kind"]?["value"]?.ToString() ?? string.Empty,
-                Award = b["awardLabel"]?["value"]?.ToString() ?? string.Empty,
-                For = b["forLabel"]?["value"]?.ToString(),
+                Result = b!["kind"]?["value"]?.ToString() ?? string.Empty,
+                Award = awardLabel,
+                For = QId(b, "for") is { } f ? labels.GetValueOrDefault(f) : null,
                 Year = b["year"]?["value"]?.ToString(),
             });
         }
