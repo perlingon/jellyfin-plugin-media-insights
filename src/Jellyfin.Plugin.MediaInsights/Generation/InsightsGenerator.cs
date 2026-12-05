@@ -67,6 +67,11 @@ public class InsightsGenerator
     {
         var cfg = Config;
         var prepared = await PrepareAsync(item, cfg, ct).ConfigureAwait(false);
+        if (prepared.SourcesFailed)
+        {
+            throw new InvalidOperationException("Wikipedia or Wikidata could not be reached; the title is left for the next run.");
+        }
+
         if (!string.IsNullOrWhiteSpace(prepared.Sections))
         {
             try
@@ -123,6 +128,7 @@ public class InsightsGenerator
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
             {
                 _logger.LogWarning("{Name}: Wikipedia failed: {Error}", name, e.Message);
+                p.SourcesFailed = true;
             }
         }
 
@@ -135,6 +141,7 @@ public class InsightsGenerator
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
             {
                 _logger.LogWarning("{Name}: Wikidata failed: {Error}", name, e.Message);
+                p.SourcesFailed = true;
             }
         }
 
@@ -189,6 +196,9 @@ public class PreparedTitle
     public List<AwardRow>? Awards { get; set; }
 
     public TitleFacts Facts { get; set; } = new();
+
+    /// <summary>Wikipedia or Wikidata failed, so the title is left for the next run rather than written without them.</summary>
+    public bool SourcesFailed { get; set; }
 
     /// <summary>Trivia candidates drawn from <see cref="Sections"/>, once extracted.</summary>
     public List<TriviaItem>? Raw { get; set; }

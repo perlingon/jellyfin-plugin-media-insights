@@ -137,15 +137,60 @@ public partial class Sources
 
     private static string Clean(string id) => new(id.Where(char.IsLetterOrDigit).ToArray());
 
+    // Wikidata and Wikipedia answer 429 when asked too quickly, so requests to each
+    // host go one at a time with a pause between them, and a 429 is retried later.
+    private static readonly SemaphoreSlim Gate = new(1, 1);
+    private static readonly Dictionary<string, DateTime> LastRequest = new();
+    private static readonly TimeSpan[] Backoff = { TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(60) };
+
+    internal static TimeSpan MinInterval(string host) =>
+        host.Contains("wikidata", StringComparison.OrdinalIgnoreCase) ? TimeSpan.FromSeconds(1.5) : TimeSpan.FromSeconds(0.5);
+
     private async Task<JsonNode?> GetJsonAsync(string url, string accept, CancellationToken ct)
     {
-        using var client = _httpClientFactory.CreateClient();
-        using var req = new HttpRequestMessage(HttpMethod.Get, url);
-        req.Headers.UserAgent.ParseAdd(UserAgent);
-        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(accept));
-        using var resp = await client.SendAsync(req, ct).ConfigureAwait(false);
-        resp.EnsureSuccessStatusCode();
-        return JsonNode.Parse(await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+        var host = new Uri(url).Host;
+        for (var attempt = 0; ; attempt++)
+        {
+            await Gate.WaitAsync(ct).ConfigureAwait(false);
+            HttpResponseMessage resp;
+            try
+            {
+                if (LastRequest.TryGetValue(host, out var last))
+                {
+                    var wait = last + MinInterval(host) - DateTime.UtcNow;
+                    if (wait > TimeSpan.Zero)
+                    {
+                        await Task.Delay(wait, ct).ConfigureAwait(false);
+                    }
+                }
+
+                using var client = _httpClientFactory.CreateClient();
+                using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                req.Headers.UserAgent.ParseAdd(UserAgent);
+                req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(accept));
+                resp = await client.SendAsync(req, ct).ConfigureAwait(false);
+                LastRequest[host] = DateTime.UtcNow;
+            }
+            finally
+            {
+                Gate.Release();
+            }
+
+            using (resp)
+            {
+                var busy = resp.StatusCode is System.Net.HttpStatusCode.TooManyRequests or System.Net.HttpStatusCode.ServiceUnavailable;
+                if (busy && attempt < Backoff.Length)
+                {
+                    var delay = resp.Headers.RetryAfter?.Delta is { } d && d <= TimeSpan.FromMinutes(2) ? d : Backoff[attempt];
+                    _logger.LogInformation("{Host} asked to slow down; waiting {Seconds}s", host, (int)delay.TotalSeconds);
+                    await Task.Delay(delay, ct).ConfigureAwait(false);
+                    continue;
+                }
+
+                resp.EnsureSuccessStatusCode();
+                return JsonNode.Parse(await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+            }
+        }
     }
 
     public async Task<List<AwardRow>> WikidataAwardsAsync(string imdbId, CancellationToken ct)

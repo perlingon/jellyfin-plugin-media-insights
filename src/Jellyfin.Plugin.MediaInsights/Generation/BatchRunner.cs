@@ -67,8 +67,22 @@ public class BatchRunner
             for (var i = 0; i < todo.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
-                state.Titles.Add(await _generator.PrepareAsync(todo[i], cfg, ct).ConfigureAwait(false));
+                var prepared = await _generator.PrepareAsync(todo[i], cfg, ct).ConfigureAwait(false);
+                if (prepared.SourcesFailed)
+                {
+                    _logger.LogInformation("{Name}: left for the next run", prepared.Name);
+                }
+                else
+                {
+                    state.Titles.Add(prepared);
+                }
+
                 progress.Report(10.0 * (i + 1) / todo.Count);
+            }
+
+            if (state.Titles.Count == 0)
+            {
+                return;
             }
 
             Save(state);
