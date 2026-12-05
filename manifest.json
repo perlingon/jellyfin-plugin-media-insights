@@ -8,6 +8,14 @@
     "category": "Metadata",
     "versions": [
       {
+        "version": "1.4.3.0",
+        "changelog": "Add a dashboard page with statistics and a settings summary",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.4.3.0/MediaInsights_1.4.3.0_jellyfin-12.zip",
+        "checksum": "d9ae81735a69fd14a15c805b902575f1",
+        "timestamp": "2026-12-05T22:41:06Z"
+      },
+      {
         "version": "1.4.2.2",
         "changelog": "English or partial labels (Juror No. 2, The Road Warrior) don't count as translated titles",
         "targetAbi": "12.0.0.0",
