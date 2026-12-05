@@ -27,6 +27,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// </summary>
     public bool OriginalTitleForOwnLanguages { get; set; } = true;
 
+    /// <summary>The title in the asked language (from Wikidata) is the main title, the English one the "aka".</summary>
+    public bool LocalizedTitleAsMain { get; set; }
+
     /// <summary>TMDb API key or read access token (themoviedb.org), for localized taglines.</summary>
     public string TmdbApiKey { get; set; } = string.Empty;
 

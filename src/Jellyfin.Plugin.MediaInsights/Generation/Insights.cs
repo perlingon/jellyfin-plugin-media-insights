@@ -269,7 +269,8 @@ public class Insights
     /// When the work's original language is one of these, its original title becomes
     /// the main title and the library's title the "aka".
     /// </param>
-    public Insights Localized(string? wanted, IReadOnlyCollection<string>? originalTitleLanguages = null)
+    /// <param name="localizedTitleMain">The title in the asked language, when there is one, is the main title.</param>
+    public Insights Localized(string? wanted, IReadOnlyCollection<string>? originalTitleLanguages = null, bool localizedTitleMain = false)
     {
         var copy = (Insights)MemberwiseClone();
         copy.Translations = null;
@@ -286,6 +287,13 @@ public class Insights
         copy.OriginalLanguages = null;
         copy.OriginalTitle = null;
         copy.AkaTitle = TitleIn(wanted);
+        if (localizedTitleMain && copy.AkaTitle is { } local)
+        {
+            copy.AkaTitle = Title;
+            copy.Title = local;
+            return FinishLocalized(copy, wanted);
+        }
+
         var original = OriginalTitle ?? OriginalLanguages?.Select(o => Pick(Titles, o)).FirstOrDefault(t => t is not null);
         if (original is { Length: > 0 }
             && !string.Equals(original.Trim(), Title?.Trim(), StringComparison.OrdinalIgnoreCase)
@@ -297,6 +305,11 @@ public class Insights
             copy.Title = original;
         }
 
+        return FinishLocalized(copy, wanted);
+    }
+
+    private Insights FinishLocalized(Insights copy, string? wanted)
+    {
         // Only a real localized tagline; otherwise the English one stays.
         copy.TaglineLanguage = Tagline is null ? null : "en";
         if (LocalTagline(wanted) is { } localTagline)

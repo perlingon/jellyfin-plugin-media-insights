@@ -95,7 +95,7 @@ public class InsightsController : ControllerBase
         }
 
         var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
-        return Json(data.Localized(wanted, cfg.OriginalTitleForOwnLanguages ? Insights.ParseLanguages(cfg.Languages) : null));
+        return Json(data.Localized(wanted, cfg.OriginalTitleForOwnLanguages ? Insights.ParseLanguages(cfg.Languages) : null, cfg.LocalizedTitleAsMain));
     }
 
     /// <summary>Generate (or regenerate) the insights for a film or series now. Administrators only.</summary>

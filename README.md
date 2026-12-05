@@ -158,7 +158,8 @@ Wikidata has none or it is the same, so an app can show it as an "aka". With
 **Original title for films in these languages** on, a title whose original
 language (Wikidata) is one of the Translations languages gets its original title
 as `title` and the library's title as `akaTitle` (a Swedish film: "Tillsammans",
-aka "Together").
+aka "Together"). With **Localized title as main title** on, the title in the
+asked language wins in that language ("Män & höns", aka "Men & Chicken").
 `taglineLanguage` says which language the tagline is in, so an app can hide an
 English tagline on a Swedish page. Titles inside the texts are
 also left as they are in English.

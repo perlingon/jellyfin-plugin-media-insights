@@ -132,6 +132,11 @@ File.WriteAllText(otNfo, "<?xml version=\"1.0\"?>\n<movie>\n  <title>X</title>\n
 InsightsStore.WriteNfo(otNfo, new Insights { Consensus = "c", OriginalTitle = "Tillsammans", OriginalLanguages = new() { "sv" }, TitlesChecked = new() { "sv" } });
 var otBack = store.ReadNfo(otNfo)!;
 Check(otBack.OriginalTitle == "Tillsammans" && otBack.OriginalLanguages!.SequenceEqual(new[] { "sv" }), "original language kept in the nfo");
+var mc = new Insights { Title = "Men & Chicken", OriginalTitle = "Mænd & høns", OriginalLanguages = new() { "da" }, Titles = new() { ["sv"] = "Män & höns" }, Consensus = "x" };
+var mcSv = mc.Localized("sv", new[] { "sv", "da" }, localizedTitleMain: true);
+var mcEn = mc.Localized("en", new[] { "sv", "da" }, localizedTitleMain: true);
+var mcOff = mc.Localized("sv", new[] { "sv" });
+Check(mcSv.Title == "Män & höns" && mcSv.AkaTitle == "Men & Chicken" && mcEn.Title == "Mænd & høns" && mcEn.AkaTitle == "Men & Chicken" && mcOff.Title == "Men & Chicken" && mcOff.AkaTitle == "Män & höns" && mcSv.MoodLabel == "Mood" && mcSv.Titles is null, "localized title as main title");
 var pcfg = new PluginConfiguration { Languages = "sv" };
 var withOmdb = System.Text.Json.JsonSerializer.Serialize(ClaudeWriter.WriteRequest(new TitleFacts { Title = "X" }, new List<TriviaItem>(), null, pcfg, "Short.", "Long.").ToBatchParams());
 var noOmdb = System.Text.Json.JsonSerializer.Serialize(ClaudeWriter.WriteRequest(new TitleFacts { Title = "X" }, new List<TriviaItem>(), null, pcfg).ToBatchParams());
