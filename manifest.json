@@ -8,6 +8,14 @@
     "category": "Metadata",
     "versions": [
       {
+        "version": "1.4.1.5",
+        "changelog": "Awards query without label joins (hung on QLever); labels via wbgetentities",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.4.1.5/MediaInsights_1.4.1.5_jellyfin-12.zip",
+        "checksum": "7e0e120c72e0af2e5aa47b11ba1b3a4c",
+        "timestamp": "2026-12-05T21:55:47Z"
+      },
+      {
         "version": "1.4.1.4",
         "changelog": "Wikimedia requests time out after 30 s; Wikidata falls back to the old service for an hour",
         "targetAbi": "12.0.0.0",
