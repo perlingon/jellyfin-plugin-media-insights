@@ -54,7 +54,7 @@ public class WikidataFacts
 public partial class Sources
 {
     // Wikimedia asks API clients for a descriptive user agent.
-    private const string UserAgent = "Jellyfin-MediaInsights/1.0 (self-hosted Jellyfin plugin)";
+    private static readonly string UserAgent = "Jellyfin-MediaInsights/" + typeof(Sources).Assembly.GetName().Version + " (https://github.com/perlingon/jellyfin-plugin-media-insights; self-hosted Jellyfin plugin) .NET/" + Environment.Version;
 
     private const int MaxSectionChars = 40000;
 
