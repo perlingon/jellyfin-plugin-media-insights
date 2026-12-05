@@ -8,6 +8,14 @@
     "category": "Metadata",
     "versions": [
       {
+        "version": "1.2.0.0",
+        "changelog": "Merge branch 'main' of https://github.com/perlingon/jellyfin-plugin-media-insights",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.2.0.0/MediaInsights_1.2.0.0_jellyfin-12.zip",
+        "checksum": "41d33fa4818600296fba2248c60cc40e",
+        "timestamp": "2026-12-05T18:13:28Z"
+      },
+      {
         "version": "1.1.6.0",
         "changelog": "Default model: claude-sonnet-5-5",
         "targetAbi": "12.0.0.0",
