@@ -49,6 +49,19 @@ public class Insights
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, string>? Taglines { get; set; }
 
+    /// <summary>
+    /// In an API answer: the language of <see cref="Tagline"/> ("en" when no
+    /// localized tagline exists), so an app can hide an English one.
+    /// </summary>
+    [JsonPropertyName("taglineLanguage")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TaglineLanguage { get; set; }
+
+    /// <summary>In an API answer: the language of <see cref="Title"/> ("en" when no localized title exists).</summary>
+    [JsonPropertyName("titleLanguage")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TitleLanguage { get; set; }
+
     /// <summary>Languages already looked up on TMDb for <see cref="Taglines"/>, found or not.</summary>
     [JsonPropertyName("taglinesChecked")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -170,7 +183,10 @@ public class Insights
     /// <summary>The tagline in <paramref name="wanted"/>, or null when TMDb has none.</summary>
     public string? LocalTagline(string? wanted) => Pick(Taglines, wanted);
 
-    private static string? Pick(Dictionary<string, string>? values, string? wanted)
+    private static string? Pick(Dictionary<string, string>? values, string? wanted) =>
+        PickKey(values, wanted) is { } key ? values![key] : null;
+
+    private static string? PickKey(Dictionary<string, string>? values, string? wanted)
     {
         if (string.IsNullOrWhiteSpace(wanted) || values is null || values.Count == 0)
         {
@@ -178,13 +194,13 @@ public class Insights
         }
 
         var w = wanted.Trim().ToLowerInvariant().Replace('_', '-');
-        if (values.TryGetValue(w, out var exact))
+        if (values.ContainsKey(w))
         {
-            return exact;
+            return w;
         }
 
         var main = w.Split('-')[0];
-        return values.FirstOrDefault(k => k.Key.Split('-')[0] == main).Value;
+        return values.Keys.FirstOrDefault(k => k.Split('-')[0] == main);
     }
 
     /// <summary>A copy with the texts in <paramref name="wanted"/> when there is a translation, else English.</summary>
@@ -197,15 +213,19 @@ public class Insights
         copy.TitlesChecked = null;
         copy.Taglines = null;
         copy.TaglinesChecked = null;
+        copy.TitleLanguage = "en";
         if (LocalTitle(wanted) is { } localTitle)
         {
             copy.Title = localTitle;
+            copy.TitleLanguage = PickKey(Titles, wanted);
         }
 
         // Only a real localized tagline; otherwise the English one stays.
+        copy.TaglineLanguage = Tagline is null ? null : "en";
         if (LocalTagline(wanted) is { } localTagline)
         {
             copy.Tagline = localTagline;
+            copy.TaglineLanguage = PickKey(Taglines, wanted);
         }
 
         copy.Languages = new[] { "en" }.Concat(Translations?.Keys ?? Enumerable.Empty<string>()).ToList();

@@ -61,6 +61,8 @@ series' insights are returned. `404` when there are none yet.
   "plotLong": "…",
   "plotSource": "omdb",
   "tagline": "Beyond fear, destiny awaits.",
+  "taglineLanguage": "en",
+  "titleLanguage": "en",
   "mood": "focused and contemplative",
   "headsup": null,
   "awards": "Won six Oscars, including …",
@@ -140,7 +142,9 @@ metadata refresh keeps it, and the original is stored so that switching back to
 
 Localized titles come from Wikidata labels and localized taglines from TMDb's
 translations (needs a free TMDb key). Neither is ever translated by Claude: where
-no localized one exists, the English one is used. Titles inside the texts are
+no localized one exists, the English one is used. `taglineLanguage` and
+`titleLanguage` say which language you got, so an app can hide an English
+tagline on a Swedish page. Titles inside the texts are
 also left as they are in English.
 
 ## Batch API

@@ -107,6 +107,7 @@ var plSv = pl.Localized("sv");
 Check(plSv.Title == "Papillon – flykten" && plSv.PlotShort!.StartsWith("En kassa") && plSv.Tagline == "Escape is everything." && plSv.Titles is null && plSv.OriginalOverview is null, "Swedish title and plot, English tagline");
 var plDe = pl.Localized("de-DE");
 Check(plDe.Title == "Papillon" && plDe.Tagline == "Flucht ist alles." && plDe.PlotShort == pl.PlotShort, "German tagline, English title and plot");
+Check(plSv.TaglineLanguage == "en" && plSv.TitleLanguage == "sv" && plDe.TaglineLanguage == "de" && plDe.TitleLanguage == "en" && new Insights().Localized("sv").TaglineLanguage is null, "tagline and title language reported");
 var plNfo = Path.Combine(Path.GetTempPath(), "mi-pl.nfo");
 File.WriteAllText(plNfo, "<?xml version=\"1.0\"?>\n<movie>\n  <title>X</title>\n</movie>\n");
 InsightsStore.WriteNfo(plNfo, pl);
