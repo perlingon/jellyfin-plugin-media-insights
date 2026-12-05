@@ -8,6 +8,14 @@
     "category": "Metadata",
     "versions": [
       {
+        "version": "1.4.1.3",
+        "changelog": "Log each title's gathered sources before a batch",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.4.1.3/MediaInsights_1.4.1.3_jellyfin-12.zip",
+        "checksum": "d776fa6ae81a352794f310e5c3460cbc",
+        "timestamp": "2026-12-05T21:51:16Z"
+      },
+      {
         "version": "1.4.1.2",
         "changelog": "Wikidata: use query-next.wikidata.org (QLever), fall back to query.wikidata.org; no SERVICE wikibase:label",
         "targetAbi": "12.0.0.0",
