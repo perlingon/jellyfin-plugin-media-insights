@@ -63,6 +63,12 @@ Check(Insights.Capitalize("tense and gripping") == "Tense and gripping" && Insig
 var rel = Path.Combine(Path.GetTempPath(), "mi-release.nfo");
 File.WriteAllText(rel, "  RELEASE GROUP\n  Video: 1080p\n");
 Check(!InsightsStore.IsMetadataNfo(rel) && InsightsStore.IsMetadataNfo(nfo), "release .nfo ignored");
+var pb = new PendingBatch { Stage = "write", BatchId = "b1", Titles = { new PreparedTitle { ItemId = Guid.NewGuid(), Name = "X (2001)", Facts = new TitleFacts { Title = "X", Year = 2001, Genres = new[] { "Drama" }, Ids = new Dictionary<string, string> { ["Imdb"] = "tt1" } }, Raw = new() { new TriviaItem { Text = "t", Kind = "craft" } }, Awards = new() { new AwardRow { Result = "won", Award = "A" } } } } };
+var pb2 = System.Text.Json.JsonSerializer.Deserialize<PendingBatch>(System.Text.Json.JsonSerializer.Serialize(pb))!;
+Check(pb2.BatchId == "b1" && pb2.Titles[0].Facts.Ids["Imdb"] == "tt1" && pb2.Titles[0].Raw![0].Kind == "craft" && pb2.Titles[0].Awards![0].Award == "A", "pending batch round-trips");
+var bp = ClaudeWriter.WriteRequest(pb.Titles[0].Facts, pb.Titles[0].Raw!, null, cfg).ToBatchParams();
+var bpJson = System.Text.Json.JsonSerializer.Serialize(bp);
+Check(bpJson.Contains("\"tools\"") && bpJson.Contains("web_search_20260209") && bpJson.Contains("\"system\"") && bpJson.Contains("output_config") && bpJson.Contains(cfg.Model), "batch request carries tools, system and schema");
 var st = new InsightsStats();
 st.Add(false, null);
 st.Add(false, new Insights { Skip = "negative" });
@@ -84,6 +90,59 @@ var asParams = JsonSerializer.Deserialize<List<ContentBlockParam>>(JsonSerialize
 var again = JsonSerializer.Serialize(asParams);
 Console.WriteLine("     " + again);
 Check(asParams.Count == 3 && again.Contains("srvtoolu_01") && again.Contains("encrypted_content"), "pause_turn blocks round-trip");
+
+// The batch calls against a fake API, to check the wire format the SDK sends and reads.
+var seen = new List<string>();
+var listener = new System.Net.HttpListener();
+listener.Prefixes.Add("http://localhost:18081/");
+listener.Start();
+_ = Task.Run(async () =>
+{
+    while (listener.IsListening)
+    {
+        var ctx = await listener.GetContextAsync();
+        var body = await new StreamReader(ctx.Request.InputStream).ReadToEndAsync();
+        var path = ctx.Request.Url!.AbsolutePath;
+        seen.Add(ctx.Request.HttpMethod + " " + path + (body.Contains("custom_id") && body.Contains("output_config") ? " ok-body" : string.Empty));
+        string resp;
+        var batchJson = "{\"id\":\"msgbatch_1\",\"type\":\"message_batch\",\"processing_status\":\"ended\",\"request_counts\":{\"processing\":0,\"succeeded\":1,\"errored\":1,\"canceled\":0,\"expired\":0},"
+            + "\"created_at\":\"2026-12-05T00:00:00Z\",\"expires_at\":\"2026-12-06T00:00:00Z\",\"ended_at\":\"2026-12-05T00:01:00Z\",\"archived_at\":null,\"cancel_initiated_at\":null,\"results_url\":\"http://localhost:18081/v1/messages/batches/msgbatch_1/results\"}";
+        if (path.EndsWith("/results"))
+        {
+            var text = JsonSerializer.Serialize("{\"skip\":\"\",\"label\":\"\",\"consensus\":\"Long.\",\"consensus_short\":\"Short.\",\"mood\":\"tense\",\"headsup\":\"\",\"trivia\":[],\"awards\":\"\"}");
+            var msg = "{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-sonnet-5-5\",\"content\":[{\"type\":\"text\",\"text\":" + text + "}],\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}";
+            resp = "{\"custom_id\":\"a\",\"result\":{\"type\":\"succeeded\",\"message\":" + msg + "}}\n"
+                + "{\"custom_id\":\"b\",\"result\":{\"type\":\"errored\",\"error\":{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"bad\"}}}}\n";
+            ctx.Response.ContentType = "application/x-jsonl";
+        }
+        else
+        {
+            resp = batchJson;
+            ctx.Response.ContentType = "application/json";
+        }
+
+        var bytes = System.Text.Encoding.UTF8.GetBytes(resp);
+        ctx.Response.OutputStream.Write(bytes);
+        ctx.Response.Close();
+    }
+});
+Environment.SetEnvironmentVariable("ANTHROPIC_BASE_URL", "http://localhost:18081");
+var bcfg = new PluginConfiguration { ApiKey = "test", Model = "claude-sonnet-5-5" };
+var bclient = ClaudeWriter.Client(bcfg);
+var created = await bclient.Messages.Batches.Create(new Anthropic.Models.Messages.Batches.BatchCreateParams
+{
+    Requests = new[] { "a", "b" }.Select(id => new Anthropic.Models.Messages.Batches.Request { CustomID = id, Params = bp }).ToList(),
+});
+var got = await bclient.Messages.Batches.Retrieve(created.ID);
+var results = new List<string>();
+await foreach (var r in bclient.Messages.Batches.ResultsStreaming(created.ID))
+{
+    results.Add(r.CustomID + ":" + (r.Result.TryPickSucceeded(out var okr) ? ClaudeWriter.ParseWrite(okr.Message, bcfg).ConsensusShort : "failed"));
+}
+
+listener.Stop();
+Check(seen.Any(x => x == "POST /v1/messages/batches ok-body") && got.ProcessingStatus == Anthropic.Models.Messages.Batches.ProcessingStatus.Ended, "batch submitted and polled");
+Check(results.SequenceEqual(new[] { "a:Short.", "b:failed" }), "batch results read (" + string.Join(", ", results) + ")");
 
 return failures;
 

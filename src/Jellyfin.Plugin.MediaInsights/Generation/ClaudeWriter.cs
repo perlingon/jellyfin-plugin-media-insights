@@ -28,6 +28,42 @@ public class TitleFacts
     public IReadOnlyList<string> Cast { get; set; } = Array.Empty<string>();
 }
 
+/// <summary>One Claude request, sendable directly or as part of a batch.</summary>
+public class ClaudeRequest
+{
+    public required string Model { get; init; }
+
+    public long MaxTokens { get; init; } = 16000;
+
+    public string? System { get; init; }
+
+    public required List<MessageParam> Messages { get; init; }
+
+    public bool WebSearch { get; init; }
+
+    public required OutputConfig Output { get; init; }
+
+    public MessageCreateParams ToCreateParams() => new()
+    {
+        Model = Model,
+        MaxTokens = MaxTokens,
+        System = System,
+        Messages = Messages,
+        Tools = WebSearch ? [new ToolUnion(new WebSearchTool20260209 { MaxUses = 5 })] : null,
+        OutputConfig = Output,
+    };
+
+    public Anthropic.Models.Messages.Batches.Params ToBatchParams() => new()
+    {
+        Model = Model,
+        MaxTokens = MaxTokens,
+        System = System,
+        Messages = Messages,
+        Tools = WebSearch ? [new ToolUnion(new WebSearchTool20260209 { MaxUses = 5 })] : null,
+        OutputConfig = Output,
+    };
+}
+
 /// <summary>The two Claude calls: sorting trivia by kind, and writing the texts.</summary>
 public class ClaudeWriter
 {
@@ -49,7 +85,7 @@ public class ClaudeWriter
         _logger = logger;
     }
 
-    private static AnthropicClient Client(PluginConfiguration cfg)
+    internal static AnthropicClient Client(PluginConfiguration cfg)
     {
         var key = string.IsNullOrWhiteSpace(cfg.ApiKey) ? Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY") : cfg.ApiKey;
         if (string.IsNullOrWhiteSpace(key))
@@ -82,6 +118,13 @@ public class ClaudeWriter
             return new();
         }
 
+        var resp = await Client(cfg).Messages.Create(ExtractRequest(title, year, sections, cfg).ToCreateParams(), cancellationToken: ct).ConfigureAwait(false);
+        return ParseExtract(resp);
+    }
+
+    /// <summary>The request behind <see cref="ExtractTriviaAsync"/>.</summary>
+    public static ClaudeRequest ExtractRequest(string title, int? year, string sections, PluginConfiguration cfg)
+    {
         var kinds = string.Join('\n', Trivia.Kinds.Select(k => $"- {k.Key}: {k.Value}"));
         var schema = new
         {
@@ -119,20 +162,21 @@ public class ClaudeWriter
             + "Sort each fact into exactly one kind. When several fit, pick the first that fits in this order:\n"
             + kinds + "\n\nArticle sections:\n" + sections;
 
-        var resp = await Client(cfg).Messages.Create(
-            new MessageCreateParams
+        return new ClaudeRequest
+        {
+            Model = cfg.Model,
+            Messages = [new UserMessageParam { Content = prompt }],
+            Output = new OutputConfig
             {
-                Model = cfg.Model,
-                MaxTokens = 16000,
-                Messages = [new UserMessageParam { Content = prompt }],
-                OutputConfig = new OutputConfig
-                {
-                    Effort = Effort.Low,
-                    Format = new JsonOutputFormat { Schema = Schema(schema) },
-                },
+                Effort = Effort.Low,
+                Format = new JsonOutputFormat { Schema = Schema(schema) },
             },
-            cancellationToken: ct).ConfigureAwait(false);
+        };
+    }
 
+    /// <summary>Read the trivia candidates out of an extraction reply.</summary>
+    public List<TriviaItem> ParseExtract(Message resp)
+    {
         if (resp.StopReason != StopReason.EndTurn)
         {
             _logger.LogWarning("Drawing trivia from Wikipedia stopped: {Reason}", resp.StopReason);
@@ -182,6 +226,19 @@ public class ClaudeWriter
         PluginConfiguration cfg,
         CancellationToken ct)
     {
+        var request = WriteRequest(facts, trivia, awards, cfg);
+        var resp = await Client(cfg).Messages.Create(request.ToCreateParams(), cancellationToken: ct).ConfigureAwait(false);
+        resp = await ContinuePausedAsync(request, resp, cfg, ct).ConfigureAwait(false);
+        return ParseWrite(resp, cfg);
+    }
+
+    /// <summary>The request behind <see cref="WriteAsync"/>.</summary>
+    public static ClaudeRequest WriteRequest(
+        TitleFacts facts,
+        IReadOnlyList<TriviaItem> trivia,
+        IReadOnlyList<AwardRow>? awards,
+        PluginConfiguration cfg)
+    {
         var payload = new Dictionary<string, object?>
         {
             ["type"] = facts.Type,
@@ -211,43 +268,58 @@ public class ClaudeWriter
                     ["year"] = a.Year,
                 }).ToList(),
         };
-        var prompt = $"Write the detail-page texts for this {facts.Type}. Use web search to check how critics "
+        return WriteRequest(payload, cfg);
+    }
+
+    private static ClaudeRequest WriteRequest(Dictionary<string, object?> payload, PluginConfiguration cfg)
+    {
+        var type = payload["type"];
+        var prompt = $"Write the detail-page texts for this {type}. Use web search to check how critics "
             + "received it unless you know it well. Reply with the JSON object only.\n\n"
             + JsonSerializer.Serialize(payload, Indented);
-
-        var client = Client(cfg);
-        var messages = new List<MessageParam> { new UserMessageParam { Content = prompt } };
-        Message resp;
-        var rounds = 0;
-        while (true)
+        return new ClaudeRequest
         {
-            resp = await client.Messages.Create(
-                new MessageCreateParams
-                {
-                    Model = cfg.Model,
-                    MaxTokens = 16000,
-                    System = Brief.Value,
-                    Messages = messages,
-                    Tools = [new ToolUnion(new WebSearchTool20260209 { MaxUses = 5 })],
-                    OutputConfig = new OutputConfig
-                    {
-                        Effort = ParseEffort(cfg.Effort),
-                        Format = new JsonOutputFormat { Schema = Schema(OutputSchema) },
-                    },
-                },
-                cancellationToken: ct).ConfigureAwait(false);
-
-            // A long web-search turn can pause; send the turn back to let it continue.
-            if (resp.StopReason == StopReason.PauseTurn && ++rounds < 5)
+            Model = cfg.Model,
+            System = Brief.Value,
+            Messages = [new UserMessageParam { Content = prompt }],
+            WebSearch = true,
+            Output = new OutputConfig
             {
-                var blocks = JsonSerializer.Deserialize<List<ContentBlockParam>>(JsonSerializer.Serialize(resp.Content))!;
-                messages.Add(new AssistantMessageParam { Content = blocks });
-                continue;
-            }
+                Effort = ParseEffort(cfg.Effort),
+                Format = new JsonOutputFormat { Schema = Schema(OutputSchema) },
+            },
+        };
+    }
 
-            break;
+    /// <summary>
+    /// A long web-search turn can pause; send the turn back until it finishes.
+    /// Also used for batch results that came back paused.
+    /// </summary>
+    public async Task<Message> ContinuePausedAsync(ClaudeRequest request, Message resp, PluginConfiguration cfg, CancellationToken ct)
+    {
+        var messages = new List<MessageParam>(request.Messages);
+        for (var rounds = 0; resp.StopReason == StopReason.PauseTurn && rounds < 5; rounds++)
+        {
+            var blocks = JsonSerializer.Deserialize<List<ContentBlockParam>>(JsonSerializer.Serialize(resp.Content))!;
+            messages.Add(new AssistantMessageParam { Content = blocks });
+            var next = new ClaudeRequest
+            {
+                Model = request.Model,
+                MaxTokens = request.MaxTokens,
+                System = request.System,
+                Messages = messages,
+                WebSearch = request.WebSearch,
+                Output = request.Output,
+            };
+            resp = await Client(cfg).Messages.Create(next.ToCreateParams(), cancellationToken: ct).ConfigureAwait(false);
         }
 
+        return resp;
+    }
+
+    /// <summary>Turn a finished write reply into insights.</summary>
+    public static Insights ParseWrite(Message resp, PluginConfiguration cfg)
+    {
         if (resp.StopReason == StopReason.Refusal)
         {
             throw new InvalidOperationException("Claude declined to write texts for this title.");

@@ -54,6 +54,10 @@
                     <input id="RetryUnknownDays" type="number" min="1" is="emby-input" />
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label"><input id="UseBatchApi" type="checkbox" is="emby-checkbox" /><span>Use the Batch API (about half the price)</span></label>
+                    <div class="fieldDescription checkboxFieldDescription">The task sends all titles of a run at once and waits for Claude, usually minutes to an hour, at most 24 hours. Applies to the scheduled task, also when you start it by hand. If the task is stopped or Jellyfin restarts, the next run collects the results.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="UpgradeOldTexts" type="checkbox" is="emby-checkbox" /><span>Update titles written by an older version</span></label>
                     <div class="fieldDescription checkboxFieldDescription">Rewrites them, for example to add the short consensus, using the slots left over after new titles. Costs about as much as the first run.</div>
                 </div>
@@ -112,7 +116,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
             var numbers = ['TitlesPerRun', 'RetryUnknownDays', 'TriviaMaxWords',
                 'BoostHiddenDetail', 'BoostTheme', 'BoostOnScreen', 'BoostCraft', 'BoostProduction',
                 'BoostFranchise', 'BoostOffScreen', 'TriviaProminentBoost'];
-            var checks = ['EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'ShowInWebUi', 'UpgradeOldTexts'];
+            var checks = ['EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'ShowInWebUi', 'UpgradeOldTexts', 'UseBatchApi'];
             var page = document.querySelector('#MediaInsightsConfigPage');
 
             function loadStats() {

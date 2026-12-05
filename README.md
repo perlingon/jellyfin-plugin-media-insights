@@ -100,6 +100,14 @@ New versions then show up as updates in Jellyfin.
    console.anthropic.com.
 5. Run the scheduled task once, or wait for the nightly run.
 
+## Batch API
+
+With **Use the Batch API** on, the scheduled task (nightly or started by hand)
+sends a run's titles through Anthropic's Message Batches API, which costs about
+half. Claude answers within 24 hours, usually much sooner; the task waits and
+shows progress. A stopped task or a restart doesn't lose the batch: the next
+run collects it. `POST .../Generate` always answers right away.
+
 ## Jellyfin web UI
 
 With **Show insights on detail pages in the web UI** on (the default), the

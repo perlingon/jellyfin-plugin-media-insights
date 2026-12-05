@@ -15,10 +15,12 @@ public class GenerateInsightsTask : IScheduledTask
     private readonly ILibraryManager _libraryManager;
     private readonly InsightsGenerator _generator;
     private readonly InsightsStore _store;
+    private readonly BatchRunner _batch;
     private readonly ILogger<GenerateInsightsTask> _logger;
 
-    public GenerateInsightsTask(ILibraryManager libraryManager, InsightsGenerator generator, InsightsStore store, ILogger<GenerateInsightsTask> logger)
+    public GenerateInsightsTask(ILibraryManager libraryManager, InsightsGenerator generator, InsightsStore store, BatchRunner batch, ILogger<GenerateInsightsTask> logger)
     {
+        _batch = batch;
         _store = store;
         _libraryManager = libraryManager;
         _generator = generator;
@@ -87,6 +89,27 @@ public class GenerateInsightsTask : IScheduledTask
             // New titles first; leftover slots rewrite titles from an older format.
             todo.AddRange(items.Where(_generator.NeedsUpgrade).Take(perRun - todo.Count));
         }
+        if (cfg.UseBatchApi || _batch.HasPending)
+        {
+            // A batch left from an earlier run is always finished first, even if batches were turned off since.
+            if (_batch.HasPending)
+            {
+                todo.Clear();
+            }
+
+            _logger.LogInformation("Media Insights: {Count} titles to write this run, as a batch", todo.Count);
+            try
+            {
+                await _batch.RunAsync(todo, cfg, progress, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Anthropic.Exceptions.AnthropicRateLimitException)
+            {
+                _logger.LogWarning("Media Insights: rate limited by the Claude API; trying again on the next run");
+            }
+
+            return;
+        }
+
         _logger.LogInformation("Media Insights: {Count} titles to write this run", todo.Count);
         for (var i = 0; i < todo.Count; i++)
         {

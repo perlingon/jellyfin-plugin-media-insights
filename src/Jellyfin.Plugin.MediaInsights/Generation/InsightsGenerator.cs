@@ -60,26 +60,51 @@ public class InsightsGenerator
         return existing is not null && existing.Skip is null && existing.Version < Insights.FormatVersion;
     }
 
-    /// <summary>
-    /// Generate and store insights for one title.
-    /// </summary>
+    /// <summary>Generate and store insights for one title, right away.</summary>
     /// <param name="item">A movie or series.</param>
     /// <param name="ct">Cancellation.</param>
     public async Task<Insights> GenerateAsync(BaseItem item, CancellationToken ct)
     {
         var cfg = Config;
+        var prepared = await PrepareAsync(item, cfg, ct).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(prepared.Sections))
+        {
+            try
+            {
+                prepared.Raw = await _writer.ExtractTriviaAsync(item.Name, item.ProductionYear, prepared.Sections, cfg, ct).ConfigureAwait(false);
+                LogCandidates(prepared);
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning("{Name}: drawing trivia failed: {Error}", prepared.Name, e.Message);
+            }
+        }
+
+        var result = await _writer.WriteAsync(prepared.Facts, Candidates(prepared, cfg), prepared.Awards, cfg, ct).ConfigureAwait(false);
+        return Save(item, prepared, result, cfg);
+    }
+
+    /// <summary>
+    /// Everything that doesn't need Claude: people, the Wikipedia sections and
+    /// Wikidata awards.
+    /// </summary>
+    public async Task<PreparedTitle> PrepareAsync(BaseItem item, PluginConfiguration cfg, CancellationToken ct)
+    {
         var name = $"{item.Name} ({item.ProductionYear})";
         var people = _libraryManager.GetPeople(item);
         List<string> Names(PersonKind kind) => people.Where(p => p.Type == kind && !string.IsNullOrEmpty(p.Name)).Select(p => p.Name).ToList();
-        var directors = Names(PersonKind.Director);
-        var cast = Names(PersonKind.Actor);
-        var crew = Names(PersonKind.Composer).Concat(Names(PersonKind.Writer)).Concat(Names(PersonKind.Producer)).ToList();
+        var p = new PreparedTitle
+        {
+            ItemId = item.Id,
+            Name = name,
+            Directors = Names(PersonKind.Director),
+            Cast = Names(PersonKind.Actor),
+            Crew = Names(PersonKind.Composer).Concat(Names(PersonKind.Writer)).Concat(Names(PersonKind.Producer)).ToList(),
+        };
 
         var imdb = item.GetProviderId(MetadataProvider.Imdb);
 
-        // Trivia candidates from the English Wikipedia article (found via Wikidata).
-        List<TriviaItem> raw = new();
-        string? articleUrl = null;
+        // Trivia candidates come from the English Wikipedia article (found via Wikidata).
         if (cfg.FetchWikipediaTrivia && imdb is not null)
         {
             try
@@ -87,10 +112,8 @@ public class InsightsGenerator
                 var article = await _sources.WikipediaArticleAsync(imdb, ct).ConfigureAwait(false);
                 if (article is { } a)
                 {
-                    var sections = await _sources.WikipediaTriviaSectionsAsync(a.Title, ct).ConfigureAwait(false);
-                    raw = await _writer.ExtractTriviaAsync(item.Name, item.ProductionYear, sections, cfg, ct).ConfigureAwait(false);
-                    articleUrl = raw.Count > 0 ? a.Url : null;
-                    _logger.LogInformation("{Name}: {Count} trivia candidates from {Url}", name, raw.Count, a.Url);
+                    p.Sections = await _sources.WikipediaTriviaSectionsAsync(a.Title, ct).ConfigureAwait(false);
+                    p.ArticleUrl = a.Url;
                 }
                 else
                 {
@@ -103,14 +126,11 @@ public class InsightsGenerator
             }
         }
 
-        var candidates = Trivia.Select(raw, cfg, directors, cast, crew);
-
-        List<AwardRow>? awards = null;
         if (cfg.FetchWikidataAwards && imdb is not null)
         {
             try
             {
-                awards = await _sources.WikidataAwardsAsync(imdb, ct).ConfigureAwait(false);
+                p.Awards = await _sources.WikidataAwardsAsync(imdb, ct).ConfigureAwait(false);
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
             {
@@ -118,7 +138,7 @@ public class InsightsGenerator
             }
         }
 
-        var facts = new TitleFacts
+        p.Facts = new TitleFacts
         {
             Type = item is Series ? "series" : "film",
             Title = item.Name,
@@ -126,14 +146,50 @@ public class InsightsGenerator
             Genres = item.Genres,
             Overview = item.Overview,
             Ids = item.ProviderIds,
-            Director = directors,
-            Cast = cast.Take(15).ToList(),
+            Director = p.Directors,
+            Cast = p.Cast.Take(15).ToList(),
         };
+        return p;
+    }
 
-        var result = await _writer.WriteAsync(facts, candidates, awards, cfg, ct).ConfigureAwait(false);
-        result.TriviaSource = result.Trivia.Count > 0 ? articleUrl : null;
+    public void LogCandidates(PreparedTitle p) =>
+        _logger.LogInformation("{Name}: {Count} trivia candidates from {Url}", p.Name, p.Raw?.Count ?? 0, p.ArticleUrl);
+
+    /// <summary>The ranked trivia candidates Claude picks from.</summary>
+    public static List<TriviaItem> Candidates(PreparedTitle p, PluginConfiguration cfg) =>
+        Trivia.Select(p.Raw ?? new(), cfg, p.Directors, p.Cast, p.Crew);
+
+    /// <summary>Store what Claude wrote for a prepared title.</summary>
+    public Insights Save(BaseItem item, PreparedTitle p, Insights result, PluginConfiguration cfg)
+    {
+        result.TriviaSource = result.Trivia.Count > 0 && p.Raw is { Count: > 0 } ? p.ArticleUrl : null;
         _store.Write(item, result, cfg.WriteToNfo);
-        _logger.LogInformation("{Name}: insights {Result}", name, result.Skip is null ? "written" : "skipped (" + result.Skip + ")");
+        _logger.LogInformation("{Name}: insights {Result}", p.Name, result.Skip is null ? "written" : "skipped (" + result.Skip + ")");
         return result;
     }
+}
+
+/// <summary>A title with everything gathered that doesn't need Claude. Kept on disk while a batch runs.</summary>
+public class PreparedTitle
+{
+    public Guid ItemId { get; set; }
+
+    public string Name { get; set; } = string.Empty;
+
+    public List<string> Directors { get; set; } = new();
+
+    public List<string> Cast { get; set; } = new();
+
+    public List<string> Crew { get; set; } = new();
+
+    public string? Sections { get; set; }
+
+    public string? ArticleUrl { get; set; }
+
+    public List<AwardRow>? Awards { get; set; }
+
+    public TitleFacts Facts { get; set; } = new();
+
+    /// <summary>Trivia candidates drawn from <see cref="Sections"/>, once extracted.</summary>
+    public List<TriviaItem>? Raw { get; set; }
 }
