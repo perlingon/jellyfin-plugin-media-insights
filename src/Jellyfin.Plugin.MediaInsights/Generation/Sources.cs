@@ -352,27 +352,24 @@ public partial class Sources
 
         """;
 
-    private static int _endpoint;
+    private static DateTime _fallbackUntil;
+
+    private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
 
     private async Task<JsonNode?> SparqlAsync(string query, CancellationToken ct)
     {
-        var start = _endpoint;
-        for (var i = start; ; i++)
+        // After the new service fails, use the old one for an hour before trying again.
+        var first = DateTime.UtcNow < _fallbackUntil ? 1 : 0;
+        for (var i = first; ; i++)
         {
             try
             {
-                var data = await GetJsonAsync(SparqlEndpoints[i] + "?query=" + Uri.EscapeDataString(SparqlPrefixes + query), "application/sparql-results+json", ct).ConfigureAwait(false);
-                if (i != _endpoint)
-                {
-                    _endpoint = i;
-                    _logger.LogWarning("Media Insights: {Endpoint} failed; using {Fallback} for the rest of this session", SparqlEndpoints[start], SparqlEndpoints[i]);
-                }
-
-                return data;
+                return await GetJsonAsync(SparqlEndpoints[i] + "?query=" + Uri.EscapeDataString(SparqlPrefixes + query), "application/sparql-results+json", ct).ConfigureAwait(false);
             }
             catch (Exception e) when ((e is HttpRequestException or System.Text.Json.JsonException) && i + 1 < SparqlEndpoints.Length)
             {
-                _logger.LogInformation("Media Insights: {Endpoint} failed ({Error}); trying {Next}", SparqlEndpoints[i], e.Message, SparqlEndpoints[i + 1]);
+                _fallbackUntil = DateTime.UtcNow.AddHours(1);
+                _logger.LogWarning("Media Insights: {Endpoint} failed ({Error}); using {Next} for the next hour", SparqlEndpoints[i], e.Message, SparqlEndpoints[i + 1]);
             }
         }
     }
@@ -483,7 +480,17 @@ public partial class Sources
                     req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
                 }
 
-                resp = await client.SendAsync(req, ct).ConfigureAwait(false);
+                // A hung query would otherwise wait for HttpClient's 100 s default.
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeout.CancelAfter(RequestTimeout);
+                try
+                {
+                    resp = await client.SendAsync(req, timeout.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    throw new HttpRequestException($"{host} did not answer within {RequestTimeout.TotalSeconds:0} s");
+                }
                 LastRequest[host] = DateTime.UtcNow;
             }
             finally
