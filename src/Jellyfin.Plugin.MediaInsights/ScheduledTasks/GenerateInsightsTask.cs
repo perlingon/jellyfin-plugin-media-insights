@@ -85,6 +85,7 @@ public class GenerateInsightsTask : IScheduledTask
         var perRun = Math.Max(1, cfg.TitlesPerRun);
         var todo = items.Where(_generator.NeedsWork).Take(perRun).ToList();
         var fill = new List<FillJob>();
+        var lookupShare = 0.0;
         _logger.LogInformation(
             "Media Insights: run started, {Items} titles in the library, {New} new to write this run{Pending}",
             items.Count,
@@ -95,12 +96,16 @@ public class GenerateInsightsTask : IScheduledTask
             var needFill = items.Count(i => !todo.Contains(i) && _generator.NeedsFill(i));
             if (needFill > 0)
             {
+                // The lookups get the first part of the progress bar, sized by how much
+                // of the run they are likely to be (a few seconds each vs. a Claude call).
+                lookupShare = Math.Clamp(100.0 * needFill / (needFill + (perRun * 5.0)), 10, 70);
                 _logger.LogInformation("Media Insights: {Count} written titles lack a plot, a language, a localized title or tagline; looking them up (Wikidata, OMDb, TMDb)", needFill);
             }
 
             // Titles written earlier that lack something added since (a plot, a language,
             // a localized title or tagline). Lookups that need no Claude are done here and
             // don't count against the titles per run.
+            var looked = 0;
             foreach (var item in items.Where(i => !todo.Contains(i)))
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -108,6 +113,8 @@ public class GenerateInsightsTask : IScheduledTask
                 {
                     continue;
                 }
+
+                progress.Report(lookupShare * Math.Min(1.0, (double)looked++ / needFill));
 
                 try
                 {
@@ -129,6 +136,9 @@ public class GenerateInsightsTask : IScheduledTask
             }
         }
 
+        progress.Report(lookupShare);
+        var rest = new ScaledProgress(progress, lookupShare, 100 - lookupShare);
+
         if (todo.Count + fill.Count < perRun && cfg.UpgradeOldTexts)
         {
             // New titles first; leftover slots rewrite titles from an older format.
@@ -148,7 +158,7 @@ public class GenerateInsightsTask : IScheduledTask
             _logger.LogInformation("Media Insights: {Count} titles to write and {Fill} to fill in this run, as a batch", todo.Count, fill.Count);
             try
             {
-                await _batch.RunAsync(todo, fill, cfg, progress, cancellationToken).ConfigureAwait(false);
+                await _batch.RunAsync(todo, fill, cfg, rest, cancellationToken).ConfigureAwait(false);
             }
             catch (Anthropic.Exceptions.AnthropicRateLimitException)
             {
@@ -157,7 +167,7 @@ public class GenerateInsightsTask : IScheduledTask
         }
         else
         {
-            await RunNowAsync(todo, fill, progress, cancellationToken).ConfigureAwait(false);
+            await RunNowAsync(todo, fill, rest, cancellationToken).ConfigureAwait(false);
         }
 
         // Keep Jellyfin's overview in line with the OverviewMode setting (or put the original back).
@@ -225,4 +235,21 @@ public class GenerateInsightsTask : IScheduledTask
             progress.Report(100.0 * (todo.Count + i + 1) / total);
         }
     }
+}
+
+/// <summary>Maps 0-100 of a later phase onto part of the task's progress bar.</summary>
+internal sealed class ScaledProgress : IProgress<double>
+{
+    private readonly IProgress<double> _inner;
+    private readonly double _from;
+    private readonly double _span;
+
+    public ScaledProgress(IProgress<double> inner, double from, double span)
+    {
+        _inner = inner;
+        _from = from;
+        _span = span;
+    }
+
+    public void Report(double value) => _inner.Report(_from + (_span * Math.Clamp(value, 0, 100) / 100));
 }
