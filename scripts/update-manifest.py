@@ -22,16 +22,16 @@ if plugin is None:
     plugin = {
         "guid": GUID,
         "name": "Media Insights",
-        "description": "Uses the Claude API to write a critics' consensus, mood, heads-up, awards summary "
-                       "and trivia for films and series, and serves them through the Jellyfin API for "
-                       "third-party clients.",
-        "overview": "Critics' consensus, mood, awards and trivia for third-party clients",
+        "description": "Uses the Claude API to write a critics' consensus, mood, heads-up, awards summary, trivia and plot summaries for films and series, with translations and localized titles and taglines, and serves them through the Jellyfin API for third-party clients.",
+        "overview": "Critics' consensus, plots, mood, awards and trivia for third-party clients",
         "owner": "perlingon",
         "category": "Metadata",
         "versions": [],
     }
     manifest.append(plugin)
 
+plugin["description"] = "Uses the Claude API to write a critics' consensus, mood, heads-up, awards summary, trivia and plot summaries for films and series, with translations and localized titles and taglines, and serves them through the Jellyfin API for third-party clients."
+plugin["overview"] = "Critics' consensus, plots, mood, awards and trivia for third-party clients"
 plugin["versions"] = [v for v in plugin["versions"] if v["version"] != version]
 plugin["versions"].insert(0, {
     "version": version,

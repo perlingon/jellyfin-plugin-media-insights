@@ -30,6 +30,9 @@ public class KindStats
     [JsonPropertyName("withTrivia")]
     public int WithTrivia { get; set; }
 
+    [JsonPropertyName("withPlot")]
+    public int WithPlot { get; set; }
+
     public void Add(Insights? data)
     {
         InLibrary++;
@@ -56,6 +59,11 @@ public class KindStats
             if (data.Trivia.Count > 0)
             {
                 WithTrivia++;
+            }
+
+            if (data.PlotShort is not null)
+            {
+                WithPlot++;
             }
         }
     }

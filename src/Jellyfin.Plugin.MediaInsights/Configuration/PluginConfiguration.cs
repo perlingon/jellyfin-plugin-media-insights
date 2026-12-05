@@ -15,6 +15,18 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Show the insights on detail pages in the Jellyfin web client (needs the File Transformation plugin).</summary>
     public bool ShowInWebUi { get; set; } = true;
 
+    /// <summary>Add short and long plot summaries.</summary>
+    public bool FetchPlots { get; set; } = true;
+
+    /// <summary>OMDb API key (omdbapi.com). Without one, Claude writes the plots.</summary>
+    public string OmdbApiKey { get; set; } = string.Empty;
+
+    /// <summary>TMDb API key or read access token (themoviedb.org), for localized taglines.</summary>
+    public string TmdbApiKey { get; set; } = string.Empty;
+
+    /// <summary>Put a plot into Jellyfin's own overview: "off", "short" or "long".</summary>
+    public string OverviewMode { get; set; } = "off";
+
     /// <summary>Languages to translate the texts into besides English, e.g. "sv, de".</summary>
     public string Languages { get; set; } = string.Empty;
 

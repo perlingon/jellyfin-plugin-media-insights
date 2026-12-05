@@ -24,9 +24,18 @@ Write everything **in your own words**. Never quote or copy Rotten Tomatoes, IMD
   For series, a hint at the format is welcome ("light escape, one episode at a time").
 - **Heads-up** (only when needed): one line that signals the gap between how it looks and how it feels, or how heavy it is. Don't name specific events or themes in detail. Use it where tone, title or poster could mislead, or where it is much heavier than expected. Example: "Harder to watch than the title's dark humour suggests." For series, also usable when the show ends on an unresolved cliffhanger because it was cancelled.
 
+## Plot
+
+When asked for a plot (`plot_short`, `plot_long`), write it in the style of OMDb's plots: plain, present tense, about the set-up, with no opinion.
+- **Plot, short:** one sentence, at most about 30 words: who, where, and what they want or face. Example: "A young Frenchman is wrongly convicted of murder and sent to a brutal penal colony, where he befriends a counterfeiter and plans his escape."
+- **Plot, long:** one paragraph of 60–110 words with the set-up and what is at stake.
+- Only the first act. No twists, no deaths, no reveals, no ending, and no hints at them (the same spoiler rule as for trivia). When in doubt, leave it out.
+- Base it on the overview and what you know or find with web search. Never make up story details. If you can't find out what it is about, leave both empty.
+- When `omdb_plot` is given, leave both empty: the OMDb plot is used in English. Translations still include the plot, translated from OMDb's.
+
 ## Translations
 
-When asked for translations, give every text in each language too. Write it the way a native film writer in that language would, idiomatic rather than word for word, keeping the same length and tone. Keep names and titles as they are commonly known in that language. Translate the label as a short headline in the same spirit. Keep the trivia in the same order as the English list and leave texts empty where the English is empty.
+When asked for translations, give every text in each language too. Write it the way a native film writer in that language would, idiomatic rather than word for word, keeping the same length and tone. Keep names as written, and keep film and series titles exactly as in the English text: never translate a title, not even one you think has a known local title. Translate the label as a short headline in the same spirit. Keep the trivia in the same order as the English list and leave texts empty where the English is empty.
 
 ## Trivia
 

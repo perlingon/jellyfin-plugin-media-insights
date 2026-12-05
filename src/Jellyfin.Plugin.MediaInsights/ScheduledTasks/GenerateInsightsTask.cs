@@ -84,40 +84,90 @@ public class GenerateInsightsTask : IScheduledTask
 
         var perRun = Math.Max(1, cfg.TitlesPerRun);
         var todo = items.Where(_generator.NeedsWork).Take(perRun).ToList();
-        // Then titles that lack a language added since they were written (a cheap call each).
-        var translate = todo.Count < perRun
-            ? items.Where(i => !todo.Contains(i) && _generator.MissingLanguages(i).Count > 0).Take(perRun - todo.Count).ToList()
-            : new List<BaseItem>();
+        var fill = new List<FillJob>();
+        if (todo.Count < perRun && !_batch.HasPending)
+        {
+            // Titles written earlier that lack something added since (a plot, a language,
+            // a localized title or tagline). Lookups that need no Claude are done here and
+            // don't count against the titles per run.
+            foreach (var item in items.Where(i => !todo.Contains(i)))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!_generator.NeedsFill(item))
+                {
+                    continue;
+                }
 
-        if (todo.Count + translate.Count < perRun && cfg.UpgradeOldTexts)
+                try
+                {
+                    if (await _generator.PrepareFillAsync(item, cancellationToken).ConfigureAwait(false) is { } job)
+                    {
+                        fill.Add(job);
+                    }
+                }
+                catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException || (e is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+                {
+                    _logger.LogWarning("Media Insights: filling in stopped at {Name}, continuing on the next run: {Error}", item.Name, e.Message);
+                    break;
+                }
+
+                if (todo.Count + fill.Count >= perRun)
+                {
+                    break;
+                }
+            }
+        }
+
+        if (todo.Count + fill.Count < perRun && cfg.UpgradeOldTexts)
         {
             // New titles first; leftover slots rewrite titles from an older format.
-            todo.AddRange(items.Where(i => !translate.Contains(i) && _generator.NeedsUpgrade(i)).Take(perRun - todo.Count - translate.Count));
+            var filled = fill.Select(f => f.ItemId).ToHashSet();
+            todo.AddRange(items.Where(i => !filled.Contains(i.Id) && !todo.Contains(i) && _generator.NeedsUpgrade(i)).Take(perRun - todo.Count - fill.Count));
         }
+
         if (cfg.UseBatchApi || _batch.HasPending)
         {
             // A batch left from an earlier run is always finished first, even if batches were turned off since.
             if (_batch.HasPending)
             {
                 todo.Clear();
-                translate.Clear();
+                fill.Clear();
             }
 
-            _logger.LogInformation("Media Insights: {Count} titles to write and {Translate} to translate this run, as a batch", todo.Count, translate.Count);
+            _logger.LogInformation("Media Insights: {Count} titles to write and {Fill} to fill in this run, as a batch", todo.Count, fill.Count);
             try
             {
-                await _batch.RunAsync(todo, translate, cfg, progress, cancellationToken).ConfigureAwait(false);
+                await _batch.RunAsync(todo, fill, cfg, progress, cancellationToken).ConfigureAwait(false);
             }
             catch (Anthropic.Exceptions.AnthropicRateLimitException)
             {
                 _logger.LogWarning("Media Insights: rate limited by the Claude API; trying again on the next run");
             }
-
-            return;
+        }
+        else
+        {
+            await RunNowAsync(todo, fill, progress, cancellationToken).ConfigureAwait(false);
         }
 
-        _logger.LogInformation("Media Insights: {Count} titles to write and {Translate} to translate this run", todo.Count, translate.Count);
-        var total = todo.Count + translate.Count;
+        // Keep Jellyfin's overview in line with the OverviewMode setting (or put the original back).
+        foreach (var item in items)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                await _generator.SyncOverviewAsync(item, _store.Read(item), cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                _logger.LogWarning("Media Insights: updating the overview of {Name} failed: {Error}", item.Name, e.Message);
+            }
+        }
+    }
+
+    private async Task RunNowAsync(List<BaseItem> todo, List<FillJob> fill, IProgress<double> progress, CancellationToken cancellationToken)
+    {
+        _logger.LogInformation("Media Insights: {Count} titles to write and {Fill} to fill in this run", todo.Count, fill.Count);
+        var total = Math.Max(1, todo.Count + fill.Count);
         for (var i = 0; i < todo.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -129,7 +179,7 @@ public class GenerateInsightsTask : IScheduledTask
             catch (Anthropic.Exceptions.AnthropicRateLimitException)
             {
                 _logger.LogWarning("Media Insights: rate limited by the Claude API; the rest waits for the next run");
-                break;
+                return;
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -139,21 +189,26 @@ public class GenerateInsightsTask : IScheduledTask
             progress.Report(100.0 * (i + 1) / total);
         }
 
-        for (var i = 0; i < translate.Count; i++)
+        for (var i = 0; i < fill.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var job = fill[i];
             try
             {
-                await _generator.TranslateAsync(translate[i], cancellationToken).ConfigureAwait(false);
+                if (_libraryManager.GetItemById(job.ItemId) is { } item && _store.Read(item) is { } english)
+                {
+                    var result = await _generator.Writer.FillAsync(english, job, item.Overview, Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration(), cancellationToken).ConfigureAwait(false);
+                    await _generator.ApplyFillAsync(item, job, result, cancellationToken).ConfigureAwait(false);
+                }
             }
             catch (Anthropic.Exceptions.AnthropicRateLimitException)
             {
                 _logger.LogWarning("Media Insights: rate limited by the Claude API; the rest waits for the next run");
-                break;
+                return;
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                _logger.LogError(e, "Media Insights: translating {Name} failed", translate[i].Name);
+                _logger.LogError(e, "Media Insights: filling in {Name} failed", job.Name);
             }
 
             progress.Report(100.0 * (todo.Count + i + 1) / total);

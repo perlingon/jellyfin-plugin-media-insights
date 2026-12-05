@@ -22,8 +22,11 @@ public class PendingBatch
 
     public List<PreparedTitle> Titles { get; set; } = new();
 
-    /// <summary>Titles that only need translating, with the languages they lack.</summary>
+    /// <summary>Titles that only need translating, with the languages they lack (batches from 1.3).</summary>
     public Dictionary<Guid, List<string>> Translate { get; set; } = new();
+
+    /// <summary>Titles written earlier that lack a plot or a language.</summary>
+    public List<FillJob> Fill { get; set; } = new();
 }
 
 /// <summary>
@@ -58,21 +61,17 @@ public class BatchRunner
     /// Finish a batch left from an earlier run, or start one for <paramref name="todo"/>.
     /// Cancelling only stops waiting; the batch keeps going and the next run collects it.
     /// </summary>
-    public async Task RunAsync(IReadOnlyList<BaseItem> todo, IReadOnlyList<BaseItem> translate, PluginConfiguration cfg, IProgress<double> progress, CancellationToken ct)
+    public async Task RunAsync(IReadOnlyList<BaseItem> todo, IReadOnlyList<FillJob> fill, PluginConfiguration cfg, IProgress<double> progress, CancellationToken ct)
     {
         var state = Load();
         if (state is null)
         {
-            if (todo.Count + translate.Count == 0)
+            if (todo.Count + fill.Count == 0)
             {
                 return;
             }
 
-            state = new PendingBatch();
-            foreach (var t in translate)
-            {
-                state.Translate[t.Id] = _generator.MissingLanguages(t);
-            }
+            state = new PendingBatch { Fill = fill.ToList() };
 
             for (var i = 0; i < todo.Count; i++)
             {
@@ -90,7 +89,7 @@ public class BatchRunner
                 progress.Report(10.0 * (i + 1) / todo.Count);
             }
 
-            if (state.Titles.Count + state.Translate.Count == 0)
+            if (state.Titles.Count + state.Fill.Count == 0)
             {
                 return;
             }
@@ -151,8 +150,16 @@ public class BatchRunner
         if (state.BatchId is null)
         {
             var requests = state.Titles
-                .Select(t => (t.ItemId.ToString("N"), ClaudeWriter.WriteRequest(t.Facts, InsightsGenerator.Candidates(t, cfg), t.Awards, cfg)))
+                .Select(t => (t.ItemId.ToString("N"), ClaudeWriter.WriteRequest(t.Facts, InsightsGenerator.Candidates(t, cfg), t.Awards, cfg, t.OmdbShort, t.OmdbLong)))
                 .ToList();
+            foreach (var job in state.Fill)
+            {
+                if (_libraryManager.GetItemById(job.ItemId) is { } fi && _store.Read(fi) is { } english)
+                {
+                    requests.Add(("f" + job.ItemId.ToString("N"), ClaudeWriter.FillRequest(english, job, fi.Overview, cfg)));
+                }
+            }
+
             foreach (var (id, langs) in state.Translate)
             {
                 if (_libraryManager.GetItemById(id) is { } ti && _store.Read(ti) is { } english)
@@ -166,8 +173,39 @@ public class BatchRunner
 
         await WaitAsync(state.BatchId, cfg, progress, 50, 45, ct).ConfigureAwait(false);
         int written = 0, failed = 0;
+        var fillById = state.Fill.ToDictionary(j => "f" + j.ItemId.ToString("N"));
         await foreach (var r in ClaudeWriter.Client(cfg).Messages.Batches.ResultsStreaming(state.BatchId, cancellationToken: ct).ConfigureAwait(false))
         {
+            if (fillById.TryGetValue(r.CustomID, out var job))
+            {
+                if (_libraryManager.GetItemById(job.ItemId) is { } fi && _store.Read(fi) is { } english)
+                {
+                    try
+                    {
+                        if (!r.Result.TryPickSucceeded(out var fok))
+                        {
+                            throw new InvalidOperationException(Describe(r.Result));
+                        }
+
+                        var resp = fok.Message;
+                        if (resp.StopReason == StopReason.PauseTurn)
+                        {
+                            resp = await _writer.ContinuePausedAsync(ClaudeWriter.FillRequest(english, job, fi.Overview, cfg), resp, cfg, ct).ConfigureAwait(false);
+                        }
+
+                        await _generator.ApplyFillAsync(fi, job, ClaudeWriter.ParseFill(resp), ct).ConfigureAwait(false);
+                        written++;
+                    }
+                    catch (Exception e) when (e is not OperationCanceledException)
+                    {
+                        _logger.LogWarning("{Name}: not filled in: {Error}", job.Name, e.Message);
+                        failed++;
+                    }
+                }
+
+                continue;
+            }
+
             if (r.CustomID.StartsWith('t') && Guid.TryParseExact(r.CustomID[1..], "N", out var tid))
             {
                 if (_libraryManager.GetItemById(tid) is { } ti && _store.Read(ti) is { } english)
@@ -211,11 +249,12 @@ public class BatchRunner
                 if (resp.StopReason == StopReason.PauseTurn)
                 {
                     // Rare: a long web search paused. Finish this one right away.
-                    var request = ClaudeWriter.WriteRequest(t.Facts, InsightsGenerator.Candidates(t, cfg), t.Awards, cfg);
+                    var request = ClaudeWriter.WriteRequest(t.Facts, InsightsGenerator.Candidates(t, cfg), t.Awards, cfg, t.OmdbShort, t.OmdbLong);
                     resp = await _writer.ContinuePausedAsync(request, resp, cfg, ct).ConfigureAwait(false);
                 }
 
-                _generator.Save(item, t, ClaudeWriter.ParseWrite(resp, cfg), cfg);
+                var saved = _generator.Save(item, t, ClaudeWriter.ParseWrite(resp, cfg), cfg);
+                await _generator.SyncOverviewAsync(item, saved, ct).ConfigureAwait(false);
                 written++;
             }
             catch (Exception e) when (e is not OperationCanceledException)

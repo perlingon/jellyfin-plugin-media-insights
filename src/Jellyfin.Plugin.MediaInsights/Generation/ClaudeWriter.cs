@@ -28,6 +28,35 @@ public class TitleFacts
     public IReadOnlyList<string> Cast { get; set; } = Array.Empty<string>();
 }
 
+/// <summary>What a title written earlier still lacks. Kept on disk while a batch runs.</summary>
+public class FillJob
+{
+    public Guid ItemId { get; set; }
+
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>OMDb had no plot, so Claude writes the English one.</summary>
+    public bool WritePlot { get; set; }
+
+    /// <summary>Languages that need every text translated.</summary>
+    public List<string> Languages { get; set; } = new();
+
+    /// <summary>Languages that have the other texts but lack the plot.</summary>
+    public List<string> PlotLanguages { get; set; } = new();
+
+    public bool NeedsClaude => WritePlot || Languages.Count > 0 || PlotLanguages.Count > 0;
+}
+
+/// <summary>What Claude returned for a <see cref="FillJob"/>.</summary>
+public class FillResult
+{
+    public string? PlotShort { get; set; }
+
+    public string? PlotLong { get; set; }
+
+    public Dictionary<string, InsightsText> Translations { get; set; } = new();
+}
+
 /// <summary>One Claude request, sendable directly or as part of a batch.</summary>
 public class ClaudeRequest
 {
@@ -200,34 +229,47 @@ public class ClaudeWriter
             .ToList();
     }
 
-    private static readonly string[] TextFields = { "label", "consensus", "consensus_short", "mood", "headsup", "awards", "trivia" };
-
-    private static object TextSchema() => new
+    private static object TextSchema(bool plots)
     {
-        type = "object",
-        properties = new
+        var properties = new Dictionary<string, object>
         {
-            label = new { type = "string", description = "The tag translated as a short headline; empty string when there is no tag." },
-            consensus = new { type = "string" },
-            consensus_short = new { type = "string" },
-            mood = new { type = "string" },
-            headsup = new { type = "string" },
-            awards = new { type = "string" },
-            trivia = new { type = "array", items = new { type = "string" } },
-        },
-        required = TextFields,
-        additionalProperties = false,
-    };
+            ["label"] = new { type = "string", description = "The tag translated as a short headline; empty string when there is no tag." },
+            ["consensus"] = new { type = "string" },
+            ["consensus_short"] = new { type = "string" },
+            ["mood"] = new { type = "string" },
+            ["headsup"] = new { type = "string" },
+            ["awards"] = new { type = "string" },
+            ["trivia"] = new { type = "array", items = new { type = "string" } },
+        };
+        if (plots)
+        {
+            properties["plot_short"] = new { type = "string" };
+            properties["plot_long"] = new { type = "string" };
+        }
 
-    private static object TranslationsSchema(IReadOnlyList<string> languages) => new
+        return new { type = "object", properties, required = properties.Keys.ToArray(), additionalProperties = false };
+    }
+
+    private static object PlotOnlySchema() => new
     {
         type = "object",
-        properties = languages.ToDictionary(l => l, _ => TextSchema()),
-        required = languages.ToArray(),
+        properties = new { plot_short = new { type = "string" }, plot_long = new { type = "string" } },
+        required = new[] { "plot_short", "plot_long" },
         additionalProperties = false,
     };
 
-    private static object OutputSchema(IReadOnlyList<string> languages)
+    private static object TranslationsSchema(IReadOnlyList<string> languages, bool plots, IReadOnlyList<string>? plotOnly = null)
+    {
+        var properties = languages.ToDictionary(l => l, _ => TextSchema(plots));
+        foreach (var l in plotOnly ?? Array.Empty<string>())
+        {
+            properties[l] = PlotOnlySchema();
+        }
+
+        return new { type = "object", properties, required = properties.Keys.ToArray(), additionalProperties = false };
+    }
+
+    private static object OutputSchema(IReadOnlyList<string> languages, bool plots)
     {
         var properties = new Dictionary<string, object>
         {
@@ -240,9 +282,15 @@ public class ClaudeWriter
             ["trivia"] = new { type = "array", items = new { type = "string" } },
             ["awards"] = new { type = "string", description = "Empty string when nothing notable." },
         };
+        if (plots)
+        {
+            properties["plot_short"] = new { type = "string", description = "Empty string when omdb_plot is given." };
+            properties["plot_long"] = new { type = "string", description = "Empty string when omdb_plot is given." };
+        }
+
         if (languages.Count > 0)
         {
-            properties["translations"] = TranslationsSchema(languages);
+            properties["translations"] = TranslationsSchema(languages, plots);
         }
 
         return new
@@ -266,7 +314,7 @@ public class ClaudeWriter
         }
     }));
 
-    private static Dictionary<string, InsightsText>? ParseTranslations(JsonElement root)
+    internal static Dictionary<string, InsightsText>? ParseTranslations(JsonElement root)
     {
         if (!root.TryGetProperty("translations", out var tr) || tr.ValueKind != JsonValueKind.Object)
         {
@@ -286,6 +334,8 @@ public class ClaudeWriter
                 Mood = S("mood"),
                 HeadsUp = S("headsup"),
                 Awards = S("awards"),
+                PlotShort = S("plot_short"),
+                PlotLong = S("plot_long"),
                 Trivia = t.TryGetProperty("trivia", out var tv) && tv.ValueKind == JsonValueKind.Array
                     ? tv.EnumerateArray().Select(e => e.GetString()?.Trim() ?? string.Empty).Where(x => x.Length > 0).ToList()
                     : new(),
@@ -313,7 +363,7 @@ public class ClaudeWriter
         };
         var prompt = $"Translate these texts about the {(english.Title is null ? "title" : $"title \"{english.Title}\"")} into: {LanguageNames(languages)}. "
             + "They appear on a media app's detail page. Write natural, idiomatic text in each language, as a native film writer would, "
-            + "not word for word. Keep names and titles as they are commonly known in that language. "
+            + "not word for word. Keep names as written, and keep film and series titles exactly as in the English text: never translate a title. "
             + "The label is a short editorial headline; translate it as one. Keep empty strings empty and keep the trivia in the same order. "
             + "Reply with the JSON object only.\n\n" + JsonSerializer.Serialize(source, Indented);
         return new ClaudeRequest
@@ -328,7 +378,7 @@ public class ClaudeWriter
                     Schema = Schema(new
                     {
                         type = "object",
-                        properties = new { translations = TranslationsSchema(languages) },
+                        properties = new { translations = TranslationsSchema(languages, plots: false) },
                         required = new[] { "translations" },
                         additionalProperties = false,
                     }),
@@ -351,6 +401,121 @@ public class ClaudeWriter
         return ParseTranslations(doc.RootElement) ?? new();
     }
 
+    /// <summary>
+    /// Fill in what a title written earlier lacks: the English plot (written by
+    /// Claude when OMDb had none), whole translations for new languages, and the
+    /// plot in languages that already have the other texts.
+    /// </summary>
+    public static ClaudeRequest FillRequest(Insights english, FillJob job, string? overview, PluginConfiguration cfg)
+    {
+        var source = new Dictionary<string, object?>
+        {
+            ["title"] = english.Title,
+            ["year"] = english.Year,
+            ["overview"] = overview,
+            ["label"] = english.Label ?? string.Empty,
+            ["consensus"] = english.Consensus ?? string.Empty,
+            ["consensus_short"] = english.ConsensusShort ?? string.Empty,
+            ["mood"] = english.Mood ?? string.Empty,
+            ["headsup"] = english.HeadsUp ?? string.Empty,
+            ["awards"] = english.Awards ?? string.Empty,
+            ["trivia"] = english.Trivia,
+        };
+        var plots = cfg.FetchPlots;
+        if (plots && !job.WritePlot)
+        {
+            source["plot_short"] = english.PlotShort ?? string.Empty;
+            source["plot_long"] = english.PlotLong ?? string.Empty;
+        }
+
+        var parts = new List<string>();
+        if (job.WritePlot)
+        {
+            parts.Add("Write plot_short and plot_long in English for this title, following the Plot section of the brief. "
+                + "Check the story with web search unless you know it well. Leave both empty if you can't find out what it is about.");
+        }
+
+        if (job.Languages.Count > 0)
+        {
+            parts.Add($"Translate the texts{(plots ? ", the plot included," : string.Empty)} into {LanguageNames(job.Languages)}. "
+                + "Write natural, idiomatic text, as a native film writer would, not word for word. Keep names as written, and keep film and series titles exactly as in the English text: never translate a title. "
+                + "The label is a short editorial headline; translate it as one. Keep empty strings empty and keep the trivia in the same order.");
+        }
+
+        if (job.PlotLanguages.Count > 0)
+        {
+            parts.Add($"Translate only the plot (plot_short and plot_long) into {LanguageNames(job.PlotLanguages)}, naturally and idiomatically.");
+        }
+
+        var properties = new Dictionary<string, object>();
+        if (job.WritePlot)
+        {
+            properties["plot_short"] = new { type = "string" };
+            properties["plot_long"] = new { type = "string" };
+        }
+
+        if (job.Languages.Count + job.PlotLanguages.Count > 0)
+        {
+            properties["translations"] = TranslationsSchema(job.Languages, plots, job.PlotLanguages);
+        }
+
+        var prompt = $"These texts appear on a media app's detail page for the {(english.Title is null ? "title" : $"title \"{english.Title}\"")}. "
+            + string.Join(' ', parts)
+            + (job.WritePlot ? " Translate the plot you write." : string.Empty)
+            + " Reply with the JSON object only.\n\n" + JsonSerializer.Serialize(source, Indented);
+        return new ClaudeRequest
+        {
+            Model = cfg.Model,
+            System = job.WritePlot ? Brief.Value : null,
+            Messages = [new UserMessageParam { Content = prompt }],
+            WebSearch = job.WritePlot,
+            Output = new OutputConfig
+            {
+                Effort = job.WritePlot ? ParseEffort(cfg.Effort) : Effort.Low,
+                Format = new JsonOutputFormat
+                {
+                    Schema = Schema(new
+                    {
+                        type = "object",
+                        properties,
+                        required = properties.Keys.ToArray(),
+                        additionalProperties = false,
+                    }),
+                },
+            },
+        };
+    }
+
+    /// <summary>Read a <see cref="FillRequest"/> reply.</summary>
+    public static FillResult ParseFill(Message resp)
+    {
+        if (resp.StopReason != StopReason.EndTurn)
+        {
+            throw new InvalidOperationException($"Claude stopped early: {resp.StopReason}");
+        }
+
+        var text = resp.Content.Select(b => b.Value).OfType<TextBlock>().LastOrDefault()?.Text
+            ?? throw new InvalidOperationException("No text in Claude's reply.");
+        using var doc = JsonDocument.Parse(text);
+        var root = doc.RootElement;
+        string? Str(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } x ? x.Trim() : null;
+        return new FillResult
+        {
+            PlotShort = Str("plot_short"),
+            PlotLong = Str("plot_long"),
+            Translations = ParseTranslations(root) ?? new(),
+        };
+    }
+
+    /// <summary>Fill in one title right away.</summary>
+    public async Task<FillResult> FillAsync(Insights english, FillJob job, string? overview, PluginConfiguration cfg, CancellationToken ct)
+    {
+        var request = FillRequest(english, job, overview, cfg);
+        var resp = await Client(cfg).Messages.Create(request.ToCreateParams(), cancellationToken: ct).ConfigureAwait(false);
+        resp = await ContinuePausedAsync(request, resp, cfg, ct).ConfigureAwait(false);
+        return ParseFill(resp);
+    }
+
     /// <summary>Translate one title right away.</summary>
     public async Task<Dictionary<string, InsightsText>> TranslateAsync(Insights english, IReadOnlyList<string> languages, PluginConfiguration cfg, CancellationToken ct)
     {
@@ -364,9 +529,11 @@ public class ClaudeWriter
         IReadOnlyList<TriviaItem> trivia,
         IReadOnlyList<AwardRow>? awards,
         PluginConfiguration cfg,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? omdbShort = null,
+        string? omdbLong = null)
     {
-        var request = WriteRequest(facts, trivia, awards, cfg);
+        var request = WriteRequest(facts, trivia, awards, cfg, omdbShort, omdbLong);
         var resp = await Client(cfg).Messages.Create(request.ToCreateParams(), cancellationToken: ct).ConfigureAwait(false);
         resp = await ContinuePausedAsync(request, resp, cfg, ct).ConfigureAwait(false);
         return ParseWrite(resp, cfg);
@@ -377,7 +544,9 @@ public class ClaudeWriter
         TitleFacts facts,
         IReadOnlyList<TriviaItem> trivia,
         IReadOnlyList<AwardRow>? awards,
-        PluginConfiguration cfg)
+        PluginConfiguration cfg,
+        string? omdbShort = null,
+        string? omdbLong = null)
     {
         var payload = new Dictionary<string, object?>
         {
@@ -408,6 +577,13 @@ public class ClaudeWriter
                     ["year"] = a.Year,
                 }).ToList(),
         };
+        if (cfg.FetchPlots)
+        {
+            payload["omdb_plot"] = omdbShort is null && omdbLong is null
+                ? "not available"
+                : new Dictionary<string, string?> { ["short"] = omdbShort ?? omdbLong, ["long"] = omdbLong ?? omdbShort };
+        }
+
         return WriteRequest(payload, cfg);
     }
 
@@ -417,7 +593,15 @@ public class ClaudeWriter
         var languages = Insights.ParseLanguages(cfg.Languages);
         var prompt = $"Write the detail-page texts for this {type}. Use web search to check how critics "
             + "received it unless you know it well. "
-            + (languages.Count > 0 ? $"Also give every text in these languages under \"translations\": {LanguageNames(languages)}. " : string.Empty)
+            + (cfg.FetchPlots
+                ? payload["omdb_plot"] is string
+                    ? "Write plot_short and plot_long yourself, following the Plot section. "
+                    : "Leave plot_short and plot_long empty: the OMDb plot in omdb_plot is used in English. "
+                : string.Empty)
+            + (languages.Count > 0
+                ? $"Also give every text in these languages under \"translations\": {LanguageNames(languages)}. "
+                    + (cfg.FetchPlots ? "Translations always include the plot (the OMDb plot when given). " : string.Empty)
+                : string.Empty)
             + "Reply with the JSON object only.\n\n"
             + JsonSerializer.Serialize(payload, Indented);
         return new ClaudeRequest
@@ -429,7 +613,7 @@ public class ClaudeWriter
             Output = new OutputConfig
             {
                 Effort = ParseEffort(cfg.Effort),
-                Format = new JsonOutputFormat { Schema = Schema(OutputSchema(languages)) },
+                Format = new JsonOutputFormat { Schema = Schema(OutputSchema(languages, cfg.FetchPlots)) },
             },
         };
     }
@@ -490,6 +674,8 @@ public class ClaudeWriter
             Label = Str("label"),
             Consensus = Str("consensus"),
             ConsensusShort = Str("consensus_short"),
+            PlotShort = Str("plot_short"),
+            PlotLong = Str("plot_long"),
             Mood = Insights.Capitalize(Str("mood")),
             HeadsUp = Str("headsup"),
             Awards = Str("awards"),

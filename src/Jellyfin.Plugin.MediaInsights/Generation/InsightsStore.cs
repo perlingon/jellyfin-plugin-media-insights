@@ -238,12 +238,29 @@ public partial class InsightsStore
                 Label = Child("label"),
                 Consensus = Child("consensus"),
                 ConsensusShort = Child("consensusshort"),
+                PlotShort = Child("plotshort"),
+                PlotLong = Child("plotlong"),
+                PlotSource = Child("plotsource"),
+                OriginalOverview = el.Element("originaloverview")?.Value,
                 Mood = Child("mood"),
                 HeadsUp = Child("headsup"),
                 Awards = Child("awards"),
                 TriviaSource = (string?)el.Element("trivia")?.Attribute("source"),
                 Trivia = el.Element("trivia")?.Elements("item").Select(i => i.Value).Where(s => s.Length > 0).ToList() ?? new(),
                 Translations = ReadTranslations(el),
+                Titles = el.Element("titles")?.Elements("title")
+                    .Where(t => !string.IsNullOrEmpty((string?)t.Attribute("lang")) && t.Value.Length > 0)
+                    .GroupBy(t => ((string)t.Attribute("lang")!).ToLowerInvariant())
+                    .ToDictionary(g => g.Key, g => g.First().Value) is { Count: > 0 } titles ? titles : null,
+                TitlesChecked = ((string?)el.Element("titles")?.Attribute("checked"))?
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
+                Tagline = Child("tagline"),
+                Taglines = el.Element("taglines")?.Elements("tagline")
+                    .Where(t => !string.IsNullOrEmpty((string?)t.Attribute("lang")) && t.Value.Length > 0)
+                    .GroupBy(t => ((string)t.Attribute("lang")!).ToLowerInvariant())
+                    .ToDictionary(g => g.Key, g => g.First().Value) is { Count: > 0 } taglines ? taglines : null,
+                TaglinesChecked = ((string?)el.Element("taglines")?.Attribute("checked"))?
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
             };
         }
         catch (System.Xml.XmlException e)
@@ -267,6 +284,8 @@ public partial class InsightsStore
                         Label = C("label"),
                         Consensus = C("consensus"),
                         ConsensusShort = C("consensusshort"),
+                        PlotShort = C("plotshort"),
+                        PlotLong = C("plotlong"),
                         Mood = C("mood"),
                         HeadsUp = C("headsup"),
                         Awards = C("awards"),
@@ -300,6 +319,15 @@ public partial class InsightsStore
             Add("label", data.Label);
             Add("consensus", data.Consensus);
             Add("consensusshort", data.ConsensusShort);
+            Add("plotshort", data.PlotShort);
+            Add("plotlong", data.PlotLong);
+            Add("plotsource", data.PlotSource);
+            if (data.OriginalOverview is not null)
+            {
+                // Written even when empty: it marks that the plugin replaced the overview.
+                el.Add(new XElement("originaloverview", data.OriginalOverview));
+            }
+
             Add("mood", data.Mood);
             Add("headsup", data.HeadsUp);
             Add("awards", data.Awards);
@@ -312,6 +340,29 @@ public partial class InsightsStore
                 }
 
                 el.Add(trivia);
+            }
+
+            if (data.TitlesChecked is { Count: > 0 } || data.Titles is { Count: > 0 })
+            {
+                var titles = new XElement("titles", new XAttribute("checked", string.Join(',', data.TitlesChecked ?? new())));
+                foreach (var (lang, title) in data.Titles ?? new())
+                {
+                    titles.Add(new XElement("title", new XAttribute("lang", lang), title));
+                }
+
+                el.Add(titles);
+            }
+
+            Add("tagline", data.Tagline);
+            if (data.TaglinesChecked is { Count: > 0 } || data.Taglines is { Count: > 0 })
+            {
+                var taglines = new XElement("taglines", new XAttribute("checked", string.Join(',', data.TaglinesChecked ?? new())));
+                foreach (var (lang, tagline) in data.Taglines ?? new())
+                {
+                    taglines.Add(new XElement("tagline", new XAttribute("lang", lang), tagline));
+                }
+
+                el.Add(taglines);
             }
 
             foreach (var (lang, t) in data.Translations ?? new())
@@ -328,6 +379,8 @@ public partial class InsightsStore
                 AddT("label", t.Label);
                 AddT("consensus", t.Consensus);
                 AddT("consensusshort", t.ConsensusShort);
+                AddT("plotshort", t.PlotShort);
+                AddT("plotlong", t.PlotLong);
                 AddT("mood", t.Mood);
                 AddT("headsup", t.HeadsUp);
                 AddT("awards", t.Awards);

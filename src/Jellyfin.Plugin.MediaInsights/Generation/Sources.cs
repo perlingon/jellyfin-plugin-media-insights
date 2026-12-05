@@ -61,6 +61,18 @@ public partial class Sources
         }
         """;
 
+    private const string TitlesQuery = """
+        SELECT ?work ?label (LANG(?label) AS ?lang) WHERE {
+          WORK
+          ?work rdfs:label ?label .
+          FILTER(LANG(?label) IN (LANGS))
+        }
+        """;
+
+    // A disambiguation tail some labels carry: "Papillon (film, 2017)", "Dark (TV-serie)".
+    [GeneratedRegex(@"\s*\((?=[^()]*(?:film|serie|series|tv|\d{4}))[^()]*\)\s*$", RegexOptions.IgnoreCase)]
+    private static partial Regex DisambiguationRegex();
+
     [GeneratedRegex(@"^\s*(={2,})\s*(.+?)\s*=+\s*$")]
     private static partial Regex HeadingRegex();
 
@@ -125,6 +137,43 @@ public partial class Sources
 
         return await ArticleByNameAsync(ids, ct).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// The title's name in each language, from its Wikidata labels (which follow
+    /// the local release title). Languages without a label are left out.
+    /// Sets <see cref="TitleIds.WikidataId"/> when found.
+    /// </summary>
+    public async Task<Dictionary<string, string>> WikidataTitlesAsync(TitleIds ids, IReadOnlyCollection<string> languages, CancellationToken ct)
+    {
+        var titles = new Dictionary<string, string>();
+        if (languages.Count == 0 || WorkPattern(ids) is not { } work)
+        {
+            return titles;
+        }
+
+        var langs = string.Join(", ", languages.Select(l => "\"" + new string(l.Where(c => char.IsLetterOrDigit(c) || c == '-').ToArray()) + "\""));
+        var query = TitlesQuery.Replace("WORK", work, StringComparison.Ordinal).Replace("LANGS", langs, StringComparison.Ordinal);
+        var data = await GetJsonAsync("https://query.wikidata.org/sparql?format=json&query=" + Uri.EscapeDataString(query), "application/sparql-results+json", ct).ConfigureAwait(false);
+        foreach (var row in data?["results"]?["bindings"]?.AsArray() ?? new JsonArray())
+        {
+            if (ids.WikidataId is null && row?["work"]?["value"]?.ToString() is { } w)
+            {
+                ids.WikidataId = w[(w.LastIndexOf('/') + 1)..];
+            }
+
+            if (row?["lang"]?["value"]?.ToString()?.ToLowerInvariant() is { } lang
+                && CleanTitle(row["label"]?["value"]?.ToString()) is { } label
+                && !titles.ContainsKey(lang))
+            {
+                titles[lang] = label;
+            }
+        }
+
+        return titles;
+    }
+
+    internal static string? CleanTitle(string? label) =>
+        string.IsNullOrWhiteSpace(label) ? null : DisambiguationRegex().Replace(label.Trim(), string.Empty) is { Length: > 0 } t ? t : null;
 
     internal static List<string> ArticleNameGuesses(TitleIds ids)
     {
@@ -272,9 +321,84 @@ public partial class Sources
     private static readonly TimeSpan[] Backoff = { TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(60) };
 
     internal static TimeSpan MinInterval(string host) =>
-        host.Contains("wikidata", StringComparison.OrdinalIgnoreCase) ? TimeSpan.FromSeconds(1.5) : TimeSpan.FromSeconds(0.5);
+        host.Contains("wikidata", StringComparison.OrdinalIgnoreCase) ? TimeSpan.FromSeconds(1.5)
+        : host.Contains("omdbapi", StringComparison.OrdinalIgnoreCase) || host.Contains("themoviedb", StringComparison.OrdinalIgnoreCase) ? TimeSpan.FromSeconds(0.2)
+        : TimeSpan.FromSeconds(0.5);
 
-    private async Task<JsonNode?> GetJsonAsync(string url, string accept, CancellationToken ct)
+    /// <summary>
+    /// OMDb's short and long plot, looked up by IMDb id (exact, unlike a title and
+    /// year search). Nulls when OMDb doesn't know the title or has no plot.
+    /// </summary>
+    public async Task<(string? Short, string? Long)> OmdbPlotsAsync(string imdbId, string apiKey, CancellationToken ct)
+    {
+        async Task<string?> Plot(string kind)
+        {
+            var url = $"https://www.omdbapi.com/?i={Clean(imdbId)}&plot={kind}&r=json&apikey={Uri.EscapeDataString(apiKey.Trim())}";
+            var data = await GetJsonAsync(url, "application/json", ct, allowErrorBody: true).ConfigureAwait(false);
+            if (data?["Response"]?.ToString() == "False")
+            {
+                var error = data["Error"]?.ToString() ?? "unknown error";
+                if (error.Contains("not found", StringComparison.OrdinalIgnoreCase))
+                {
+                    return null;
+                }
+
+                // Invalid key, daily limit reached and the like: worth trying again later.
+                throw new HttpRequestException("OMDb: " + error);
+            }
+
+            var plot = data?["Plot"]?.ToString();
+            return string.IsNullOrWhiteSpace(plot) || plot == "N/A" ? null : System.Net.WebUtility.HtmlDecode(plot.Trim());
+        }
+
+        var shortPlot = await Plot("short").ConfigureAwait(false);
+        var longPlot = await Plot("full").ConfigureAwait(false);
+        return (shortPlot, longPlot);
+    }
+
+    /// <summary>
+    /// The title's taglines from TMDb's translations, keyed by the wanted language
+    /// codes ("en" included when asked for). Languages TMDb has no tagline for are left out.
+    /// Accepts a v3 API key or a v4 read access token.
+    /// </summary>
+    public async Task<Dictionary<string, string>> TmdbTaglinesAsync(string tmdbId, bool isSeries, IReadOnlyCollection<string> languages, string apiKey, CancellationToken ct)
+    {
+        var key = apiKey.Trim();
+        var bearer = key.Length > 40 ? key : null;
+        var url = $"https://api.themoviedb.org/3/{(isSeries ? "tv" : "movie")}/{Clean(tmdbId)}/translations"
+            + (bearer is null ? "?api_key=" + Uri.EscapeDataString(key) : string.Empty);
+        var data = await GetJsonAsync(url, "application/json", ct, allowErrorBody: true, bearer: bearer).ConfigureAwait(false);
+        if (data?["status_code"] is { } code && (int)code is 7)
+        {
+            throw new HttpRequestException("TMDb: invalid API key");
+        }
+
+        var entries = (data?["translations"]?.AsArray() ?? new JsonArray())
+            .Select(t => (
+                Lang: t?["iso_639_1"]?.ToString().ToLowerInvariant() ?? string.Empty,
+                Region: t?["iso_3166_1"]?.ToString().ToLowerInvariant() ?? string.Empty,
+                Tagline: t?["data"]?["tagline"]?.ToString().Trim() ?? string.Empty))
+            .Where(t => t.Tagline.Length > 0)
+            .ToList();
+        var taglines = new Dictionary<string, string>();
+        foreach (var wanted in languages)
+        {
+            var parts = wanted.ToLowerInvariant().Split('-');
+            var match = entries.Where(e => e.Lang == parts[0])
+                .OrderByDescending(e => parts.Length > 1 && e.Region == parts[1])
+                .ThenByDescending(e => e.Region == parts[0] || (parts[0] == "en" && e.Region == "us"))
+                .Select(e => e.Tagline)
+                .FirstOrDefault();
+            if (match is not null)
+            {
+                taglines[wanted] = match;
+            }
+        }
+
+        return taglines;
+    }
+
+    private async Task<JsonNode?> GetJsonAsync(string url, string accept, CancellationToken ct, bool allowErrorBody = false, string? bearer = null)
     {
         var host = new Uri(url).Host;
         for (var attempt = 0; ; attempt++)
@@ -296,6 +420,11 @@ public partial class Sources
                 using var req = new HttpRequestMessage(HttpMethod.Get, url);
                 req.Headers.UserAgent.ParseAdd(UserAgent);
                 req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(accept));
+                if (bearer is not null)
+                {
+                    req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+                }
+
                 resp = await client.SendAsync(req, ct).ConfigureAwait(false);
                 LastRequest[host] = DateTime.UtcNow;
             }
@@ -315,7 +444,11 @@ public partial class Sources
                     continue;
                 }
 
-                resp.EnsureSuccessStatusCode();
+                if (!(allowErrorBody && (int)resp.StatusCode is 401 or 404))
+                {
+                    resp.EnsureSuccessStatusCode();
+                }
+
                 return JsonNode.Parse(await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
             }
         }

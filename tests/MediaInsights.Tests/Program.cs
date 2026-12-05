@@ -97,6 +97,33 @@ st.Add(true, new Insights { Skip = "unknown" });
 Check(st.Films.InLibrary == 3 && st.Films.Waiting == 1 && st.Films.SkippedNegative == 1 && st.Films.Done == 1 && st.Films.OlderFormat == 1 && st.Films.WithTrivia == 1 && st.Series.SkippedUnknown == 1 && st.Tags["A mind-bender"] == 1 && st.Tags["A modern classic"] == 0, "statistics");
 Check(Insights.CurrentLabel("cult favourite") == "A cult classic" && Insights.CurrentLabel("") is null && Insights.CurrentLabel("A hidden gem") == "A hidden gem", "old tag wording mapped");
 Check(back.Consensus == data.Consensus && back.ConsensusShort == data.ConsensusShort && back.Trivia.Count == 2 && back.TriviaSource == data.TriviaSource && back.Generated == data.Generated, "block reads back");
+
+// Plots, localized titles and taglines
+var pl = new Insights { Title = "Papillon", Consensus = "Long.", PlotShort = "A safecracker is sent to a penal colony.", PlotLong = "Long plot.", PlotSource = "omdb", OriginalOverview = "",
+    Tagline = "Escape is everything.", Titles = new() { ["sv"] = "Papillon – flykten" }, TitlesChecked = new() { "sv", "de" },
+    Taglines = new() { ["de"] = "Flucht ist alles." }, TaglinesChecked = new() { "sv", "de" },
+    Translations = new() { ["sv"] = new InsightsText { Consensus = "Lång.", PlotShort = "En kassaskåpssprängare skickas till en straffkoloni.", PlotLong = "Lång handling." } } };
+var plSv = pl.Localized("sv");
+Check(plSv.Title == "Papillon – flykten" && plSv.PlotShort!.StartsWith("En kassa") && plSv.Tagline == "Escape is everything." && plSv.Titles is null && plSv.OriginalOverview is null, "Swedish title and plot, English tagline");
+var plDe = pl.Localized("de-DE");
+Check(plDe.Title == "Papillon" && plDe.Tagline == "Flucht ist alles." && plDe.PlotShort == pl.PlotShort, "German tagline, English title and plot");
+var plNfo = Path.Combine(Path.GetTempPath(), "mi-pl.nfo");
+File.WriteAllText(plNfo, "<?xml version=\"1.0\"?>\n<movie>\n  <title>X</title>\n</movie>\n");
+InsightsStore.WriteNfo(plNfo, pl);
+var plBack = store.ReadNfo(plNfo)!;
+Check(plBack.PlotShort == pl.PlotShort && plBack.PlotSource == "omdb" && plBack.OriginalOverview == "" && plBack.Titles!["sv"] == "Papillon – flykten"
+    && plBack.TitlesChecked!.SequenceEqual(new[] { "sv", "de" }) && plBack.Taglines!["de"] == "Flucht ist alles." && plBack.Tagline == pl.Tagline
+    && plBack.Translations!["sv"].PlotLong == "Lång handling.", "plots, titles and taglines kept in the nfo");
+Check(Sources.CleanTitle("Papillon (film, 2017)") == "Papillon" && Sources.CleanTitle("Dark (TV-serie)") == "Dark" && Sources.CleanTitle("Gudfadern") == "Gudfadern" && Sources.CleanTitle("M (Fritz Lang)") == "M (Fritz Lang)", "wikidata label cleaned");
+var pcfg = new PluginConfiguration { Languages = "sv" };
+var withOmdb = System.Text.Json.JsonSerializer.Serialize(ClaudeWriter.WriteRequest(new TitleFacts { Title = "X" }, new List<TriviaItem>(), null, pcfg, "Short.", "Long.").ToBatchParams());
+var noOmdb = System.Text.Json.JsonSerializer.Serialize(ClaudeWriter.WriteRequest(new TitleFacts { Title = "X" }, new List<TriviaItem>(), null, pcfg).ToBatchParams());
+Check(withOmdb.Contains("plot_short") && withOmdb.Contains("Leave plot_short and plot_long empty") && noOmdb.Contains("Write plot_short and plot_long yourself") && noOmdb.Contains("not available"), "write request asks for plots");
+var fjob = new FillJob { WritePlot = false, Languages = new() { "de" }, PlotLanguages = new() { "sv" } };
+var fjson = System.Text.Json.JsonSerializer.Serialize(ClaudeWriter.FillRequest(pl, fjob, "Overview.", pcfg).ToBatchParams());
+Check(fjson.Contains("German") && fjson.Contains("Translate only the plot") && !fjson.Contains("web_search") && fjson.Contains("never translate a title"), "fill request: plot-only languages, no web search, titles kept");
+var fjson2 = System.Text.Json.JsonSerializer.Serialize(ClaudeWriter.FillRequest(pl, new FillJob { WritePlot = true }, "Overview.", pcfg).ToBatchParams());
+Check(fjson2.Contains("web_search") && fjson2.Contains("Write plot_short and plot_long in English"), "fill request writes a plot with web search");
 Console.WriteLine(text);
 
 // pause_turn: response blocks must survive the round trip to request params.

@@ -7,6 +7,9 @@ can show them on their detail pages:
 | Field | What it is |
 |---|---|
 | `consensus` | 3–5 short sentences on how critics received the title |
+| `consensusShort` | the consensus in one sentence of about 20–25 words |
+| `plotShort`, `plotLong` | the plot in a sentence and in a paragraph, without spoilers (`plotSource`: `omdb` or `ai`) |
+| `title`, `tagline` | in the asked language when Wikidata (title) or TMDb (tagline) has one, else English |
 | `label` | A headline tag when it fits: `A modern classic`, `Aged like fine wine`, `A cult classic`, `A mind-bender`, `A hidden gem` or `Cancelled too soon` (series) |
 | `mood` | one line on the headspace it suits ("tense and gripping") |
 | `headsup` | one line when the tone or weight could surprise |
@@ -53,6 +56,11 @@ series' insights are returned. `404` when there are none yet.
   "skip": null,
   "label": null,
   "consensus": "…",
+  "consensusShort": "…",
+  "plotShort": "…",
+  "plotLong": "…",
+  "plotSource": "omdb",
+  "tagline": "Beyond fear, destiny awaits.",
   "mood": "focused and contemplative",
   "headsup": null,
   "awards": "Won six Oscars, including …",
@@ -112,6 +120,26 @@ language was added, are translated from their stored English texts in later runs
 `?language=sv`, else the first `Accept-Language`, else the library's metadata
 language, else English. The answer says which one it used in `language` and
 lists the rest in `languages`. The web UI asks for its own interface language.
+
+## Plots, titles and taglines
+
+With **Add short and long plot summaries** on, every title gets a short (one
+sentence) and a long (one paragraph) plot. They come from OMDb, looked up by IMDb
+id, which is exact where a title and year search is not. Get a free key at
+[omdbapi.com](https://www.omdbapi.com/apikey.aspx); it allows 1,000 requests a day,
+two per title. When OMDb has no plot, or no key is set, Claude writes one in the
+same plain style, from the set-up only, without spoilers. Plots are translated
+like the other texts. Titles written earlier get their plot in later runs.
+
+**Use as Jellyfin's overview** can put the short or long plot, in the library's
+metadata language, into each title's own overview. The field is locked so a
+metadata refresh keeps it, and the original is stored so that switching back to
+"No" restores it.
+
+Localized titles come from Wikidata labels and localized taglines from TMDb's
+translations (needs a free TMDb key). Neither is ever translated by Claude: where
+no localized one exists, the English one is used. Titles inside the texts are
+also left as they are in English.
 
 ## Batch API
 

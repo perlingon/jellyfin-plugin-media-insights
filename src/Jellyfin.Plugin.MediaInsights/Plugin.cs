@@ -26,9 +26,10 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     public override Guid Id => Guid.Parse("6f0c3a1e-8d2b-4b7a-9c55-2e4f1d7a9b31");
 
     public override string Description =>
-        "Generates a short critics' consensus, mood, heads-up, awards summary and trivia "
-        + "for films and series with Claude, stores them in the .nfo files and serves them "
-        + "through the Jellyfin API for third-party clients.";
+        "Generates a short critics' consensus, mood, heads-up, awards summary, trivia and plot "
+        + "summaries for films and series with Claude, with translations and localized titles and "
+        + "taglines, stores them in the .nfo files and serves them through the Jellyfin API for "
+        + "third-party clients.";
 
     public IEnumerable<PluginPageInfo> GetPages()
     {

@@ -32,6 +32,9 @@ public class InsightsGenerator
         _logger = logger;
     }
 
+    /// <summary>The Claude writer, for callers that run a prepared fill.</summary>
+    public ClaudeWriter Writer => _writer;
+
     private static PluginConfiguration Config => Plugin.Instance?.Configuration ?? new PluginConfiguration();
 
     public static bool IsSupported(BaseItem item) =>
@@ -68,17 +71,245 @@ public class InsightsGenerator
         return wanted.Where(l => existing.Translations is null || !existing.Translations.ContainsKey(l)).ToList();
     }
 
-    /// <summary>Translate a title's English texts into the languages it lacks, right away.</summary>
-    public async Task TranslateAsync(BaseItem item, CancellationToken ct)
+    /// <summary>
+    /// True when a title written earlier lacks something added since: a plot,
+    /// a language, or its title in a language.
+    /// </summary>
+    public bool NeedsFill(BaseItem item)
     {
-        var missing = MissingLanguages(item);
-        if (missing.Count == 0 || _store.Read(item) is not { } existing)
+        var cfg = Config;
+        var existing = _store.Read(item);
+        if (existing is null || existing.Skip is not null)
+        {
+            return false;
+        }
+
+        var wanted = Insights.ParseLanguages(cfg.Languages);
+        return (cfg.FetchPlots && existing.PlotSource is null)
+            || wanted.Any(l => existing.Translations is null || !existing.Translations.TryGetValue(l, out var t)
+                || (cfg.FetchPlots && existing.PlotShort is not null && t.PlotShort is null))
+            || wanted.Any(l => existing.TitlesChecked is null || !existing.TitlesChecked.Contains(l))
+            || TaglineLanguages(item, existing, cfg).Count > 0;
+    }
+
+    /// <summary>Languages to look up taglines for on TMDb (needs a TMDb key and id).</summary>
+    private static List<string> TaglineLanguages(BaseItem item, Insights existing, PluginConfiguration cfg) =>
+        string.IsNullOrWhiteSpace(cfg.TmdbApiKey) || string.IsNullOrEmpty(item.GetProviderId(MetadataProvider.Tmdb))
+            ? new()
+            : Insights.ParseLanguages(cfg.Languages).Where(l => existing.TaglinesChecked is null || !existing.TaglinesChecked.Contains(l)).ToList();
+
+    /// <summary>Look up taglines on TMDb and store them in <paramref name="data"/>.</summary>
+    private async Task FetchTaglinesAsync(BaseItem item, Insights data, List<string> languages, PluginConfiguration cfg, CancellationToken ct)
+    {
+        var found = await _sources.TmdbTaglinesAsync(item.GetProviderId(MetadataProvider.Tmdb)!, item is Series, languages.Append("en").ToList(), cfg.TmdbApiKey, ct).ConfigureAwait(false);
+        data.Tagline = !string.IsNullOrWhiteSpace(item.Tagline) ? item.Tagline.Trim() : found.GetValueOrDefault("en") ?? data.Tagline;
+        data.TaglinesChecked = (data.TaglinesChecked ?? new()).Union(languages).ToList();
+        foreach (var lang in languages)
+        {
+            if (found.TryGetValue(lang, out var t) && t != data.Tagline)
+            {
+                (data.Taglines ??= new())[lang] = t;
+            }
+        }
+    }
+
+    private static TitleIds Ids(BaseItem item) => new()
+    {
+        Imdb = item.GetProviderId(MetadataProvider.Imdb),
+        Tmdb = item.GetProviderId(MetadataProvider.Tmdb),
+        IsSeries = item is Series,
+        Name = item.Name,
+        Year = item.ProductionYear,
+    };
+
+    /// <summary>
+    /// Do the parts of a fill that need no Claude (Wikidata titles, OMDb plot) and
+    /// save them. Returns what is left for Claude, or null when nothing is.
+    /// Throws <see cref="HttpRequestException"/> when Wikidata or OMDb can't be reached,
+    /// so the caller can stop filling for this run.
+    /// </summary>
+    public async Task<FillJob?> PrepareFillAsync(BaseItem item, CancellationToken ct)
+    {
+        var cfg = Config;
+        if (!NeedsFill(item) || _store.Read(item) is not { } existing)
+        {
+            return null;
+        }
+
+        var wanted = Insights.ParseLanguages(cfg.Languages);
+        var ids = Ids(item);
+        var changed = false;
+
+        var titleLangs = wanted.Where(l => existing.TitlesChecked is null || !existing.TitlesChecked.Contains(l)).ToList();
+        if (titleLangs.Count > 0)
+        {
+            var titles = await _sources.WikidataTitlesAsync(ids, titleLangs, ct).ConfigureAwait(false);
+            MergeTitles(existing, titleLangs, titles);
+            changed = true;
+        }
+
+        if (TaglineLanguages(item, existing, cfg) is { Count: > 0 } taglineLangs)
+        {
+            await FetchTaglinesAsync(item, existing, taglineLangs, cfg, ct).ConfigureAwait(false);
+            changed = true;
+        }
+
+        if (cfg.FetchPlots && existing.PlotSource is null && !string.IsNullOrWhiteSpace(cfg.OmdbApiKey) && ids.Imdb is { Length: > 0 } imdb)
+        {
+            var (shortPlot, longPlot) = await _sources.OmdbPlotsAsync(imdb, cfg.OmdbApiKey, ct).ConfigureAwait(false);
+            if (shortPlot is not null || longPlot is not null)
+            {
+                existing.PlotShort = shortPlot ?? longPlot;
+                existing.PlotLong = longPlot ?? shortPlot;
+                existing.PlotSource = "omdb";
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            _store.Write(item, existing, cfg.WriteToNfo);
+        }
+
+        var job = new FillJob
+        {
+            ItemId = item.Id,
+            Name = $"{item.Name} ({item.ProductionYear})",
+            WritePlot = cfg.FetchPlots && existing.PlotSource is null,
+            Languages = wanted.Where(l => existing.Translations is null || !existing.Translations.ContainsKey(l)).ToList(),
+        };
+        if (cfg.FetchPlots)
+        {
+            job.PlotLanguages = wanted
+                .Where(l => existing.Translations is not null && existing.Translations.TryGetValue(l, out var t) && t.PlotShort is null)
+                .Where(_ => existing.PlotShort is not null || job.WritePlot)
+                .ToList();
+        }
+
+        if (!job.NeedsClaude)
+        {
+            await SyncOverviewAsync(item, existing, ct).ConfigureAwait(false);
+            return null;
+        }
+
+        return job;
+    }
+
+    private static void MergeTitles(Insights data, IEnumerable<string> checkedLangs, Dictionary<string, string>? titles)
+    {
+        data.TitlesChecked = (data.TitlesChecked ?? new()).Union(checkedLangs).ToList();
+        if (titles is { Count: > 0 })
+        {
+            data.Titles ??= new();
+            foreach (var (lang, title) in titles)
+            {
+                data.Titles[lang] = title;
+            }
+        }
+    }
+
+    /// <summary>Store what Claude returned for a fill.</summary>
+    public async Task ApplyFillAsync(BaseItem item, FillJob job, FillResult result, CancellationToken ct)
+    {
+        if (_store.Read(item) is not { } existing)
         {
             return;
         }
 
-        var translated = await _writer.TranslateAsync(existing, missing, Config, ct).ConfigureAwait(false);
-        SaveTranslations(item, existing, translated);
+        if (job.WritePlot)
+        {
+            existing.PlotShort = result.PlotShort ?? result.PlotLong;
+            existing.PlotLong = result.PlotLong ?? result.PlotShort;
+            existing.PlotSource = existing.PlotShort is null ? "none" : "ai";
+        }
+
+        existing.Translations ??= new();
+        foreach (var lang in job.Languages)
+        {
+            if (result.Translations.TryGetValue(lang, out var t))
+            {
+                existing.Translations[lang] = t;
+            }
+        }
+
+        foreach (var lang in job.PlotLanguages)
+        {
+            if (result.Translations.TryGetValue(lang, out var t) && existing.Translations.TryGetValue(lang, out var have))
+            {
+                have.PlotShort = t.PlotShort;
+                have.PlotLong = t.PlotLong;
+            }
+        }
+
+        if (existing.Translations.Count == 0)
+        {
+            existing.Translations = null;
+        }
+
+        _store.Write(item, existing, Config.WriteToNfo);
+        _logger.LogInformation(
+            "{Name}: filled in{Plot}{Languages}",
+            job.Name,
+            job.WritePlot ? (existing.PlotSource == "ai" ? " the plot" : " (no plot found)") : string.Empty,
+            job.Languages.Count + job.PlotLanguages.Count > 0 ? " " + string.Join(", ", job.Languages.Concat(job.PlotLanguages).Distinct()) : string.Empty);
+        await SyncOverviewAsync(item, existing, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Fill in one title right away.</summary>
+    public async Task FillAsync(BaseItem item, CancellationToken ct)
+    {
+        var job = await PrepareFillAsync(item, ct).ConfigureAwait(false);
+        if (job is null || _store.Read(item) is not { } english)
+        {
+            return;
+        }
+
+        var result = await _writer.FillAsync(english, job, item.Overview, Config, ct).ConfigureAwait(false);
+        await ApplyFillAsync(item, job, result, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Put the plot into Jellyfin's own overview, or put the original back, as the
+    /// OverviewMode setting says. Uses the library's metadata language.
+    /// </summary>
+    public async Task SyncOverviewAsync(BaseItem item, Insights? data, CancellationToken ct)
+    {
+        if (data is null || data.Skip is not null)
+        {
+            return;
+        }
+
+        var mode = (Config.OverviewMode ?? "off").Trim().ToLowerInvariant();
+        if (mode is "short" or "long")
+        {
+            var loc = data.Localized(item.GetPreferredMetadataLanguage());
+            var text = mode == "short" ? loc.PlotShort ?? loc.PlotLong : loc.PlotLong ?? loc.PlotShort;
+            if (string.IsNullOrWhiteSpace(text) || item.Overview == text)
+            {
+                return;
+            }
+
+            data.OriginalOverview ??= item.Overview ?? string.Empty;
+            item.Overview = text;
+            if (!item.LockedFields.Contains(MetadataField.Overview))
+            {
+                item.LockedFields = item.LockedFields.Append(MetadataField.Overview).ToArray();
+            }
+        }
+        else
+        {
+            if (data.OriginalOverview is null)
+            {
+                return;
+            }
+
+            item.Overview = data.OriginalOverview.Length == 0 ? null : data.OriginalOverview;
+            data.OriginalOverview = null;
+            item.LockedFields = item.LockedFields.Where(f => f != MetadataField.Overview).ToArray();
+        }
+
+        await _libraryManager.UpdateItemAsync(item, item.GetParent(), ItemUpdateType.MetadataEdit, ct).ConfigureAwait(false);
+        _store.Write(item, data, Config.WriteToNfo);
     }
 
     /// <summary>Add translations to the stored texts of a title.</summary>
@@ -129,8 +360,10 @@ public class InsightsGenerator
             }
         }
 
-        var result = await _writer.WriteAsync(prepared.Facts, Candidates(prepared, cfg), prepared.Awards, cfg, ct).ConfigureAwait(false);
-        return Save(item, prepared, result, cfg);
+        var result = await _writer.WriteAsync(prepared.Facts, Candidates(prepared, cfg), prepared.Awards, cfg, ct, prepared.OmdbShort, prepared.OmdbLong).ConfigureAwait(false);
+        var saved = Save(item, prepared, result, cfg);
+        await SyncOverviewAsync(item, saved, ct).ConfigureAwait(false);
+        return saved;
     }
 
     /// <summary>
@@ -151,14 +384,7 @@ public class InsightsGenerator
             Crew = Names(PersonKind.Composer).Concat(Names(PersonKind.Writer)).Concat(Names(PersonKind.Producer)).ToList(),
         };
 
-        var ids = new TitleIds
-        {
-            Imdb = item.GetProviderId(MetadataProvider.Imdb),
-            Tmdb = item.GetProviderId(MetadataProvider.Tmdb),
-            IsSeries = item is Series,
-            Name = item.Name,
-            Year = item.ProductionYear,
-        };
+        var ids = Ids(item);
 
         // Trivia candidates come from the English Wikipedia article (found via Wikidata).
         if (cfg.FetchWikipediaTrivia)
@@ -196,6 +422,34 @@ public class InsightsGenerator
             }
         }
 
+        var languages = Insights.ParseLanguages(cfg.Languages);
+        if (languages.Count > 0)
+        {
+            try
+            {
+                p.Titles = await _sources.WikidataTitlesAsync(ids, languages, ct).ConfigureAwait(false);
+                p.TitlesChecked = languages;
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                // Not worth holding the texts back for; a later run looks the titles up again.
+                _logger.LogWarning("{Name}: Wikidata titles failed: {Error}", name, e.Message);
+            }
+        }
+
+        if (cfg.FetchPlots && !string.IsNullOrWhiteSpace(cfg.OmdbApiKey) && ids.Imdb is { Length: > 0 } imdb)
+        {
+            try
+            {
+                (p.OmdbShort, p.OmdbLong) = await _sources.OmdbPlotsAsync(imdb, cfg.OmdbApiKey, ct).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning("{Name}: OMDb failed: {Error}", name, e.Message);
+                p.SourcesFailed = true;
+            }
+        }
+
         p.Facts = new TitleFacts
         {
             Type = item is Series ? "series" : "film",
@@ -221,6 +475,30 @@ public class InsightsGenerator
     public Insights Save(BaseItem item, PreparedTitle p, Insights result, PluginConfiguration cfg)
     {
         result.TriviaSource = result.Trivia.Count > 0 && p.Raw is { Count: > 0 } ? p.ArticleUrl : null;
+        if (result.Skip is null)
+        {
+            if (p.OmdbShort is not null || p.OmdbLong is not null)
+            {
+                result.PlotShort = p.OmdbShort ?? p.OmdbLong;
+                result.PlotLong = p.OmdbLong ?? p.OmdbShort;
+                result.PlotSource = "omdb";
+            }
+            else if (cfg.FetchPlots)
+            {
+                result.PlotShort ??= result.PlotLong;
+                result.PlotLong ??= result.PlotShort;
+                result.PlotSource = result.PlotShort is null ? "none" : "ai";
+            }
+
+            if (p.TitlesChecked is not null)
+            {
+                MergeTitles(result, p.TitlesChecked, p.Titles);
+            }
+
+            // A rewrite keeps the overview Jellyfin had before the plugin replaced it.
+            result.OriginalOverview ??= _store.Read(item)?.OriginalOverview;
+        }
+
         _store.Write(item, result, cfg.WriteToNfo);
         _logger.LogInformation("{Name}: insights {Result}", p.Name, result.Skip is null ? "written" : "skipped (" + result.Skip + ")");
         return result;
@@ -250,6 +528,18 @@ public class PreparedTitle
 
     /// <summary>Wikipedia or Wikidata failed, so the title is left for the next run rather than written without them.</summary>
     public bool SourcesFailed { get; set; }
+
+    /// <summary>OMDb's short plot, when it has one.</summary>
+    public string? OmdbShort { get; set; }
+
+    /// <summary>OMDb's full plot, when it has one.</summary>
+    public string? OmdbLong { get; set; }
+
+    /// <summary>The title in other languages, from Wikidata.</summary>
+    public Dictionary<string, string>? Titles { get; set; }
+
+    /// <summary>Languages looked up for <see cref="Titles"/>; null when the lookup failed.</summary>
+    public List<string>? TitlesChecked { get; set; }
 
     /// <summary>Trivia candidates drawn from <see cref="Sections"/>, once extracted.</summary>
     public List<TriviaItem>? Raw { get; set; }

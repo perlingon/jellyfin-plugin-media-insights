@@ -34,6 +34,31 @@ public class Insights
     [JsonPropertyName("year")]
     public int? Year { get; set; }
 
+    /// <summary>The title in other languages, from Wikidata, keyed by language code.</summary>
+    [JsonPropertyName("titles")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string>? Titles { get; set; }
+
+    /// <summary>The English tagline (Jellyfin's, else TMDb's).</summary>
+    [JsonPropertyName("tagline")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Tagline { get; set; }
+
+    /// <summary>The tagline in other languages, from TMDb, keyed by language code. Never machine-translated.</summary>
+    [JsonPropertyName("taglines")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string>? Taglines { get; set; }
+
+    /// <summary>Languages already looked up on TMDb for <see cref="Taglines"/>, found or not.</summary>
+    [JsonPropertyName("taglinesChecked")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? TaglinesChecked { get; set; }
+
+    /// <summary>Languages already looked up on Wikidata for <see cref="Titles"/>, found or not.</summary>
+    [JsonPropertyName("titlesChecked")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? TitlesChecked { get; set; }
+
     [JsonPropertyName("generated")]
     public DateTime Generated { get; set; }
 
@@ -58,6 +83,23 @@ public class Insights
     /// <summary>One sentence (about 20-25 words) version of the consensus.</summary>
     [JsonPropertyName("consensusShort")]
     public string? ConsensusShort { get; set; }
+
+    /// <summary>The plot in one or two sentences, without spoilers.</summary>
+    [JsonPropertyName("plotShort")]
+    public string? PlotShort { get; set; }
+
+    /// <summary>The plot in a paragraph, without spoilers.</summary>
+    [JsonPropertyName("plotLong")]
+    public string? PlotLong { get; set; }
+
+    /// <summary>"omdb" when the English plots come from OMDb, "ai" when Claude wrote them.</summary>
+    [JsonPropertyName("plotSource")]
+    public string? PlotSource { get; set; }
+
+    /// <summary>Jellyfin's overview before the plugin replaced it, to put back when that setting is turned off.</summary>
+    [JsonPropertyName("originalOverview")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? OriginalOverview { get; set; }
 
     /// <summary>One line on the headspace it suits.</summary>
     [JsonPropertyName("mood")]
@@ -122,11 +164,50 @@ public class Insights
             ?? Translations.Keys.FirstOrDefault(k => k.Split('-')[0] == main);
     }
 
+    /// <summary>The title in <paramref name="wanted"/> ("sv-SE" finds "sv"), or null when there is none.</summary>
+    public string? LocalTitle(string? wanted) => Pick(Titles, wanted);
+
+    /// <summary>The tagline in <paramref name="wanted"/>, or null when TMDb has none.</summary>
+    public string? LocalTagline(string? wanted) => Pick(Taglines, wanted);
+
+    private static string? Pick(Dictionary<string, string>? values, string? wanted)
+    {
+        if (string.IsNullOrWhiteSpace(wanted) || values is null || values.Count == 0)
+        {
+            return null;
+        }
+
+        var w = wanted.Trim().ToLowerInvariant().Replace('_', '-');
+        if (values.TryGetValue(w, out var exact))
+        {
+            return exact;
+        }
+
+        var main = w.Split('-')[0];
+        return values.FirstOrDefault(k => k.Key.Split('-')[0] == main).Value;
+    }
+
     /// <summary>A copy with the texts in <paramref name="wanted"/> when there is a translation, else English.</summary>
     public Insights Localized(string? wanted)
     {
         var copy = (Insights)MemberwiseClone();
         copy.Translations = null;
+        copy.OriginalOverview = null;
+        copy.Titles = null;
+        copy.TitlesChecked = null;
+        copy.Taglines = null;
+        copy.TaglinesChecked = null;
+        if (LocalTitle(wanted) is { } localTitle)
+        {
+            copy.Title = localTitle;
+        }
+
+        // Only a real localized tagline; otherwise the English one stays.
+        if (LocalTagline(wanted) is { } localTagline)
+        {
+            copy.Tagline = localTagline;
+        }
+
         copy.Languages = new[] { "en" }.Concat(Translations?.Keys ?? Enumerable.Empty<string>()).ToList();
         var lang = BestLanguage(wanted);
         copy.Language = lang ?? "en";
@@ -134,6 +215,8 @@ public class Insights
         {
             copy.Label = Label is null ? null : t.Label ?? Label;
             copy.Consensus = t.Consensus ?? Consensus;
+            copy.PlotShort = t.PlotShort ?? PlotShort;
+            copy.PlotLong = t.PlotLong ?? PlotLong;
             copy.ConsensusShort = t.ConsensusShort ?? ConsensusShort;
             copy.Mood = Capitalize(t.Mood) ?? Mood;
             copy.HeadsUp = t.HeadsUp;
@@ -157,6 +240,12 @@ public class InsightsText
 
     [JsonPropertyName("consensusShort")]
     public string? ConsensusShort { get; set; }
+
+    [JsonPropertyName("plotShort")]
+    public string? PlotShort { get; set; }
+
+    [JsonPropertyName("plotLong")]
+    public string? PlotLong { get; set; }
 
     [JsonPropertyName("mood")]
     public string? Mood { get; set; }
