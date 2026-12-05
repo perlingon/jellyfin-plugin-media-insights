@@ -135,7 +135,8 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                             }).join('') + '</table>';
                         var tags = Object.keys(s.tags || {});
                         if (tags.length) {
-                            html += '<p>Tags: ' + tags.map(function (t) { return t + ' ' + s.tags[t]; }).join(' · ') + '</p>';
+                            html += '<table style="border-collapse:collapse;margin-top:1em"><tr><th style="padding:.2em 1.5em .2em 0;text-align:left">Tag</th><th ' + cell + '>Titles</th></tr>' +
+                                tags.map(function (t) { return '<tr><td style="padding:.2em 1.5em .2em 0">' + t + '</td><td ' + cell + '>' + s.tags[t] + '</td></tr>'; }).join('') + '</table>';
                         }
                         if (s.lastGenerated) {
                             html += '<p>Last written: ' + new Date(s.lastGenerated).toLocaleString() + '</p>';

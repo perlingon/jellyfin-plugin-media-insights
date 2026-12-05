@@ -72,7 +72,7 @@ public class InsightsStats
 
     /// <summary>How many titles carry each headline tag.</summary>
     [JsonPropertyName("tags")]
-    public SortedDictionary<string, int> Tags { get; set; } = new();
+    public Dictionary<string, int> Tags { get; set; } = Insights.Labels.ToDictionary(l => l, _ => 0);
 
     [JsonPropertyName("lastGenerated")]
     public DateTime? LastGenerated { get; set; }
