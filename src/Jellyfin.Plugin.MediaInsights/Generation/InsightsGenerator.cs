@@ -498,6 +498,15 @@ public class InsightsGenerator
             }
         }
 
+        _logger.LogInformation(
+            "{Name}: gathered sources ({Article}, {Awards} award rows{Plot}{Titles}){Failed}",
+            name,
+            p.ArticleUrl is null ? "no Wikipedia article" : "Wikipedia article",
+            p.Awards?.Count ?? 0,
+            p.OmdbShort is not null || p.OmdbLong is not null ? ", OMDb plot" : string.Empty,
+            p.Titles is { Count: > 0 } ? ", titles: " + string.Join(", ", p.Titles.Select(t => t.Key + " " + t.Value)) : string.Empty,
+            p.SourcesFailed ? "; a source failed, left for the next run" : string.Empty);
+
         p.Facts = new TitleFacts
         {
             Type = item is Series ? "series" : "film",

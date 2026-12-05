@@ -73,6 +73,7 @@ public class BatchRunner
 
             state = new PendingBatch { Fill = fill.ToList() };
 
+            _logger.LogInformation("Media Insights: gathering Wikipedia, Wikidata and plot sources for {Count} titles before sending the batch (a few seconds each)", todo.Count);
             for (var i = 0; i < todo.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
