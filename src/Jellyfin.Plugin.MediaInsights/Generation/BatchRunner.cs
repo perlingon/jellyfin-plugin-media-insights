@@ -73,21 +73,40 @@ public class BatchRunner
 
             state = new PendingBatch { Fill = fill.ToList() };
 
-            _logger.LogInformation("Media Insights: gathering Wikipedia, Wikidata and plot sources for {Count} titles before sending the batch (a few seconds each)", todo.Count);
-            for (var i = 0; i < todo.Count; i++)
+            _logger.LogInformation("Media Insights: gathering Wikipedia, Wikidata and plot sources for {Count} titles before sending the batch", todo.Count);
+            var wikidata = await _generator.PrefetchAsync(todo, forWriting: true, ct).ConfigureAwait(false);
+
+            // Several titles at a time: each service still gets one request at a time
+            // with its pause, but Wikipedia, OMDb and TMDb no longer wait for each other.
+            var prepared = new PreparedTitle?[todo.Count];
+            var done = 0;
+            using (var slots = new SemaphoreSlim(4))
             {
-                ct.ThrowIfCancellationRequested();
-                var prepared = await _generator.PrepareAsync(todo[i], cfg, ct).ConfigureAwait(false);
-                if (prepared.SourcesFailed)
+                await Task.WhenAll(todo.Select(async (item, i) =>
                 {
-                    _logger.LogInformation("{Name}: left for the next run", prepared.Name);
+                    await slots.WaitAsync(ct).ConfigureAwait(false);
+                    try
+                    {
+                        prepared[i] = await _generator.PrepareAsync(item, cfg, ct, wikidata.GetValueOrDefault(item.Id)).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        slots.Release();
+                        progress.Report(10.0 * Interlocked.Increment(ref done) / todo.Count);
+                    }
+                })).ConfigureAwait(false);
+            }
+
+            foreach (var p in prepared.OfType<PreparedTitle>())
+            {
+                if (p.SourcesFailed)
+                {
+                    _logger.LogInformation("{Name}: left for the next run", p.Name);
                 }
                 else
                 {
-                    state.Titles.Add(prepared);
+                    state.Titles.Add(p);
                 }
-
-                progress.Report(10.0 * (i + 1) / todo.Count);
             }
 
             if (state.Titles.Count + state.Fill.Count == 0)

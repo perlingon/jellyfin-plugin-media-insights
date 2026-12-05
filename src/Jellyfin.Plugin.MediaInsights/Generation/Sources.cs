@@ -34,6 +34,22 @@ public class TitleIds
     public string? WikidataId { get; set; }
 }
 
+/// <summary>What one Wikidata lookup found for a title.</summary>
+public class WikidataFacts
+{
+    public string WikidataId { get; set; } = string.Empty;
+
+    public string? ArticleTitle { get; set; }
+
+    public string? ArticleUrl { get; set; }
+
+    public Dictionary<string, string> Titles { get; set; } = new();
+
+    public List<string> OriginalLanguages { get; set; } = new();
+
+    public List<AwardRow> Awards { get; set; } = new();
+}
+
 /// <summary>Trivia material from Wikipedia and awards from Wikidata.</summary>
 public partial class Sources
 {
@@ -200,6 +216,135 @@ public partial class Sources
         return names;
     }
 
+    /// <summary>The English Wikipedia article found by trying the usual article names.</summary>
+    public Task<(string Title, string Url)?> WikipediaArticleByNameAsync(TitleIds ids, CancellationToken ct) => ArticleByNameAsync(ids, ct);
+
+    /// <summary>
+    /// Everything the plugin needs from Wikidata for many titles at once, found by
+    /// IMDb id, 50 titles per query instead of three queries per title. Titles that
+    /// are missing from the answer (no IMDb id, or not on Wikidata by it) are left
+    /// out, and so is everything when the query fails: callers then look those
+    /// titles up one by one.
+    /// </summary>
+    public async Task<Dictionary<string, WikidataFacts>> WikidataBulkAsync(
+        IReadOnlyList<TitleIds> titles,
+        IReadOnlyCollection<string> languages,
+        bool article,
+        bool awards,
+        CancellationToken ct)
+    {
+        var found = new Dictionary<string, WikidataFacts>();
+        var byImdb = titles.Where(t => t.Imdb is { Length: > 2 }).GroupBy(t => Clean(t.Imdb!)).ToDictionary(g => g.Key, g => g.First());
+        foreach (var chunk in byImdb.Keys.Chunk(50))
+        {
+            try
+            {
+                await BulkChunkAsync(chunk, byImdb, languages, article, awards, found, ct).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning("Media Insights: Wikidata lookup for {Count} titles at once failed ({Error}); looking them up one by one", chunk.Length, e.Message);
+            }
+        }
+
+        return found;
+    }
+
+    private async Task BulkChunkAsync(
+        string[] keys,
+        Dictionary<string, TitleIds> byImdb,
+        IReadOnlyCollection<string> languages,
+        bool article,
+        bool awards,
+        Dictionary<string, WikidataFacts> found,
+        CancellationToken ct)
+    {
+        var branches = new List<string>();
+        if (article)
+        {
+            branches.Add("{ ?article schema:about ?work ; schema:isPartOf <https://en.wikipedia.org/> . }");
+        }
+
+        if (languages.Count > 0)
+        {
+            var langs = string.Join(", ", languages.Select(l => "\"" + new string(l.Where(c => char.IsLetterOrDigit(c) || c == '-').ToArray()) + "\""));
+            branches.Add($"{{ ?work rdfs:label ?label . FILTER(LANG(?label) IN ({langs})) BIND(LANG(?label) AS ?lang) }}");
+        }
+
+        branches.Add("{ ?work wdt:P364 ?ol . ?ol wdt:P218 ?original . }");
+        if (awards)
+        {
+            const string qualifiers = "OPTIONAL { ?st pq:P585 ?date . BIND(YEAR(?date) AS ?year) } OPTIONAL { ?st pq:P1686 ?for . }";
+            branches.Add($"{{ ?work p:P166 ?st . ?st ps:P166 ?award . BIND(\"won\" AS ?kind) {qualifiers} }}");
+            branches.Add($"{{ ?work p:P1411 ?st . ?st ps:P1411 ?award . BIND(\"nominated\" AS ?kind) {qualifiers} }}");
+        }
+
+        var query = "SELECT ?key ?work ?article ?label ?lang ?original ?kind ?award ?for ?year WHERE {\n"
+            + "  VALUES ?key { " + string.Join(' ', keys.Select(k => "\"" + k + "\"")) + " }\n"
+            + "  ?work wdt:P345 ?key .\n  "
+            + string.Join("\n  UNION ", branches) + "\n}";
+        var data = await SparqlAsync(query, ct).ConfigureAwait(false);
+
+        static string? Value(JsonNode? b, string name) => b?[name]?["value"]?.ToString();
+        static string? QId(JsonNode? b, string name) =>
+            Value(b, name) is { } uri && uri.LastIndexOf('/') is var i and >= 0 && uri[(i + 1)..] is { Length: > 1 } q && q[0] == 'Q' ? q : null;
+
+        var chunkFacts = new Dictionary<string, WikidataFacts>();
+        var awardRows = new List<(WikidataFacts Facts, string Kind, string Award, string? For, string? Year)>();
+        foreach (var b in data?["results"]?["bindings"]?.AsArray() ?? new JsonArray())
+        {
+            if (Value(b, "key") is not { } key || !byImdb.TryGetValue(key, out var ids) || QId(b, "work") is not { } work)
+            {
+                continue;
+            }
+
+            if (!chunkFacts.TryGetValue(key, out var f))
+            {
+                f = chunkFacts[key] = new WikidataFacts { WikidataId = work };
+            }
+            else if (f.WikidataId != work)
+            {
+                continue; // two items share the IMDb id; keep the first
+            }
+
+            if (Value(b, "article") is { } url && f.ArticleUrl is null)
+            {
+                f.ArticleUrl = url;
+                f.ArticleTitle = Uri.UnescapeDataString(url[(url.LastIndexOf('/') + 1)..]).Replace('_', ' ');
+            }
+
+            if (Value(b, "lang")?.ToLowerInvariant() is { } lang && CleanTitle(Value(b, "label")) is { } label
+                && !f.Titles.ContainsKey(lang) && !Insights.SameTitle(label, ids.Name))
+            {
+                f.Titles[lang] = label;
+            }
+
+            if (Value(b, "original")?.Trim().ToLowerInvariant() is { Length: > 0 } original && !f.OriginalLanguages.Contains(original))
+            {
+                f.OriginalLanguages.Add(original);
+            }
+
+            if (QId(b, "award") is { } award)
+            {
+                awardRows.Add((f, Value(b, "kind") ?? string.Empty, award, QId(b, "for"), Value(b, "year")));
+            }
+        }
+
+        if (awards)
+        {
+            var labels = await WikidataLabelsAsync(awardRows.SelectMany(r => new[] { r.Award, r.For }).OfType<string>().Distinct().ToList(), ct).ConfigureAwait(false);
+            foreach (var r in awardRows.Where(r => labels.ContainsKey(r.Award)))
+            {
+                r.Facts.Awards.Add(new AwardRow { Result = r.Kind, Award = labels[r.Award], For = r.For is null ? null : labels.GetValueOrDefault(r.For), Year = r.Year });
+            }
+        }
+
+        foreach (var (key, f) in chunkFacts)
+        {
+            found[key] = f;
+        }
+    }
+
     private async Task<(string Title, string Url)?> ArticleByNameAsync(TitleIds ids, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(ids.Name))
@@ -327,8 +472,10 @@ public partial class Sources
 
     // Wikidata and Wikipedia answer 429 when asked too quickly, so requests to each
     // host go one at a time with a pause between them, and a 429 is retried later.
-    private static readonly SemaphoreSlim Gate = new(1, 1);
-    private static readonly Dictionary<string, DateTime> LastRequest = new();
+    // One queue per host: requests to a host go one at a time with its pause between
+    // them, while different hosts (Wikidata, Wikipedia, OMDb, TMDb) run side by side.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Gates = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> LastRequest = new();
     private static readonly TimeSpan[] Backoff = { TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(60) };
 
     internal static TimeSpan MinInterval(string host) =>
@@ -458,7 +605,8 @@ public partial class Sources
         var host = new Uri(url).Host;
         for (var attempt = 0; ; attempt++)
         {
-            await Gate.WaitAsync(ct).ConfigureAwait(false);
+            var gate = Gates.GetOrAdd(host, _ => new SemaphoreSlim(1, 1));
+            await gate.WaitAsync(ct).ConfigureAwait(false);
             HttpResponseMessage resp;
             try
             {
@@ -495,7 +643,8 @@ public partial class Sources
             }
             finally
             {
-                Gate.Release();
+                LastRequest[host] = DateTime.UtcNow;
+                gate.Release();
             }
 
             using (resp)

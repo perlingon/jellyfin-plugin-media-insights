@@ -93,7 +93,8 @@ public class GenerateInsightsTask : IScheduledTask
             _batch.HasPending ? "; a batch from an earlier run is finished first" : string.Empty);
         if (todo.Count < perRun && !_batch.HasPending)
         {
-            var needFill = items.Count(i => !todo.Contains(i) && _generator.NeedsFill(i));
+            var candidates = items.Where(i => !todo.Contains(i) && _generator.NeedsFill(i)).ToList();
+            var needFill = candidates.Count;
             if (needFill > 0)
             {
                 // The lookups get the first part of the progress bar, sized by how much
@@ -106,30 +107,38 @@ public class GenerateInsightsTask : IScheduledTask
             // a localized title or tagline). Lookups that need no Claude are done here and
             // don't count against the titles per run.
             var looked = 0;
-            foreach (var item in items.Where(i => !todo.Contains(i)))
+            var stop = false;
+            foreach (var chunk in candidates.Chunk(50))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!_generator.NeedsFill(item))
+                // Titles and original languages for 50 titles in one Wikidata query.
+                var wikidata = await _generator.PrefetchAsync(chunk, forWriting: false, cancellationToken).ConfigureAwait(false);
+                foreach (var item in chunk)
                 {
-                    continue;
-                }
+                    cancellationToken.ThrowIfCancellationRequested();
+                    progress.Report(lookupShare * Math.Min(1.0, (double)looked++ / needFill));
 
-                progress.Report(lookupShare * Math.Min(1.0, (double)looked++ / needFill));
-
-                try
-                {
-                    if (await _generator.PrepareFillAsync(item, cancellationToken).ConfigureAwait(false) is { } job)
+                    try
                     {
-                        fill.Add(job);
+                        if (await _generator.PrepareFillAsync(item, cancellationToken, wikidata.GetValueOrDefault(item.Id)).ConfigureAwait(false) is { } job)
+                        {
+                            fill.Add(job);
+                        }
+                    }
+                    catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException || (e is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+                    {
+                        _logger.LogWarning("Media Insights: filling in stopped at {Name}, continuing on the next run: {Error}", item.Name, e.Message);
+                        stop = true;
+                        break;
+                    }
+
+                    if (todo.Count + fill.Count >= perRun)
+                    {
+                        stop = true;
+                        break;
                     }
                 }
-                catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException || (e is TaskCanceledException && !cancellationToken.IsCancellationRequested))
-                {
-                    _logger.LogWarning("Media Insights: filling in stopped at {Name}, continuing on the next run: {Error}", item.Name, e.Message);
-                    break;
-                }
 
-                if (todo.Count + fill.Count >= perRun)
+                if (stop)
                 {
                     break;
                 }
@@ -189,13 +198,14 @@ public class GenerateInsightsTask : IScheduledTask
     {
         _logger.LogInformation("Media Insights: {Count} titles to write and {Fill} to fill in this run", todo.Count, fill.Count);
         var total = Math.Max(1, todo.Count + fill.Count);
+        var wikidata = await _generator.PrefetchAsync(todo, forWriting: true, cancellationToken).ConfigureAwait(false);
         for (var i = 0; i < todo.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var item = todo[i];
             try
             {
-                await _generator.GenerateAsync(item, cancellationToken).ConfigureAwait(false);
+                await _generator.GenerateAsync(item, cancellationToken, wikidata.GetValueOrDefault(item.Id)).ConfigureAwait(false);
             }
             catch (Anthropic.Exceptions.AnthropicRateLimitException)
             {

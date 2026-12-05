@@ -217,6 +217,43 @@ listener.Stop();
 Check(seen.Any(x => x == "POST /v1/messages/batches ok-body") && got.ProcessingStatus == Anthropic.Models.Messages.Batches.ProcessingStatus.Ended, "batch submitted and polled");
 Check(results.SequenceEqual(new[] { "a:Short.", "b:failed" }), "batch results read (" + string.Join(", ", results) + ")");
 
+
+// Bulk Wikidata lookup, against canned answers
+var sparqlSeen = new List<string>();
+var fakeHttp = new FakeHttpFactory(req =>
+{
+    var url = req.RequestUri!.ToString();
+    sparqlSeen.Add(url);
+    if (url.StartsWith("https://query-next.wikidata.org/sparql", StringComparison.Ordinal))
+    {
+        return """
+        {"results":{"bindings":[
+          {"key":{"value":"tt5093026"},"work":{"value":"http://www.wikidata.org/entity/Q27985123"},"article":{"value":"https://en.wikipedia.org/wiki/Papillon_(2017_film)"}},
+          {"key":{"value":"tt5093026"},"work":{"value":"http://www.wikidata.org/entity/Q27985123"},"label":{"value":"Papillon"},"lang":{"value":"sv"}},
+          {"key":{"value":"tt0120587"},"work":{"value":"http://www.wikidata.org/entity/Q1"},"label":{"value":"Tillsammans"},"lang":{"value":"sv"}},
+          {"key":{"value":"tt0120587"},"work":{"value":"http://www.wikidata.org/entity/Q1"},"original":{"value":"sv"}},
+          {"key":{"value":"tt5093026"},"work":{"value":"http://www.wikidata.org/entity/Q27985123"},"kind":{"value":"nominated"},"award":{"value":"http://www.wikidata.org/entity/Q100"},"year":{"value":"2018"}}
+        ]}}
+        """;
+    }
+
+    if (url.StartsWith("https://www.wikidata.org/w/api.php", StringComparison.Ordinal))
+    {
+        return """{"entities":{"Q100":{"labels":{"en":{"value":"Some Film Award"}}}}}""";
+    }
+
+    return "{}";
+});
+var bulkSources = new Sources(fakeHttp, NullLogger<Sources>.Instance);
+var bulk = await bulkSources.WikidataBulkAsync(
+    new[] { new TitleIds { Imdb = "tt5093026", Name = "Papillon" }, new TitleIds { Imdb = "tt0120587", Name = "Together" }, new TitleIds { Imdb = "tt0000001", Name = "Unknown" } },
+    new[] { "sv" }, article: true, awards: true, CancellationToken.None);
+var bulkQuery = Uri.UnescapeDataString(sparqlSeen[0]);
+Check(bulk.Count == 2 && bulk["tt5093026"].ArticleTitle == "Papillon (2017 film)" && bulk["tt5093026"].WikidataId == "Q27985123"
+    && !bulk["tt5093026"].Titles.ContainsKey("sv") && bulk["tt0120587"].Titles["sv"] == "Tillsammans" && bulk["tt0120587"].OriginalLanguages.SequenceEqual(new[] { "sv" })
+    && bulk["tt5093026"].Awards.Count == 1 && bulk["tt5093026"].Awards[0].Award == "Some Film Award" && bulk["tt5093026"].Awards[0].Year == "2018" && !bulk.ContainsKey("tt0000001"), "bulk Wikidata lookup parsed");
+Check(bulkQuery.Contains("VALUES ?key { \"tt5093026\" \"tt0120587\" \"tt0000001\" }") && bulkQuery.Contains("PREFIX wdt:") && !bulkQuery.Contains("wikibase:label") && sparqlSeen.Count == 2, "one query for all titles, one label call");
+
 return failures;
 
 class FakePaths : MediaBrowser.Common.Configuration.IApplicationPaths
@@ -239,4 +276,23 @@ class FakePaths : MediaBrowser.Common.Configuration.IApplicationPaths
     public string BackupPath => "";
     public void MakeSanityCheckOrThrow() { }
     public void CreateAndCheckMarker(string path, string markerName, bool recursive = false) { }
+}
+
+class FakeHttpFactory : IHttpClientFactory
+{
+    private readonly Func<HttpRequestMessage, string> _answer;
+
+    public FakeHttpFactory(Func<HttpRequestMessage, string> answer) => _answer = answer;
+
+    public HttpClient CreateClient(string name) => new(new Handler(_answer));
+
+    private sealed class Handler : HttpMessageHandler
+    {
+        private readonly Func<HttpRequestMessage, string> _answer;
+
+        public Handler(Func<HttpRequestMessage, string> answer) => _answer = answer;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(_answer(request)) });
+    }
 }

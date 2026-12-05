@@ -129,7 +129,7 @@ public class InsightsGenerator
     /// Throws <see cref="HttpRequestException"/> when Wikidata or OMDb can't be reached,
     /// so the caller can stop filling for this run.
     /// </summary>
-    public async Task<FillJob?> PrepareFillAsync(BaseItem item, CancellationToken ct)
+    public async Task<FillJob?> PrepareFillAsync(BaseItem item, CancellationToken ct, WikidataFacts? wd = null)
     {
         var cfg = Config;
         if (!NeedsFill(item) || _store.Read(item) is not { } existing)
@@ -144,7 +144,9 @@ public class InsightsGenerator
         var titleLangs = wanted.Where(l => existing.TitlesChecked is null || !existing.TitlesChecked.Contains(l)).ToList();
         if (titleLangs.Count > 0 || (wanted.Count > 0 && existing.OriginalLanguages is null))
         {
-            var (titles, originals) = await _sources.WikidataTitlesAsync(ids, titleLangs, ct).ConfigureAwait(false);
+            var (titles, originals) = wd is not null
+                ? (wd.Titles.Where(t => titleLangs.Contains(t.Key)).ToDictionary(t => t.Key, t => t.Value), wd.OriginalLanguages)
+                : await _sources.WikidataTitlesAsync(ids, titleLangs, ct).ConfigureAwait(false);
             MergeTitles(existing, titleLangs, titles);
             existing.OriginalLanguages = originals;
             existing.OriginalTitle = string.IsNullOrWhiteSpace(item.OriginalTitle) ? null : item.OriginalTitle.Trim();
@@ -248,6 +250,37 @@ public class InsightsGenerator
                 data.Titles[lang] = title;
             }
         }
+    }
+
+    /// <summary>
+    /// Look many titles up on Wikidata at once (see <see cref="Sources.WikidataBulkAsync"/>).
+    /// Titles not in the answer are looked up one by one later.
+    /// </summary>
+    public async Task<Dictionary<Guid, WikidataFacts>> PrefetchAsync(IReadOnlyList<BaseItem> items, bool forWriting, CancellationToken ct)
+    {
+        var cfg = Config;
+        var ids = items.Select(i => (Item: i, Ids: Ids(i))).ToList();
+        var found = await _sources.WikidataBulkAsync(
+            ids.Select(x => x.Ids).ToList(),
+            Insights.ParseLanguages(cfg.Languages),
+            article: forWriting && cfg.FetchWikipediaTrivia,
+            awards: forWriting && cfg.FetchWikidataAwards,
+            ct).ConfigureAwait(false);
+        var byItem = new Dictionary<Guid, WikidataFacts>();
+        foreach (var (item, i) in ids)
+        {
+            if (i.Imdb is { Length: > 2 } imdb && found.TryGetValue(new string(imdb.Where(char.IsLetterOrDigit).ToArray()), out var f))
+            {
+                byItem[item.Id] = f;
+            }
+        }
+
+        if (items.Count > 0)
+        {
+            _logger.LogInformation("Media Insights: looked up {Found} of {Count} titles on Wikidata at once", byItem.Count, items.Count);
+        }
+
+        return byItem;
     }
 
     /// <summary>Store what Claude returned for a fill.</summary>
@@ -380,10 +413,11 @@ public class InsightsGenerator
     /// <summary>Generate and store insights for one title, right away.</summary>
     /// <param name="item">A movie or series.</param>
     /// <param name="ct">Cancellation.</param>
-    public async Task<Insights> GenerateAsync(BaseItem item, CancellationToken ct)
+    /// <param name="wd">What a bulk Wikidata lookup found for the title, if any.</param>
+    public async Task<Insights> GenerateAsync(BaseItem item, CancellationToken ct, WikidataFacts? wd = null)
     {
         var cfg = Config;
-        var prepared = await PrepareAsync(item, cfg, ct).ConfigureAwait(false);
+        var prepared = await PrepareAsync(item, cfg, ct, wd).ConfigureAwait(false);
         if (prepared.SourcesFailed)
         {
             throw new InvalidOperationException("Wikipedia or Wikidata could not be reached; the title is left for the next run.");
@@ -412,7 +446,7 @@ public class InsightsGenerator
     /// Everything that doesn't need Claude: people, the Wikipedia sections and
     /// Wikidata awards.
     /// </summary>
-    public async Task<PreparedTitle> PrepareAsync(BaseItem item, PluginConfiguration cfg, CancellationToken ct)
+    public async Task<PreparedTitle> PrepareAsync(BaseItem item, PluginConfiguration cfg, CancellationToken ct, WikidataFacts? wd = null)
     {
         var name = $"{item.Name} ({item.ProductionYear})";
         var people = _libraryManager.GetPeople(item);
@@ -427,13 +461,19 @@ public class InsightsGenerator
         };
 
         var ids = Ids(item);
+        if (wd is not null)
+        {
+            ids.WikidataId = wd.WikidataId;
+        }
 
         // Trivia candidates come from the English Wikipedia article (found via Wikidata).
         if (cfg.FetchWikipediaTrivia)
         {
             try
             {
-                var article = await _sources.WikipediaArticleAsync(ids, ct).ConfigureAwait(false);
+                var article = wd is null
+                    ? await _sources.WikipediaArticleAsync(ids, ct).ConfigureAwait(false)
+                    : wd.ArticleUrl is { } url ? (wd.ArticleTitle!, url) : await _sources.WikipediaArticleByNameAsync(ids, ct).ConfigureAwait(false);
                 if (article is { } a)
                 {
                     p.Sections = await _sources.WikipediaTriviaSectionsAsync(a.Title, ct).ConfigureAwait(false);
@@ -455,7 +495,7 @@ public class InsightsGenerator
         {
             try
             {
-                p.Awards = await _sources.WikidataAwardsAsync(ids, ct).ConfigureAwait(false);
+                p.Awards = wd?.Awards ?? await _sources.WikidataAwardsAsync(ids, ct).ConfigureAwait(false);
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
             {
@@ -469,7 +509,9 @@ public class InsightsGenerator
         {
             try
             {
-                (p.Titles, p.OriginalLanguages) = await _sources.WikidataTitlesAsync(ids, languages, ct).ConfigureAwait(false);
+                (p.Titles, p.OriginalLanguages) = wd is not null
+                    ? (wd.Titles, wd.OriginalLanguages)
+                    : await _sources.WikidataTitlesAsync(ids, languages, ct).ConfigureAwait(false);
                 p.TitlesChecked = languages;
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
