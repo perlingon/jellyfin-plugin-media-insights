@@ -72,25 +72,39 @@ public class ClaudeRequest
 
     public required OutputConfig Output { get; init; }
 
-    public MessageCreateParams ToCreateParams() => new()
+    // Optional fields are left unset rather than set to null: the Batches API rejects
+    // "system": null ("Input should be a valid list") and "tools": null.
+    public MessageCreateParams ToCreateParams()
     {
-        Model = Model,
-        MaxTokens = MaxTokens,
-        System = System,
-        Messages = Messages,
-        Tools = WebSearch ? [new ToolUnion(new WebSearchTool20260209 { MaxUses = 5 })] : null,
-        OutputConfig = Output,
-    };
+        var p = new MessageCreateParams { Model = Model, MaxTokens = MaxTokens, Messages = Messages, OutputConfig = Output };
+        if (System is not null)
+        {
+            p = p with { System = System };
+        }
 
-    public Anthropic.Models.Messages.Batches.Params ToBatchParams() => new()
+        if (WebSearch)
+        {
+            p = p with { Tools = [new ToolUnion(new WebSearchTool20260209 { MaxUses = 5 })] };
+        }
+
+        return p;
+    }
+
+    public Anthropic.Models.Messages.Batches.Params ToBatchParams()
     {
-        Model = Model,
-        MaxTokens = MaxTokens,
-        System = System,
-        Messages = Messages,
-        Tools = WebSearch ? [new ToolUnion(new WebSearchTool20260209 { MaxUses = 5 })] : null,
-        OutputConfig = Output,
-    };
+        var p = new Anthropic.Models.Messages.Batches.Params { Model = Model, MaxTokens = MaxTokens, Messages = Messages, OutputConfig = Output };
+        if (System is not null)
+        {
+            p = p with { System = System };
+        }
+
+        if (WebSearch)
+        {
+            p = p with { Tools = [new ToolUnion(new WebSearchTool20260209 { MaxUses = 5 })] };
+        }
+
+        return p;
+    }
 }
 
 /// <summary>The two Claude calls: sorting trivia by kind, and writing the texts.</summary>

@@ -68,6 +68,9 @@ var pb2 = System.Text.Json.JsonSerializer.Deserialize<PendingBatch>(System.Text.
 Check(pb2.BatchId == "b1" && pb2.Titles[0].Facts.Ids["Imdb"] == "tt1" && pb2.Titles[0].Raw![0].Kind == "craft" && pb2.Titles[0].Awards![0].Award == "A", "pending batch round-trips");
 var bp = ClaudeWriter.WriteRequest(pb.Titles[0].Facts, pb.Titles[0].Raw!, null, cfg).ToBatchParams();
 var bpJson = System.Text.Json.JsonSerializer.Serialize(bp);
+var exJson = System.Text.Json.JsonSerializer.Serialize(ClaudeWriter.ExtractRequest("X", 2000, "== Production ==\nFact.", cfg).ToBatchParams());
+Console.WriteLine("EXTRACT " + exJson[..Math.Min(400, exJson.Length)]);
+Check(!exJson.Contains("\"system\":null") && !exJson.Contains("\"tools\":null") && !exJson.Contains(":null"), "batch request without a system prompt leaves system out");
 Check(bpJson.Contains("\"tools\"") && bpJson.Contains("web_search_20260209") && bpJson.Contains("\"system\"") && bpJson.Contains("output_config") && bpJson.Contains(cfg.Model), "batch request carries tools, system and schema");
 var pap = new TitleIds { Imdb = "tt5093026", Tmdb = "335787", Name = "Papillon", Year = 2017 };
 Check(Sources.WorkPattern(pap)!.Contains("P345") && Sources.WorkPattern(pap)!.Contains("P4947 \"335787\"") && Sources.WorkPattern(new TitleIds { Tmdb = "1", IsSeries = true })!.Contains("P4983") && Sources.WorkPattern(new TitleIds { Imdb = "tt1", WikidataId = "Q42" }) == "BIND(wd:Q42 AS ?work) ." && Sources.WorkPattern(new TitleIds()) is null, "wikidata match by imdb or tmdb");
