@@ -113,21 +113,26 @@ public class Insights
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? AwardsLabel { get; set; }
 
-    /// <summary>Fixed headings (mood, heads-up, awards) per language; English for others.</summary>
-    internal static readonly Dictionary<string, (string Mood, string HeadsUp, string Awards)> FieldLabels = new()
+    /// <summary>In an API answer: the heading for <see cref="Trivia"/> in the answer's language.</summary>
+    [JsonPropertyName("triviaLabel")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TriviaLabel { get; set; }
+
+    /// <summary>Fixed headings (mood, heads-up, awards, trivia) per language; English for others.</summary>
+    internal static readonly Dictionary<string, (string Mood, string HeadsUp, string Awards, string Trivia)> FieldLabels = new()
     {
-        ["en"] = ("Mood", "Heads-up", "Awards"),
-        ["sv"] = ("Stämning", "Bra att veta", "Priser"),
-        ["da"] = ("Stemning", "Godt at vide", "Priser"),
-        ["nb"] = ("Stemning", "Greit å vite", "Priser"),
-        ["no"] = ("Stemning", "Greit å vite", "Priser"),
-        ["fi"] = ("Tunnelma", "Hyvä tietää", "Palkinnot"),
-        ["de"] = ("Stimmung", "Gut zu wissen", "Auszeichnungen"),
-        ["nl"] = ("Sfeer", "Goed om te weten", "Prijzen"),
-        ["fr"] = ("Ambiance", "À savoir", "Récompenses"),
-        ["es"] = ("Ambiente", "Ten en cuenta", "Premios"),
-        ["it"] = ("Atmosfera", "Da sapere", "Premi"),
-        ["pt"] = ("Clima", "Bom saber", "Prêmios"),
+        ["en"] = ("Mood", "Heads-up", "Awards", "Trivia"),
+        ["sv"] = ("Stämning", "Bra att veta", "Priser", "Trivia"),
+        ["da"] = ("Stemning", "Godt at vide", "Priser", "Trivia"),
+        ["nb"] = ("Stemning", "Greit å vite", "Priser", "Trivia"),
+        ["no"] = ("Stemning", "Greit å vite", "Priser", "Trivia"),
+        ["fi"] = ("Tunnelma", "Hyvä tietää", "Palkinnot", "Tietoiskut"),
+        ["de"] = ("Stimmung", "Gut zu wissen", "Auszeichnungen", "Wissenswertes"),
+        ["nl"] = ("Sfeer", "Goed om te weten", "Prijzen", "Weetjes"),
+        ["fr"] = ("Ambiance", "À savoir", "Récompenses", "Anecdotes"),
+        ["es"] = ("Ambiente", "Ten en cuenta", "Premios", "Curiosidades"),
+        ["it"] = ("Atmosfera", "Da sapere", "Premi", "Curiosità"),
+        ["pt"] = ("Clima", "Bom saber", "Prêmios", "Curiosidades"),
     };
 
     /// <summary>3-5 sentences on how critics received it.</summary>
@@ -258,6 +263,7 @@ public class Insights
         copy.MoodLabel = labels.Mood;
         copy.HeadsUpLabel = labels.HeadsUp;
         copy.AwardsLabel = labels.Awards;
+        copy.TriviaLabel = labels.Trivia;
         copy.TitleLanguage = "en";
         if (LocalTitle(wanted) is { } localTitle)
         {

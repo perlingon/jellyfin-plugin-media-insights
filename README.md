@@ -68,13 +68,14 @@ series' insights are returned. `404` when there are none yet.
   "headsup": null,
   "headsupLabel": "Heads-up",
   "awardsLabel": "Awards",
+  "triviaLabel": "Trivia",
   "awards": "Won six Oscars, including …",
   "triviaSource": "https://en.wikipedia.org/wiki/Dune_(2021_film)",
   "trivia": ["…", "…"]
 }
 ```
 
-`moodLabel`, `headsupLabel` and `awardsLabel` are fixed headings in the language
+`moodLabel`, `headsupLabel`, `awardsLabel` and `triviaLabel` are fixed headings in the language
 of the texts (English, Swedish, Danish, Norwegian, Finnish, German, Dutch, French,
 Spanish, Italian and Portuguese; English for other languages). Before 1.4.0.3
 `consensusLabel` was called `label`.
