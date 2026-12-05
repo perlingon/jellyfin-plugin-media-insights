@@ -481,7 +481,7 @@ public partial class Sources
     internal static TimeSpan MinInterval(string host) =>
         host.Contains("wikidata", StringComparison.OrdinalIgnoreCase) ? TimeSpan.FromSeconds(1.5)
         : host.Contains("omdbapi", StringComparison.OrdinalIgnoreCase) || host.Contains("themoviedb", StringComparison.OrdinalIgnoreCase) ? TimeSpan.FromSeconds(0.2)
-        : TimeSpan.FromSeconds(0.5);
+        : TimeSpan.FromSeconds(1);
 
     // Wikidata moved its query service to a QLever backend at query-next.wikidata.org;
     // the old Blazegraph host stays as a fallback while it still answers. Prefixes are
@@ -639,11 +639,10 @@ public partial class Sources
                 {
                     throw new HttpRequestException($"{host} did not answer within {RequestTimeout.TotalSeconds:0} s");
                 }
-                LastRequest[host] = DateTime.UtcNow;
             }
             finally
             {
-                LastRequest[host] = DateTime.UtcNow;
+                LastRequest.AddOrUpdate(host, DateTime.UtcNow, (_, old) => old > DateTime.UtcNow ? old : DateTime.UtcNow);
                 gate.Release();
             }
 
@@ -655,8 +654,11 @@ public partial class Sources
                 if (busy && attempt < Backoff.Length)
                 {
                     var delay = resp.Headers.RetryAfter?.Delta is { } d && d <= TimeSpan.FromMinutes(2) ? d : Backoff[attempt];
-                    _logger.LogInformation("{Host} asked to slow down; waiting {Seconds}s", host, (int)delay.TotalSeconds);
-                    await Task.Delay(delay, ct).ConfigureAwait(false);
+                    // Hold back every request to this host, not just this one, so titles prepared
+                    // side by side don't keep knocking while the host wants a pause.
+                    var until = DateTime.UtcNow + delay - MinInterval(host);
+                    LastRequest.AddOrUpdate(host, until, (_, old) => old > until ? old : until);
+                    _logger.LogInformation("{Host} asked to slow down; pausing requests to it for {Seconds}s", host, (int)delay.TotalSeconds);
                     continue;
                 }
 
