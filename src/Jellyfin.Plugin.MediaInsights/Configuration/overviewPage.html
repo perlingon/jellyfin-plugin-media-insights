@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Media Insights</title>
+</head>
+<body>
+<div id="MediaInsightsOverviewPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button">
+    <div data-role="content">
+        <div class="content-primary">
+            <h2>Media Insights</h2>
+            <h3>Statistics</h3>
+            <div id="MediaInsightsStats" class="fieldDescription">Loading…</div>
+            <h3>Settings</h3>
+            <div id="MediaInsightsSummary" class="fieldDescription">Loading…</div>
+            <p><a is="emby-linkbutton" class="raised button-submit emby-button" href="#/configurationpage?name=Media%20Insights" style="display:inline-block;margin-top:1em"><span>Change settings</span></a></p>
+        </div>
+    </div>
+    <script type="text/javascript">
+        (function () {
+            var pluginId = '6f0c3a1e-8d2b-4b7a-9c55-2e4f1d7a9b31';
+            var page = document.querySelector('#MediaInsightsOverviewPage');
+            var cell = 'style="padding:.2em 1.5em .2em 0;text-align:right"';
+            var left = 'style="padding:.2em 1.5em .2em 0;text-align:left;vertical-align:top"';
+
+            function get(path) {
+                return fetch(ApiClient.getUrl(path), { headers: { Authorization: 'MediaBrowser Token="' + ApiClient.accessToken() + '"' } })
+                    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+            }
+
+            function esc(v) {
+                return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            }
+
+            function loadStats() {
+                var box = page.querySelector('#MediaInsightsStats');
+                get('MediaInsights/Stats').then(function (s) {
+                    var rows = [
+                        ['In library', 'inLibrary'],
+                        ['Written', 'done'],
+                        ['  with trivia', 'withTrivia'],
+                        ['  with a plot', 'withPlot'],
+                        ['  from an older version', 'olderFormat'],
+                        ['Skipped, poorly reviewed', 'skippedNegative'],
+                        ['Skipped, too little known (retried later)', 'skippedUnknown'],
+                        ['Waiting', 'waiting']
+                    ];
+                    var html = '<table style="border-collapse:collapse"><tr><th></th><th ' + cell + '>Films</th><th ' + cell + '>Series</th></tr>' +
+                        rows.map(function (r) {
+                            return '<tr><td style="padding:.2em 1.5em .2em 0;white-space:pre">' + r[0] + '</td><td ' + cell + '>' + s.films[r[1]] + '</td><td ' + cell + '>' + s.series[r[1]] + '</td></tr>';
+                        }).join('') + '</table>';
+                    var tags = Object.keys(s.tags || {});
+                    if (tags.length) {
+                        html += '<table style="border-collapse:collapse;margin-top:1em"><tr><th ' + left + '>Tag</th><th ' + cell + '>Titles</th></tr>' +
+                            tags.map(function (t) { return '<tr><td ' + left + '>' + esc(t) + '</td><td ' + cell + '>' + s.tags[t] + '</td></tr>'; }).join('') + '</table>';
+                    }
+                    if (s.lastGenerated) {
+                        html += '<p>Last written: ' + new Date(s.lastGenerated).toLocaleString() + '</p>';
+                    }
+                    box.innerHTML = html;
+                }).catch(function (e) { box.textContent = 'Could not load statistics (' + e.message + ').'; });
+            }
+
+            function onOff(v) { return v ? 'On' : 'Off'; }
+
+            function loadSummary() {
+                var box = page.querySelector('#MediaInsightsSummary');
+                Promise.all([
+                    ApiClient.getPluginConfiguration(pluginId),
+                    get('MediaInsights/web/config').catch(function () { return {}; })
+                ]).then(function (res) {
+                    var c = res[0], web = res[1];
+                    var kinds = [c.EnableMovies ? 'films' : null, c.EnableSeries ? 'series' : null].filter(Boolean).join(' and ') || 'nothing';
+                    var plot = !c.FetchPlots ? 'Off' :
+                        (c.OmdbApiKey ? 'From OMDb, written by Claude when missing' : 'Written by Claude (no OMDb key)');
+                    var overview = { off: 'Not written, Jellyfin\'s overview kept', short: 'Short plot written into Jellyfin\'s overview', long: 'Long plot written into Jellyfin\'s overview' }[c.OverviewMode] || esc(c.OverviewMode);
+                    var titleRules = [];
+                    if (c.OriginalTitleForOwnLanguages) titleRules.push('original title as main title in its own language');
+                    if (c.LocalizedTitleAsMain) titleRules.push('localized title as main title');
+                    var webUi = !c.ShowInWebUi ? 'Off' : (web.fileTransformation === false ? 'On, but File Transformation is missing' : 'On');
+                    var rows = [
+                        ['Claude', esc(c.Model) + ', ' + esc(c.Effort) + ' effort' + (c.ApiKey ? '' : ' (API key from the server environment)')],
+                        ['Writes for', kinds + ', ' + c.TitlesPerRun + ' titles per run'],
+                        ['Batch API', onOff(c.UseBatchApi)],
+                        ['Rewrite older texts', onOff(c.UpgradeOldTexts)],
+                        ['Languages', 'English' + (c.Languages ? ', ' + esc(c.Languages) : '')],
+                        ['Titles', titleRules.length ? titleRules.join('; ') : 'English title as main title'],
+                        ['Localized taglines', c.TmdbApiKey ? 'From TMDb' : 'Off (no TMDb key)'],
+                        ['Plots', plot],
+                        ['Overview', overview],
+                        ['Trivia from Wikipedia', onOff(c.FetchWikipediaTrivia) + (c.FetchWikipediaTrivia ? ', at most ' + c.TriviaMaxWords + ' words each' : '')],
+                        ['Awards from Wikidata', onOff(c.FetchWikidataAwards)],
+                        ['Little-known titles retried after', c.RetryUnknownDays + ' days'],
+                        ['Written to .nfo files', onOff(c.WriteToNfo)],
+                        ['Shown in the web UI', webUi]
+                    ];
+                    box.innerHTML = '<table style="border-collapse:collapse">' +
+                        rows.map(function (r) { return '<tr><td ' + left + '>' + r[0] + '</td><td ' + left + '>' + r[1] + '</td></tr>'; }).join('') + '</table>';
+                }).catch(function (e) { box.textContent = 'Could not load the settings (' + e.message + ').'; });
+            }
+
+            page.addEventListener('pageshow', function () {
+                loadStats();
+                loadSummary();
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>

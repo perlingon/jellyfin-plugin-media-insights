@@ -38,5 +38,14 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             Name = Name,
             EmbeddedResourcePath = GetType().Namespace + ".Configuration.configPage.html",
         };
+
+        yield return new PluginPageInfo
+        {
+            Name = "MediaInsightsOverview",
+            DisplayName = "Media Insights",
+            EmbeddedResourcePath = GetType().Namespace + ".Configuration.overviewPage.html",
+            EnableInMainMenu = true,
+            MenuIcon = "insights",
+        };
     }
 }

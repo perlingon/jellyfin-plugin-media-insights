@@ -27,7 +27,7 @@ public class InsightsController : ControllerBase
         _generator = generator;
     }
 
-    /// <summary>Counts of titles done, skipped and waiting, for the settings page.</summary>
+    /// <summary>Counts of titles done, skipped and waiting, for the dashboard page.</summary>
     [HttpGet("Stats")]
     [Authorize(Policy = "RequiresElevation")]
     [ProducesResponseType(typeof(InsightsStats), StatusCodes.Status200OK)]
