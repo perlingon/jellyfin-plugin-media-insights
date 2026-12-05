@@ -17,6 +17,23 @@ public class AwardRow
     public string? Year { get; set; }
 }
 
+/// <summary>What identifies a title when looking it up on Wikidata and Wikipedia.</summary>
+public class TitleIds
+{
+    public string? Imdb { get; set; }
+
+    public string? Tmdb { get; set; }
+
+    public bool IsSeries { get; set; }
+
+    public string Name { get; set; } = string.Empty;
+
+    public int? Year { get; set; }
+
+    /// <summary>The Wikidata item (Q-id), once found.</summary>
+    public string? WikidataId { get; set; }
+}
+
 /// <summary>Trivia material from Wikipedia and awards from Wikidata.</summary>
 public partial class Sources
 {
@@ -26,15 +43,15 @@ public partial class Sources
     private const int MaxSectionChars = 40000;
 
     private const string ArticleQuery = """
-        SELECT ?article WHERE {
-          ?work wdt:P345 "IMDBID" .
+        SELECT ?work ?article WHERE {
+          WORK
           ?article schema:about ?work ; schema:isPartOf <https://en.wikipedia.org/> .
-        }
+        } LIMIT 1
         """;
 
     private const string AwardsQuery = """
         SELECT ?kind ?awardLabel ?forLabel ?year WHERE {
-          ?work wdt:P345 "IMDBID" .
+          WORK
           { ?work p:P166 ?st . ?st ps:P166 ?award . BIND("won" AS ?kind) }
           UNION
           { ?work p:P1411 ?st . ?st ps:P1411 ?award . BIND("nominated" AS ?kind) }
@@ -62,19 +79,130 @@ public partial class Sources
         _logger = logger;
     }
 
-    /// <summary>The English Wikipedia article for an IMDb id, via Wikidata; null when there is none.</summary>
-    public async Task<(string Title, string Url)?> WikipediaArticleAsync(string imdbId, CancellationToken ct)
+    /// <summary>
+    /// SPARQL that binds ?work: the Wikidata item itself when known, otherwise
+    /// any item with the title's IMDb or TMDb id (Wikidata often has only one of them).
+    /// </summary>
+    internal static string? WorkPattern(TitleIds ids)
     {
-        var query = ArticleQuery.Replace("IMDBID", Clean(imdbId), StringComparison.Ordinal);
-        var data = await GetJsonAsync("https://query.wikidata.org/sparql?format=json&query=" + Uri.EscapeDataString(query), "application/sparql-results+json", ct).ConfigureAwait(false);
-        var url = data?["results"]?["bindings"]?.AsArray().FirstOrDefault()?["article"]?["value"]?.ToString();
-        if (url is null)
+        if (ids.WikidataId is { Length: > 0 } q)
+        {
+            return $"BIND(wd:{Clean(q)} AS ?work) .";
+        }
+
+        var parts = new List<string>();
+        if (ids.Imdb is { Length: > 0 } imdb)
+        {
+            parts.Add($"{{ ?work wdt:P345 \"{Clean(imdb)}\" . }}");
+        }
+
+        if (ids.Tmdb is { Length: > 0 } tmdb)
+        {
+            parts.Add($"{{ ?work wdt:{(ids.IsSeries ? "P4983" : "P4947")} \"{Clean(tmdb)}\" . }}");
+        }
+
+        return parts.Count == 0 ? null : string.Join(" UNION ", parts);
+    }
+
+    /// <summary>
+    /// The English Wikipedia article for a title: via Wikidata by IMDb or TMDb id,
+    /// else by trying the usual article names ("Papillon (2017 film)").
+    /// Sets <see cref="TitleIds.WikidataId"/> when found.
+    /// </summary>
+    public async Task<(string Title, string Url)?> WikipediaArticleAsync(TitleIds ids, CancellationToken ct)
+    {
+        if (WorkPattern(ids) is { } work)
+        {
+            var query = ArticleQuery.Replace("WORK", work, StringComparison.Ordinal);
+            var data = await GetJsonAsync("https://query.wikidata.org/sparql?format=json&query=" + Uri.EscapeDataString(query), "application/sparql-results+json", ct).ConfigureAwait(false);
+            var row = data?["results"]?["bindings"]?.AsArray().FirstOrDefault();
+            if (row?["article"]?["value"]?.ToString() is { } url)
+            {
+                ids.WikidataId = row["work"]?["value"]?.ToString() is { } w ? w[(w.LastIndexOf('/') + 1)..] : null;
+                return (Uri.UnescapeDataString(url[(url.LastIndexOf('/') + 1)..]).Replace('_', ' '), url);
+            }
+        }
+
+        return await ArticleByNameAsync(ids, ct).ConfigureAwait(false);
+    }
+
+    internal static List<string> ArticleNameGuesses(TitleIds ids)
+    {
+        var kind = ids.IsSeries ? "TV series" : "film";
+        var names = new List<string>();
+        if (ids.Year is { } y)
+        {
+            names.Add($"{ids.Name} ({y} {kind})");
+        }
+
+        names.Add($"{ids.Name} ({kind})");
+        names.Add(ids.Name);
+        return names;
+    }
+
+    private async Task<(string Title, string Url)?> ArticleByNameAsync(TitleIds ids, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(ids.Name))
         {
             return null;
         }
 
-        var title = Uri.UnescapeDataString(url[(url.LastIndexOf('/') + 1)..]).Replace('_', ' ');
-        return (title, url);
+        var guesses = ArticleNameGuesses(ids);
+        var url = "https://en.wikipedia.org/w/api.php?action=query&prop=pageprops|extracts&exintro=1&explaintext=1&exlimit=max"
+            + "&redirects=1&format=json&formatversion=2&titles=" + Uri.EscapeDataString(string.Join('|', guesses));
+        var data = await GetJsonAsync(url, "application/json", ct).ConfigureAwait(false);
+        var pages = data?["query"]?["pages"]?.AsArray().OfType<JsonNode>().ToList() ?? new();
+
+        // Map each guess to the page it lands on (after normalising and redirects).
+        string Resolve(string t)
+        {
+            foreach (var key in new[] { "normalized", "redirects" })
+            {
+                foreach (var m in data?["query"]?[key]?.AsArray().OfType<JsonNode>() ?? Enumerable.Empty<JsonNode>())
+                {
+                    if (m["from"]?.ToString() == t)
+                    {
+                        t = m["to"]?.ToString() ?? t;
+                    }
+                }
+            }
+
+            return t;
+        }
+
+        foreach (var guess in guesses)
+        {
+            var page = pages.FirstOrDefault(p => p["title"]?.ToString() == Resolve(guess));
+            if (page is null || page["missing"] is not null || page["pageprops"]?["disambiguation"] is not null)
+            {
+                continue;
+            }
+
+            var intro = page["extract"]?.ToString() ?? string.Empty;
+            if (!LooksLikeTheTitle(intro, ids))
+            {
+                continue;
+            }
+
+            var title = page["title"]!.ToString();
+            ids.WikidataId = page["pageprops"]?["wikibase_item"]?.ToString();
+            _logger.LogInformation("{Name}: Wikipedia article found by name: {Title}", ids.Name, title);
+            return (title, "https://en.wikipedia.org/wiki/" + Uri.EscapeDataString(title.Replace(' ', '_')));
+        }
+
+        return null;
+    }
+
+    /// <summary>The article's opening must call it a film (or series) and, when known, mention the year.</summary>
+    internal static bool LooksLikeTheTitle(string intro, TitleIds ids)
+    {
+        var kindOk = ids.IsSeries
+            ? intro.Contains("series", StringComparison.OrdinalIgnoreCase) || intro.Contains("television", StringComparison.OrdinalIgnoreCase)
+            : intro.Contains("film", StringComparison.OrdinalIgnoreCase) || intro.Contains("movie", StringComparison.OrdinalIgnoreCase);
+        var yearOk = ids.Year is not { } y
+            || intro.Contains(y.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            || intro.Contains((y - 1).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        return kindOk && yearOk;
     }
 
     /// <summary>
@@ -193,9 +321,14 @@ public partial class Sources
         }
     }
 
-    public async Task<List<AwardRow>> WikidataAwardsAsync(string imdbId, CancellationToken ct)
+    public async Task<List<AwardRow>> WikidataAwardsAsync(TitleIds ids, CancellationToken ct)
     {
-        var query = AwardsQuery.Replace("IMDBID", Clean(imdbId), StringComparison.Ordinal);
+        if (WorkPattern(ids) is not { } work)
+        {
+            return new();
+        }
+
+        var query = AwardsQuery.Replace("WORK", work, StringComparison.Ordinal);
         var data = await GetJsonAsync("https://query.wikidata.org/sparql?format=json&query=" + Uri.EscapeDataString(query), "application/sparql-results+json", ct).ConfigureAwait(false);
         var rows = new List<AwardRow>();
         foreach (var b in data?["results"]?["bindings"]?.AsArray() ?? new JsonArray())

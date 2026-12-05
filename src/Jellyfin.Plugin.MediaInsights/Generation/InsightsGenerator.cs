@@ -107,14 +107,21 @@ public class InsightsGenerator
             Crew = Names(PersonKind.Composer).Concat(Names(PersonKind.Writer)).Concat(Names(PersonKind.Producer)).ToList(),
         };
 
-        var imdb = item.GetProviderId(MetadataProvider.Imdb);
+        var ids = new TitleIds
+        {
+            Imdb = item.GetProviderId(MetadataProvider.Imdb),
+            Tmdb = item.GetProviderId(MetadataProvider.Tmdb),
+            IsSeries = item is Series,
+            Name = item.Name,
+            Year = item.ProductionYear,
+        };
 
         // Trivia candidates come from the English Wikipedia article (found via Wikidata).
-        if (cfg.FetchWikipediaTrivia && imdb is not null)
+        if (cfg.FetchWikipediaTrivia)
         {
             try
             {
-                var article = await _sources.WikipediaArticleAsync(imdb, ct).ConfigureAwait(false);
+                var article = await _sources.WikipediaArticleAsync(ids, ct).ConfigureAwait(false);
                 if (article is { } a)
                 {
                     p.Sections = await _sources.WikipediaTriviaSectionsAsync(a.Title, ct).ConfigureAwait(false);
@@ -132,11 +139,11 @@ public class InsightsGenerator
             }
         }
 
-        if (cfg.FetchWikidataAwards && imdb is not null)
+        if (cfg.FetchWikidataAwards && (ids.WikidataId is not null || ids.Imdb is not null || ids.Tmdb is not null))
         {
             try
             {
-                p.Awards = await _sources.WikidataAwardsAsync(imdb, ct).ConfigureAwait(false);
+                p.Awards = await _sources.WikidataAwardsAsync(ids, ct).ConfigureAwait(false);
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
             {
