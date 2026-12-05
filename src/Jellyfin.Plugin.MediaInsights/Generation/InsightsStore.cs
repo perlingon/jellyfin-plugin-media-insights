@@ -254,6 +254,9 @@ public partial class InsightsStore
                     .ToDictionary(g => g.Key, g => g.First().Value) is { Count: > 0 } titles ? titles : null,
                 TitlesChecked = ((string?)el.Element("titles")?.Attribute("checked"))?
                     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
+                OriginalLanguages = ((string?)el.Element("titles")?.Attribute("originallanguage"))?
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
+                OriginalTitle = (string?)el.Element("titles")?.Attribute("originaltitle") is { Length: > 0 } ot ? ot : null,
                 Tagline = Child("tagline"),
                 Taglines = el.Element("taglines")?.Elements("tagline")
                     .Where(t => !string.IsNullOrEmpty((string?)t.Attribute("lang")) && t.Value.Length > 0)
@@ -342,9 +345,19 @@ public partial class InsightsStore
                 el.Add(trivia);
             }
 
-            if (data.TitlesChecked is { Count: > 0 } || data.Titles is { Count: > 0 })
+            if (data.TitlesChecked is { Count: > 0 } || data.Titles is { Count: > 0 } || data.OriginalLanguages is not null)
             {
                 var titles = new XElement("titles", new XAttribute("checked", string.Join(',', data.TitlesChecked ?? new())));
+                if (data.OriginalLanguages is not null)
+                {
+                    titles.Add(new XAttribute("originallanguage", string.Join(',', data.OriginalLanguages)));
+                }
+
+                if (data.OriginalTitle is not null)
+                {
+                    titles.Add(new XAttribute("originaltitle", data.OriginalTitle));
+                }
+
                 foreach (var (lang, title) in data.Titles ?? new())
                 {
                     titles.Add(new XElement("title", new XAttribute("lang", lang), title));

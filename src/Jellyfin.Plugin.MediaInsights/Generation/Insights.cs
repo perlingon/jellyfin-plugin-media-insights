@@ -58,11 +58,22 @@ public class Insights
     public string? TaglineLanguage { get; set; }
 
     /// <summary>
-    /// In an API answer: the title in the answer's language from Wikidata, when it
-    /// differs from <see cref="Title"/> (which stays as in the library); else null.
+    /// In an API answer: a second title to show as "aka": the one in the answer's
+    /// language from Wikidata, or the library's title when <see cref="Title"/> is the
+    /// original one. Null when there is none, or it is the same.
     /// </summary>
-    [JsonPropertyName("localTitle")]
-    public string? LocalTitle { get; set; }
+    [JsonPropertyName("akaTitle")]
+    public string? AkaTitle { get; set; }
+
+    /// <summary>The work's original language(s) from Wikidata (ISO 639-1); empty when unknown, null when not looked up.</summary>
+    [JsonPropertyName("originalLanguages")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? OriginalLanguages { get; set; }
+
+    /// <summary>The title in its original language (Jellyfin's original title).</summary>
+    [JsonPropertyName("originalTitle")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? OriginalTitle { get; set; }
 
     /// <summary>Languages already looked up on TMDb for <see cref="Taglines"/>, found or not.</summary>
     [JsonPropertyName("taglinesChecked")]
@@ -253,7 +264,12 @@ public class Insights
     }
 
     /// <summary>A copy with the texts in <paramref name="wanted"/> when there is a translation, else English.</summary>
-    public Insights Localized(string? wanted)
+    /// <param name="wanted">The language asked for.</param>
+    /// <param name="originalTitleLanguages">
+    /// When the work's original language is one of these, its original title becomes
+    /// the main title and the library's title the "aka".
+    /// </param>
+    public Insights Localized(string? wanted, IReadOnlyCollection<string>? originalTitleLanguages = null)
     {
         var copy = (Insights)MemberwiseClone();
         copy.Translations = null;
@@ -267,7 +283,19 @@ public class Insights
         copy.HeadsUpLabel = labels.HeadsUp;
         copy.AwardsLabel = labels.Awards;
         copy.TriviaLabel = labels.Trivia;
-        copy.LocalTitle = TitleIn(wanted);
+        copy.OriginalLanguages = null;
+        copy.OriginalTitle = null;
+        copy.AkaTitle = TitleIn(wanted);
+        var original = OriginalTitle ?? OriginalLanguages?.Select(o => Pick(Titles, o)).FirstOrDefault(t => t is not null);
+        if (original is { Length: > 0 }
+            && !string.Equals(original.Trim(), Title?.Trim(), StringComparison.OrdinalIgnoreCase)
+            && originalTitleLanguages is { Count: > 0 }
+            && OriginalLanguages is { Count: > 0 }
+            && OriginalLanguages.Any(o => originalTitleLanguages.Any(l => l.Split('-')[0] == o)))
+        {
+            copy.AkaTitle = Title;
+            copy.Title = original;
+        }
 
         // Only a real localized tagline; otherwise the English one stays.
         copy.TaglineLanguage = Tagline is null ? null : "en";

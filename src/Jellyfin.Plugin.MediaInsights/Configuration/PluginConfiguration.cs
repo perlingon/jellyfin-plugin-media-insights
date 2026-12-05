@@ -21,6 +21,12 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>OMDb API key (omdbapi.com). Without one, Claude writes the plots.</summary>
     public string OmdbApiKey { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Titles made in one of the Languages (e.g. a Swedish film when "sv" is set) get
+    /// their original title as the main title, with the library's title as "aka".
+    /// </summary>
+    public bool OriginalTitleForOwnLanguages { get; set; } = true;
+
     /// <summary>TMDb API key or read access token (themoviedb.org), for localized taglines.</summary>
     public string TmdbApiKey { get; set; } = string.Empty;
 

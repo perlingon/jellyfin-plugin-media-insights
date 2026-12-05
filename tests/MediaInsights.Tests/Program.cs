@@ -104,10 +104,10 @@ var pl = new Insights { Title = "Papillon", Consensus = "Long.", PlotShort = "A 
     Taglines = new() { ["de"] = "Flucht ist alles." }, TaglinesChecked = new() { "sv", "de" },
     Translations = new() { ["sv"] = new InsightsText { Consensus = "Lång.", PlotShort = "En kassaskåpssprängare skickas till en straffkoloni.", PlotLong = "Lång handling." } } };
 var plSv = pl.Localized("sv");
-Check(plSv.Title == "Papillon" && plSv.LocalTitle == "Papillon – flykten" && plSv.PlotShort!.StartsWith("En kassa") && plSv.Tagline == "Escape is everything." && plSv.Titles is null && plSv.OriginalOverview is null, "Swedish title and plot, English tagline");
+Check(plSv.Title == "Papillon" && plSv.AkaTitle == "Papillon – flykten" && plSv.PlotShort!.StartsWith("En kassa") && plSv.Tagline == "Escape is everything." && plSv.Titles is null && plSv.OriginalOverview is null, "Swedish title and plot, English tagline");
 var plDe = pl.Localized("de-DE");
 Check(plDe.Title == "Papillon" && plDe.Tagline == "Flucht ist alles." && plDe.PlotShort == pl.PlotShort, "German tagline, English title and plot");
-Check(plSv.TaglineLanguage == "en" && plSv.LocalTitle == "Papillon – flykten" && plSv.Title == "Papillon" && plDe.TaglineLanguage == "de" && plDe.LocalTitle is null && new Insights { Title = "Dark", Titles = new() { ["sv"] = "dark" } }.Localized("sv").LocalTitle is null && new Insights().Localized("sv").TaglineLanguage is null, "tagline and title language reported");
+Check(plSv.TaglineLanguage == "en" && plSv.AkaTitle == "Papillon – flykten" && plSv.Title == "Papillon" && plDe.TaglineLanguage == "de" && plDe.AkaTitle is null && new Insights { Title = "Dark", Titles = new() { ["sv"] = "dark" } }.Localized("sv").AkaTitle is null && new Insights().Localized("sv").TaglineLanguage is null, "tagline and title language reported");
 var legacy = System.Text.Json.JsonSerializer.Deserialize<Insights>("{\"label\":\"A cult classic\",\"consensus\":\"x\"}")!;
 var ljson = System.Text.Json.JsonSerializer.Serialize(legacy.Localized("sv"));
 Check(legacy.Label == "A cult classic" && ljson.Contains("\"consensusLabel\":\"A cult classic\"") && !ljson.Contains("\"label\"") && ljson.Contains("\"moodLabel\":\"Stämning\"") == false && ljson.Contains("\"moodLabel\":\"Mood\""), "old label field read, served as consensusLabel");
@@ -121,6 +121,17 @@ Check(plBack.PlotShort == pl.PlotShort && plBack.PlotSource == "omdb" && plBack.
     && plBack.Translations!["sv"].PlotLong == "Lång handling.", "plots, titles and taglines kept in the nfo");
 Check(Sources.CleanTitle("Papillon (film, 2017)") == "Papillon" && Sources.CleanTitle("Dark (TV-serie)") == "Dark" && Sources.CleanTitle("Gudfadern") == "Gudfadern" && Sources.CleanTitle("M (Fritz Lang)") == "M (Fritz Lang)", "wikidata label cleaned");
 Check(InsightsGenerator.ShortestPlot("A long OMDb short plot here.", "Shorter TMDb.") == "Shorter TMDb." && InsightsGenerator.ShortestPlot("Short.", "A longer TMDb overview.") == "Short." && InsightsGenerator.ShortestPlot("Short.", null) == "Short.", "shortest short plot");
+var swe = new Insights { Title = "Together", OriginalTitle = "Tillsammans", OriginalLanguages = new() { "sv" } };
+var sweOn = swe.Localized("en", new[] { "sv" });
+var sweOff = swe.Localized("en");
+var eng = new Insights { Title = "Dune", OriginalTitle = "Dune", OriginalLanguages = new() { "en" }, Titles = new() { ["sv"] = "Dune – del ett" } }.Localized("sv", new[] { "sv" });
+var noOt = new Insights { Title = "Together", OriginalLanguages = new() { "sv" }, Titles = new() { ["sv"] = "Tillsammans" } }.Localized("de", new[] { "sv" });
+Check(sweOn.Title == "Tillsammans" && sweOn.AkaTitle == "Together" && sweOff.Title == "Together" && eng.Title == "Dune" && eng.AkaTitle == "Dune – del ett" && noOt.Title == "Tillsammans" && sweOn.OriginalTitle is null, "original title as main title for films in a chosen language");
+var otNfo = Path.Combine(Path.GetTempPath(), "mi-ot.nfo");
+File.WriteAllText(otNfo, "<?xml version=\"1.0\"?>\n<movie>\n  <title>X</title>\n</movie>\n");
+InsightsStore.WriteNfo(otNfo, new Insights { Consensus = "c", OriginalTitle = "Tillsammans", OriginalLanguages = new() { "sv" }, TitlesChecked = new() { "sv" } });
+var otBack = store.ReadNfo(otNfo)!;
+Check(otBack.OriginalTitle == "Tillsammans" && otBack.OriginalLanguages!.SequenceEqual(new[] { "sv" }), "original language kept in the nfo");
 var pcfg = new PluginConfiguration { Languages = "sv" };
 var withOmdb = System.Text.Json.JsonSerializer.Serialize(ClaudeWriter.WriteRequest(new TitleFacts { Title = "X" }, new List<TriviaItem>(), null, pcfg, "Short.", "Long.").ToBatchParams());
 var noOmdb = System.Text.Json.JsonSerializer.Serialize(ClaudeWriter.WriteRequest(new TitleFacts { Title = "X" }, new List<TriviaItem>(), null, pcfg).ToBatchParams());

@@ -9,7 +9,7 @@ can show them on their detail pages:
 | `consensus` | 3–5 short sentences on how critics received the title |
 | `consensusShort` | the consensus in one sentence of about 20–25 words |
 | `plotShort`, `plotLong` | the plot in a sentence and in a paragraph, without spoilers (`plotSource`: `omdb` or `ai`) |
-| `title`, `localTitle` | the library's title, and the one in the asked language from Wikidata (null when none or the same) |
+| `title`, `akaTitle` | the main title and a second one to show as "aka" (see Plots, titles and taglines) |
 | `tagline` | in the asked language when TMDb has one, else English (`taglineLanguage` says which) |
 | `consensusLabel` | A headline tag when it fits: `A modern classic`, `Aged like fine wine`, `A cult classic`, `A mind-bender`, `A hidden gem` or `Cancelled too soon` (series) |
 | `mood` | one line on the headspace it suits ("tense and gripping") |
@@ -63,7 +63,7 @@ series' insights are returned. `404` when there are none yet.
   "plotSource": "omdb",
   "tagline": "Beyond fear, destiny awaits.",
   "taglineLanguage": "en",
-  "localTitle": "Papillon – flykten",
+  "akaTitle": "Papillon – flykten",
   "mood": "focused and contemplative",
   "moodLabel": "Mood",
   "headsup": null,
@@ -152,9 +152,13 @@ metadata refresh keeps it, and the original is stored so that switching back to
 
 Localized titles come from Wikidata labels and localized taglines from TMDb's
 translations (needs a free TMDb key). Neither is ever translated by Claude: where
-no localized one exists, the English one is used. `title` is always
-the library's title; `localTitle` is the one in the asked language, or null when
-Wikidata has none or it is the same, so an app can show it as an "aka".
+no localized one exists, the English one is used. `title` is the
+library's title and `akaTitle` the one in the asked language, or null when
+Wikidata has none or it is the same, so an app can show it as an "aka". With
+**Original title for films in these languages** on, a title whose original
+language (Wikidata) is one of the Translations languages gets its original title
+as `title` and the library's title as `akaTitle` (a Swedish film: "Tillsammans",
+aka "Together").
 `taglineLanguage` says which language the tagline is in, so an app can hide an
 English tagline on a Swedish page. Titles inside the texts are
 also left as they are in English.

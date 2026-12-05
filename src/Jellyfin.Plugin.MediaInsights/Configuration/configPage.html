@@ -42,6 +42,10 @@
                     <input id="Languages" name="Languages" type="text" is="emby-input" placeholder="sv, de" />
                     <div class="fieldDescription">Language codes to translate the texts into besides English, separated by commas, e.g. <code>sv, de, fr</code>. New titles get them in the same call as the English. Titles already written are translated from their English texts in later runs, only into the languages they lack. Apps get the language they ask for (<code>?language=sv</code>), else the one the browser or app sends, else the library's metadata language, else English. Film and series titles are never translated by Claude: localized titles come from Wikidata and localized taglines from TMDb, and where they have none the English one is used.</div>
                 </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label"><input id="OriginalTitleForOwnLanguages" type="checkbox" is="emby-checkbox" /><span>Original title for films in these languages</span></label>
+                    <div class="fieldDescription">A film or series whose original language is one of the languages above (per Wikidata) gets its original title as the main title, e.g. "Tillsammans" with "Together" as aka.</div>
+                </div>
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="TmdbApiKey">TMDb API key (optional)</label>
                     <input id="TmdbApiKey" name="TmdbApiKey" type="password" is="emby-input" autocomplete="off" />
@@ -147,7 +151,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
             var numbers = ['TitlesPerRun', 'RetryUnknownDays', 'TriviaMaxWords',
                 'BoostHiddenDetail', 'BoostTheme', 'BoostOnScreen', 'BoostCraft', 'BoostProduction',
                 'BoostFranchise', 'BoostOffScreen', 'TriviaProminentBoost'];
-            var checks = ['EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'ShowInWebUi', 'UpgradeOldTexts', 'UseBatchApi', 'FetchPlots'];
+            var checks = ['EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'ShowInWebUi', 'UpgradeOldTexts', 'UseBatchApi', 'FetchPlots', 'OriginalTitleForOwnLanguages'];
             var page = document.querySelector('#MediaInsightsConfigPage');
 
             function loadStats() {

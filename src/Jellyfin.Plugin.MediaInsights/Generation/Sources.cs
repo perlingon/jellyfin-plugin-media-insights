@@ -62,10 +62,11 @@ public partial class Sources
         """;
 
     private const string TitlesQuery = """
-        SELECT ?work ?label (LANG(?label) AS ?lang) WHERE {
+        SELECT ?work ?label ?lang ?original WHERE {
           WORK
-          ?work rdfs:label ?label .
-          FILTER(LANG(?label) IN (LANGS))
+          { ?work rdfs:label ?label . FILTER(LANG(?label) IN (LANGS)) BIND(LANG(?label) AS ?lang) }
+          UNION
+          { ?work wdt:P364 ?ol . ?ol wdt:P218 ?original . }
         }
         """;
 
@@ -144,15 +145,17 @@ public partial class Sources
     /// same as the library's title, are left out.
     /// Sets <see cref="TitleIds.WikidataId"/> when found.
     /// </summary>
-    public async Task<Dictionary<string, string>> WikidataTitlesAsync(TitleIds ids, IReadOnlyCollection<string> languages, CancellationToken ct)
+    /// <remarks>Also returns the original language(s) of the work (P364, as ISO 639-1 codes).</remarks>
+    public async Task<(Dictionary<string, string> Titles, List<string> OriginalLanguages)> WikidataTitlesAsync(TitleIds ids, IReadOnlyCollection<string> languages, CancellationToken ct)
     {
         var titles = new Dictionary<string, string>();
-        if (languages.Count == 0 || WorkPattern(ids) is not { } work)
+        var originals = new List<string>();
+        if (WorkPattern(ids) is not { } work)
         {
-            return titles;
+            return (titles, originals);
         }
 
-        var langs = string.Join(", ", languages.Select(l => "\"" + new string(l.Where(c => char.IsLetterOrDigit(c) || c == '-').ToArray()) + "\""));
+        var langs = languages.Count == 0 ? "\"-\"" : string.Join(", ", languages.Select(l => "\"" + new string(l.Where(c => char.IsLetterOrDigit(c) || c == '-').ToArray()) + "\""));
         var query = TitlesQuery.Replace("WORK", work, StringComparison.Ordinal).Replace("LANGS", langs, StringComparison.Ordinal);
         var data = await GetJsonAsync("https://query.wikidata.org/sparql?format=json&query=" + Uri.EscapeDataString(query), "application/sparql-results+json", ct).ConfigureAwait(false);
         foreach (var row in data?["results"]?["bindings"]?.AsArray() ?? new JsonArray())
@@ -160,6 +163,11 @@ public partial class Sources
             if (ids.WikidataId is null && row?["work"]?["value"]?.ToString() is { } w)
             {
                 ids.WikidataId = w[(w.LastIndexOf('/') + 1)..];
+            }
+
+            if (row?["original"]?["value"]?.ToString()?.Trim().ToLowerInvariant() is { Length: > 0 } original && !originals.Contains(original))
+            {
+                originals.Add(original);
             }
 
             if (row?["lang"]?["value"]?.ToString()?.ToLowerInvariant() is { } lang
@@ -171,7 +179,7 @@ public partial class Sources
             }
         }
 
-        return titles;
+        return (titles, originals);
     }
 
     internal static string? CleanTitle(string? label) =>

@@ -89,6 +89,7 @@ public class InsightsGenerator
             || wanted.Any(l => existing.Translations is null || !existing.Translations.TryGetValue(l, out var t)
                 || (cfg.FetchPlots && existing.PlotShort is not null && t.PlotShort is null))
             || wanted.Any(l => existing.TitlesChecked is null || !existing.TitlesChecked.Contains(l))
+            || (wanted.Count > 0 && existing.OriginalLanguages is null)
             || TaglineLanguages(item, existing, cfg).Count > 0;
     }
 
@@ -141,10 +142,12 @@ public class InsightsGenerator
         var changed = false;
 
         var titleLangs = wanted.Where(l => existing.TitlesChecked is null || !existing.TitlesChecked.Contains(l)).ToList();
-        if (titleLangs.Count > 0)
+        if (titleLangs.Count > 0 || (wanted.Count > 0 && existing.OriginalLanguages is null))
         {
-            var titles = await _sources.WikidataTitlesAsync(ids, titleLangs, ct).ConfigureAwait(false);
+            var (titles, originals) = await _sources.WikidataTitlesAsync(ids, titleLangs, ct).ConfigureAwait(false);
             MergeTitles(existing, titleLangs, titles);
+            existing.OriginalLanguages = originals;
+            existing.OriginalTitle = string.IsNullOrWhiteSpace(item.OriginalTitle) ? null : item.OriginalTitle.Trim();
             changed = true;
         }
 
@@ -466,7 +469,7 @@ public class InsightsGenerator
         {
             try
             {
-                p.Titles = await _sources.WikidataTitlesAsync(ids, languages, ct).ConfigureAwait(false);
+                (p.Titles, p.OriginalLanguages) = await _sources.WikidataTitlesAsync(ids, languages, ct).ConfigureAwait(false);
                 p.TitlesChecked = languages;
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
@@ -538,6 +541,8 @@ public class InsightsGenerator
             if (p.TitlesChecked is not null)
             {
                 MergeTitles(result, p.TitlesChecked, p.Titles);
+                result.OriginalLanguages = p.OriginalLanguages;
+                result.OriginalTitle = string.IsNullOrWhiteSpace(item.OriginalTitle) ? null : item.OriginalTitle.Trim();
             }
 
             // A rewrite keeps the overview Jellyfin had before the plugin replaced it.
@@ -582,6 +587,9 @@ public class PreparedTitle
 
     /// <summary>The title in other languages, from Wikidata.</summary>
     public Dictionary<string, string>? Titles { get; set; }
+
+    /// <summary>The work's original language(s) from Wikidata.</summary>
+    public List<string>? OriginalLanguages { get; set; }
 
     /// <summary>Languages looked up for <see cref="Titles"/>; null when the lookup failed.</summary>
     public List<string>? TitlesChecked { get; set; }
