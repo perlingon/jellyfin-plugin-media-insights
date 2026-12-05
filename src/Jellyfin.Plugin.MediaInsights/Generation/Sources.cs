@@ -140,7 +140,8 @@ public partial class Sources
 
     /// <summary>
     /// The title's name in each language, from its Wikidata labels (which follow
-    /// the local release title). Languages without a label are left out.
+    /// the local release title). Languages without a label, or whose label is the
+    /// same as the library's title, are left out.
     /// Sets <see cref="TitleIds.WikidataId"/> when found.
     /// </summary>
     public async Task<Dictionary<string, string>> WikidataTitlesAsync(TitleIds ids, IReadOnlyCollection<string> languages, CancellationToken ct)
@@ -163,7 +164,8 @@ public partial class Sources
 
             if (row?["lang"]?["value"]?.ToString()?.ToLowerInvariant() is { } lang
                 && CleanTitle(row["label"]?["value"]?.ToString()) is { } label
-                && !titles.ContainsKey(lang))
+                && !titles.ContainsKey(lang)
+                && !string.Equals(label, ids.Name.Trim(), StringComparison.OrdinalIgnoreCase))
             {
                 titles[lang] = label;
             }

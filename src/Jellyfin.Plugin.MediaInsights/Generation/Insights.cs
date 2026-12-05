@@ -57,10 +57,12 @@ public class Insights
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? TaglineLanguage { get; set; }
 
-    /// <summary>In an API answer: the language of <see cref="Title"/> ("en" when no localized title exists).</summary>
-    [JsonPropertyName("titleLanguage")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? TitleLanguage { get; set; }
+    /// <summary>
+    /// In an API answer: the title in the answer's language from Wikidata, when it
+    /// differs from <see cref="Title"/> (which stays as in the library); else null.
+    /// </summary>
+    [JsonPropertyName("localTitle")]
+    public string? LocalTitle { get; set; }
 
     /// <summary>Languages already looked up on TMDb for <see cref="Taglines"/>, found or not.</summary>
     [JsonPropertyName("taglinesChecked")]
@@ -224,7 +226,8 @@ public class Insights
     }
 
     /// <summary>The title in <paramref name="wanted"/> ("sv-SE" finds "sv"), or null when there is none.</summary>
-    public string? LocalTitle(string? wanted) => Pick(Titles, wanted);
+    public string? TitleIn(string? wanted) =>
+        Pick(Titles, wanted) is { } t && !string.Equals(t.Trim(), Title?.Trim(), StringComparison.OrdinalIgnoreCase) ? t : null;
 
     /// <summary>The tagline in <paramref name="wanted"/>, or null when TMDb has none.</summary>
     public string? LocalTagline(string? wanted) => Pick(Taglines, wanted);
@@ -264,12 +267,7 @@ public class Insights
         copy.HeadsUpLabel = labels.HeadsUp;
         copy.AwardsLabel = labels.Awards;
         copy.TriviaLabel = labels.Trivia;
-        copy.TitleLanguage = "en";
-        if (LocalTitle(wanted) is { } localTitle)
-        {
-            copy.Title = localTitle;
-            copy.TitleLanguage = PickKey(Titles, wanted);
-        }
+        copy.LocalTitle = TitleIn(wanted);
 
         // Only a real localized tagline; otherwise the English one stays.
         copy.TaglineLanguage = Tagline is null ? null : "en";
