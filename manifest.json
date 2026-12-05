@@ -8,6 +8,14 @@
     "category": "Metadata",
     "versions": [
       {
+        "version": "1.1.6.0",
+        "changelog": "Default model: claude-sonnet-5-5",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.1.6.0/MediaInsights_1.1.6.0_jellyfin-12.zip",
+        "checksum": "e0ab3fa896ab785bccf6ecf1fc7d109d",
+        "timestamp": "2026-12-05T18:07:01Z"
+      },
+      {
         "version": "1.1.5.2",
         "changelog": "Prefer movie.nfo, ignore release .nfo files, never fail a title over the nfo",
         "targetAbi": "12.0.0.0",
