@@ -8,6 +8,14 @@
     "category": "Metadata",
     "versions": [
       {
+        "version": "1.1.5.0",
+        "changelog": "Statistics on the settings page: written, skipped, waiting, tags",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.1.5.0/MediaInsights_1.1.5.0_jellyfin-12.zip",
+        "checksum": "7856765dcaea3ef7c4b09f8c0b2d7dbb",
+        "timestamp": "2026-12-05T00:31:40Z"
+      },
+      {
         "version": "1.1.4.0",
         "changelog": "Merge branch 'main' of https://github.com/perlingon/jellyfin-plugin-media-insights",
         "targetAbi": "12.0.0.0",
