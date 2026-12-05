@@ -50,6 +50,50 @@ public class InsightsGenerator
             && (DateTime.UtcNow - existing.Generated).TotalDays >= Config.RetryUnknownDays;
     }
 
+    /// <summary>Configured languages this title has English texts for but no translation yet.</summary>
+    public List<string> MissingLanguages(BaseItem item)
+    {
+        var wanted = Insights.ParseLanguages(Config.Languages);
+        if (wanted.Count == 0)
+        {
+            return wanted;
+        }
+
+        var existing = _store.Read(item);
+        if (existing is null || existing.Skip is not null)
+        {
+            return new();
+        }
+
+        return wanted.Where(l => existing.Translations is null || !existing.Translations.ContainsKey(l)).ToList();
+    }
+
+    /// <summary>Translate a title's English texts into the languages it lacks, right away.</summary>
+    public async Task TranslateAsync(BaseItem item, CancellationToken ct)
+    {
+        var missing = MissingLanguages(item);
+        if (missing.Count == 0 || _store.Read(item) is not { } existing)
+        {
+            return;
+        }
+
+        var translated = await _writer.TranslateAsync(existing, missing, Config, ct).ConfigureAwait(false);
+        SaveTranslations(item, existing, translated);
+    }
+
+    /// <summary>Add translations to the stored texts of a title.</summary>
+    public void SaveTranslations(BaseItem item, Insights existing, Dictionary<string, InsightsText> translated)
+    {
+        existing.Translations ??= new();
+        foreach (var (lang, t) in translated)
+        {
+            existing.Translations[lang] = t;
+        }
+
+        _store.Write(item, existing, Config.WriteToNfo);
+        _logger.LogInformation("{Name} ({Year}): translated into {Languages}", item.Name, item.ProductionYear, string.Join(", ", translated.Keys));
+    }
+
     /// <summary>
     /// Whether the title has texts from an older format (e.g. without the short
     /// consensus) and should be rewritten once new titles are done.

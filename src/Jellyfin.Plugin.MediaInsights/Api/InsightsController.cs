@@ -58,7 +58,7 @@ public class InsightsController : ControllerBase
     [Authorize]
     [ProducesResponseType(typeof(Insights), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult GetInsights([FromRoute] Guid itemId)
+    public ActionResult GetInsights([FromRoute] Guid itemId, [FromQuery] string? language = null)
     {
         var item = _libraryManager.GetItemById(itemId);
         if (item is MediaBrowser.Controller.Entities.TV.Episode ep)
@@ -76,7 +76,25 @@ public class InsightsController : ControllerBase
         }
 
         var data = _store.Read(item);
-        return data is null ? NotFound() : Json(data);
+        if (data is null)
+        {
+            return NotFound();
+        }
+
+        // The language the client asks for; else what the browser or app sends;
+        // else the library's metadata language, the way Jellyfin picks overviews.
+        var wanted = language;
+        if (string.IsNullOrWhiteSpace(wanted))
+        {
+            wanted = Request.Headers.AcceptLanguage.ToString().Split(',').FirstOrDefault()?.Split(';')[0].Trim();
+        }
+
+        if (data.BestLanguage(wanted) is null && string.IsNullOrWhiteSpace(language))
+        {
+            wanted = item.GetPreferredMetadataLanguage();
+        }
+
+        return Json(data.Localized(wanted));
     }
 
     /// <summary>Generate (or regenerate) the insights for a film or series now. Administrators only.</summary>

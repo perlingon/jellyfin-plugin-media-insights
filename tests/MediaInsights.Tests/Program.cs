@@ -72,6 +72,23 @@ Check(bpJson.Contains("\"tools\"") && bpJson.Contains("web_search_20260209") && 
 var pap = new TitleIds { Imdb = "tt5093026", Tmdb = "335787", Name = "Papillon", Year = 2017 };
 Check(Sources.WorkPattern(pap)!.Contains("P345") && Sources.WorkPattern(pap)!.Contains("P4947 \"335787\"") && Sources.WorkPattern(new TitleIds { Tmdb = "1", IsSeries = true })!.Contains("P4983") && Sources.WorkPattern(new TitleIds { Imdb = "tt1", WikidataId = "Q42" }) == "BIND(wd:Q42 AS ?work) ." && Sources.WorkPattern(new TitleIds()) is null, "wikidata match by imdb or tmdb");
 Check(Sources.ArticleNameGuesses(pap)[0] == "Papillon (2017 film)" && Sources.LooksLikeTheTitle("Papillon is a 2017 biographical film directed by Michael Noer.", pap) && !Sources.LooksLikeTheTitle("Papillon is a 1973 film.", pap) && !Sources.LooksLikeTheTitle("A papillon is a dog breed.", pap), "article by name");
+Check(Insights.ParseLanguages(" sv, DE;fr en sv") .SequenceEqual(new[] { "sv", "de", "fr" }), "language setting parsed");
+var tri = new Insights { Label = "A cult classic", Consensus = "Long.", ConsensusShort = "Short.", Mood = "Tense.", Trivia = new() { "One.", "Two." },
+    Translations = new() { ["sv"] = new InsightsText { Label = "En kultklassiker", Consensus = "Lång.", ConsensusShort = "Kort.", Mood = "spänd.", Trivia = new() { "Ett.", "Två." } } } };
+var loc = tri.Localized("sv-SE");
+Check(loc.Language == "sv" && loc.Consensus == "Lång." && loc.Mood == "Spänd." && loc.Label == "En kultklassiker" && loc.Trivia[1] == "Två." && loc.Translations is null && loc.Languages!.SequenceEqual(new[] { "en", "sv" }), "served in Swedish");
+var locEn = tri.Localized("de");
+Check(locEn.Language == "en" && locEn.Consensus == "Long." && tri.Consensus == "Long.", "falls back to English");
+var trNfo = Path.Combine(Path.GetTempPath(), "mi-tr.nfo");
+File.WriteAllText(trNfo, "<?xml version=\"1.0\"?>\n<movie>\n  <title>X</title>\n</movie>\n");
+InsightsStore.WriteNfo(trNfo, tri);
+var trBack = store.ReadNfo(trNfo)!;
+Check(trBack.Translations!["sv"].ConsensusShort == "Kort." && trBack.Translations["sv"].Trivia.Count == 2, "translations kept in the nfo");
+var tcfg = new PluginConfiguration { Languages = "sv, de" };
+var wjson = System.Text.Json.JsonSerializer.Serialize(ClaudeWriter.WriteRequest(new TitleFacts { Title = "X" }, new List<TriviaItem>(), null, tcfg).ToBatchParams());
+Check(wjson.Contains("translations") && wjson.Contains("Swedish") && wjson.Contains("German"), "write request asks for translations");
+var tjson = System.Text.Json.JsonSerializer.Serialize(ClaudeWriter.TranslateRequest(tri, new[] { "de" }, tcfg).ToBatchParams());
+Check(tjson.Contains("German") && !tjson.Contains("web_search") && tjson.Contains("Long."), "translate-only request");
 var st = new InsightsStats();
 st.Add(false, null);
 st.Add(false, new Insights { Skip = "negative" });

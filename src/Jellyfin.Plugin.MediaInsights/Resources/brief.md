@@ -24,6 +24,10 @@ Write everything **in your own words**. Never quote or copy Rotten Tomatoes, IMD
   For series, a hint at the format is welcome ("light escape, one episode at a time").
 - **Heads-up** (only when needed): one line that signals the gap between how it looks and how it feels, or how heavy it is. Don't name specific events or themes in detail. Use it where tone, title or poster could mislead, or where it is much heavier than expected. Example: "Harder to watch than the title's dark humour suggests." For series, also usable when the show ends on an unresolved cliffhanger because it was cancelled.
 
+## Translations
+
+When asked for translations, give every text in each language too. Write it the way a native film writer in that language would, idiomatic rather than word for word, keeping the same length and tone. Keep names and titles as they are commonly known in that language. Translate the label as a short headline in the same spirit. Keep the trivia in the same order as the English list and leave texts empty where the English is empty.
+
 ## Trivia
 
 Up to 3 snippets, each one or two short sentences. You get candidates drawn from the title's Wikipedia article (production, background, design, music and similar sections), already ranked by what they are about. Pick the most interesting ones and rewrite them in your own words.

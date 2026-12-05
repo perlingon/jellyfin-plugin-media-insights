@@ -78,4 +78,95 @@ public class Insights
     /// <summary>0-3 trivia items, at most 40 words each.</summary>
     [JsonPropertyName("trivia")]
     public List<string> Trivia { get; set; } = new();
+
+    /// <summary>The texts in other languages, keyed by language code ("sv", "de").</summary>
+    [JsonPropertyName("translations")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, InsightsText>? Translations { get; set; }
+
+    /// <summary>In an API answer: the language of the texts above.</summary>
+    [JsonPropertyName("language")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Language { get; set; }
+
+    /// <summary>In an API answer: every language the texts exist in.</summary>
+    [JsonPropertyName("languages")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? Languages { get; set; }
+
+    /// <summary>Language codes from a setting like "sv, de; fr", lower case, without English.</summary>
+    public static List<string> ParseLanguages(string? setting) =>
+        (setting ?? string.Empty)
+            .Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => l.Trim().ToLowerInvariant())
+            .Where(l => l.Length >= 2 && l != "en" && !l.StartsWith("en-", StringComparison.Ordinal))
+            .Distinct()
+            .ToList();
+
+    /// <summary>The stored language that best fits a wanted one ("sv-SE" finds "sv"); null for English.</summary>
+    public string? BestLanguage(string? wanted)
+    {
+        if (string.IsNullOrWhiteSpace(wanted) || Translations is null || Translations.Count == 0)
+        {
+            return null;
+        }
+
+        var w = wanted.Trim().ToLowerInvariant().Replace('_', '-');
+        if (Translations.ContainsKey(w))
+        {
+            return w;
+        }
+
+        var main = w.Split('-')[0];
+        return Translations.Keys.FirstOrDefault(k => k == main)
+            ?? Translations.Keys.FirstOrDefault(k => k.Split('-')[0] == main);
+    }
+
+    /// <summary>A copy with the texts in <paramref name="wanted"/> when there is a translation, else English.</summary>
+    public Insights Localized(string? wanted)
+    {
+        var copy = (Insights)MemberwiseClone();
+        copy.Translations = null;
+        copy.Languages = new[] { "en" }.Concat(Translations?.Keys ?? Enumerable.Empty<string>()).ToList();
+        var lang = BestLanguage(wanted);
+        copy.Language = lang ?? "en";
+        if (lang is not null && Translations![lang] is { } t)
+        {
+            copy.Label = Label is null ? null : t.Label ?? Label;
+            copy.Consensus = t.Consensus ?? Consensus;
+            copy.ConsensusShort = t.ConsensusShort ?? ConsensusShort;
+            copy.Mood = Capitalize(t.Mood) ?? Mood;
+            copy.HeadsUp = t.HeadsUp;
+            copy.Awards = t.Awards;
+            copy.Trivia = t.Trivia.Count == Trivia.Count ? t.Trivia : Trivia;
+        }
+
+        return copy;
+    }
+}
+
+/// <summary>The texts of <see cref="Insights"/> in one other language.</summary>
+public class InsightsText
+{
+    [JsonPropertyName("label")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Label { get; set; }
+
+    [JsonPropertyName("consensus")]
+    public string? Consensus { get; set; }
+
+    [JsonPropertyName("consensusShort")]
+    public string? ConsensusShort { get; set; }
+
+    [JsonPropertyName("mood")]
+    public string? Mood { get; set; }
+
+    [JsonPropertyName("headsup")]
+    public string? HeadsUp { get; set; }
+
+    [JsonPropertyName("awards")]
+    public string? Awards { get; set; }
+
+    [JsonPropertyName("trivia")]
+    public List<string> Trivia { get; set; } = new();
 }

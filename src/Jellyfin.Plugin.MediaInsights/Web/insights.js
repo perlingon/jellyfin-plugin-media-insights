@@ -57,38 +57,64 @@
     }
 
     // Two sections, Insights and Trivia, each in its own div.detailSectionContent.
+    // Headings and small labels in the languages most likely to be used; English otherwise.
+    var UI = {
+        en: { take: 'The quick take', trivia: 'Trivia', more: 'More', heads: 'Heads-up:', ai: 'AI summary', source: 'Source' },
+        sv: { take: 'Kort sagt', trivia: 'Trivia', more: 'Mer', heads: 'Bra att veta:', ai: 'AI-sammanfattning', source: 'Källa' },
+        da: { take: 'Kort fortalt', trivia: 'Trivia', more: 'Mere', heads: 'Godt at vide:', ai: 'AI-resumé', source: 'Kilde' },
+        nb: { take: 'Kort fortalt', trivia: 'Trivia', more: 'Mer', heads: 'Greit å vite:', ai: 'AI-sammendrag', source: 'Kilde' },
+        no: { take: 'Kort fortalt', trivia: 'Trivia', more: 'Mer', heads: 'Greit å vite:', ai: 'AI-sammendrag', source: 'Kilde' },
+        fi: { take: 'Lyhyesti', trivia: 'Tietoiskut', more: 'Lisää', heads: 'Hyvä tietää:', ai: 'Tekoälyn tiivistelmä', source: 'Lähde' },
+        de: { take: 'Kurz gesagt', trivia: 'Wissenswertes', more: 'Mehr', heads: 'Gut zu wissen:', ai: 'KI-Zusammenfassung', source: 'Quelle' },
+        nl: { take: 'In het kort', trivia: 'Weetjes', more: 'Meer', heads: 'Goed om te weten:', ai: 'AI-samenvatting', source: 'Bron' },
+        fr: { take: 'En bref', trivia: 'Anecdotes', more: 'Plus', heads: 'À savoir :', ai: 'Résumé par IA', source: 'Source' },
+        es: { take: 'En pocas palabras', trivia: 'Curiosidades', more: 'Más', heads: 'Ten en cuenta:', ai: 'Resumen por IA', source: 'Fuente' },
+        it: { take: 'In breve', trivia: 'Curiosità', more: 'Altro', heads: 'Da sapere:', ai: 'Riassunto IA', source: 'Fonte' },
+        pt: { take: 'Em resumo', trivia: 'Curiosidades', more: 'Mais', heads: 'Bom saber:', ai: 'Resumo por IA', source: 'Fonte' }
+    };
+
+    function uiText(lang) {
+        var l = String(lang || 'en').toLowerCase();
+        return UI[l] || UI[l.split('-')[0]] || UI.en;
+    }
+
+    function wantedLanguage() {
+        return document.documentElement.getAttribute('lang') || navigator.language || '';
+    }
+
     function render(data) {
+        var T = uiText(data.language);
         var insights = [];
         var labels = [].concat(data.labels || [], data.label ? String(data.label).split(',') : [])
             .map(function (l) { return String(l).trim(); }).filter(Boolean);
         // A tag such as "A cult classic" replaces "The quick take" as the heading.
         var heading = labels.length
             ? '<h2 class="sectionTitle mi-labelTitle">' + labels.map(function (l) { return esc(l.charAt(0).toUpperCase() + l.slice(1)); }).join(' \u00b7 ') + '</h2>'
-            : '<h2 class="sectionTitle">The quick take</h2>';
+            : '<h2 class="sectionTitle">' + esc(T.take) + '</h2>';
         if (data.mood) insights.push('<p class="mi-line tagline">' + esc(data.mood.charAt(0).toUpperCase() + data.mood.slice(1)) + '</p>');
         if (data.consensusShort && data.consensus) {
             insights.push('<p class="mi-consensus mi-consensusShort">' + esc(data.consensusShort) +
-                ' <button type="button" class="button-link mi-more">More</button></p>' +
+                ' <button type="button" class="button-link mi-more">' + esc(T.more) + '</button></p>' +
                 '<p class="mi-consensus mi-consensusLong" hidden>' + esc(data.consensus) + '</p>');
         } else if (data.consensus || data.consensusShort) {
             insights.push('<p class="mi-consensus">' + esc(data.consensus || data.consensusShort) + '</p>');
         }
-        if (data.headsup) insights.push('<p class="mi-line"><b>Heads-up:</b> ' + esc(data.headsup) + '</p>');
+        if (data.headsup) insights.push('<p class="mi-line"><b>' + esc(T.heads) + '</b> ' + esc(data.headsup) + '</p>');
 
         var items = (data.trivia || []).map(function (t) { return '<li>' + esc(t) + '</li>'; });
         if (data.awards) items.push('<li class="mi-awards">' + esc(data.awards) + '</li>');
         var hasTrivia = items.length > 0;
         var triviaSource = data.triviaSource && data.trivia && data.trivia.length
-            ? 'Source: <a href="' + esc(data.triviaSource) + '" target="_blank" rel="noopener">Wikipedia</a> (CC BY-SA)'
-            : 'AI summary';
+            ? esc(T.source) + ': <a href="' + esc(data.triviaSource) + '" target="_blank" rel="noopener">Wikipedia</a> (CC BY-SA)'
+            : esc(T.ai);
 
         var html = '';
         if (insights.length) {
             html += '<div class="detailSectionContent mi-insights">' + heading + insights.join('') +
-                '<p class="mi-source">AI summary</p></div>';
+                '<p class="mi-source">' + esc(T.ai) + '</p></div>';
         }
         if (hasTrivia) {
-            html += '<div class="detailSectionContent mi-triviaSection"><h2 class="sectionTitle">Trivia</h2><ul class="mi-trivia">' +
+            html += '<div class="detailSectionContent mi-triviaSection"><h2 class="sectionTitle">' + esc(T.trivia) + '</h2><ul class="mi-trivia">' +
                 items.join('') + '</ul>' +
                 '<p class="mi-source">' + triviaSource + '</p></div>';
         }
@@ -133,7 +159,7 @@
 
         config().then(function (cfg) {
             if (!cfg.showInWebUi) return;
-            var p = cache[id] || (cache[id] = fetch(url('MediaInsights/Items/' + id), { headers: auth() })
+            var p = cache[id] || (cache[id] = fetch(url('MediaInsights/Items/' + id + '?language=' + encodeURIComponent(wantedLanguage())), { headers: auth() })
                 .then(function (r) { log('item', id, r.status); return r.ok ? r.json() : null; })
                 .catch(function (e) { log('item', id, String(e)); return null; }));
             p.then(function (data) {

@@ -100,6 +100,19 @@ New versions then show up as updates in Jellyfin.
    console.anthropic.com.
 5. Run the scheduled task once, or wait for the nightly run.
 
+## Translations
+
+Put language codes in **Translations** (e.g. `sv, de`). New titles get every text
+in those languages from the same Claude call as the English, at the end of the
+reply, so nothing is researched twice. Titles written earlier, or before a
+language was added, are translated from their stored English texts in later runs
+(a small call without web search), only into the languages they lack.
+
+`GET /MediaInsights/Items/{itemId}` answers in the language asked for with
+`?language=sv`, else the first `Accept-Language`, else the library's metadata
+language, else English. The answer says which one it used in `language` and
+lists the rest in `languages`. The web UI asks for its own interface language.
+
 ## Batch API
 
 With **Use the Batch API** on, the scheduled task (nightly or started by hand)

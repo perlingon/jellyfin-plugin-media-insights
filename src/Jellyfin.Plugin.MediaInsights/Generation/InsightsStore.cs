@@ -243,6 +243,7 @@ public partial class InsightsStore
                 Awards = Child("awards"),
                 TriviaSource = (string?)el.Element("trivia")?.Attribute("source"),
                 Trivia = el.Element("trivia")?.Elements("item").Select(i => i.Value).Where(s => s.Length > 0).ToList() ?? new(),
+                Translations = ReadTranslations(el),
             };
         }
         catch (System.Xml.XmlException e)
@@ -250,6 +251,29 @@ public partial class InsightsStore
             _logger.LogWarning(e, "Broken <{Tag}> block in {Path}", BlockTag, path);
             return null;
         }
+    }
+
+    private static Dictionary<string, InsightsText>? ReadTranslations(XElement el)
+    {
+        var all = el.Elements("translation")
+            .Where(t => !string.IsNullOrEmpty((string?)t.Attribute("lang")))
+            .ToDictionary(
+                t => ((string)t.Attribute("lang")!).ToLowerInvariant(),
+                t =>
+                {
+                    string? C(string name) => t.Element(name)?.Value is { Length: > 0 } v ? v : null;
+                    return new InsightsText
+                    {
+                        Label = C("label"),
+                        Consensus = C("consensus"),
+                        ConsensusShort = C("consensusshort"),
+                        Mood = C("mood"),
+                        HeadsUp = C("headsup"),
+                        Awards = C("awards"),
+                        Trivia = t.Element("trivia")?.Elements("item").Select(i => i.Value).Where(s => s.Length > 0).ToList() ?? new(),
+                    };
+                });
+        return all.Count == 0 ? null : all;
     }
 
     private static string BuildBlock(Insights data)
@@ -288,6 +312,31 @@ public partial class InsightsStore
                 }
 
                 el.Add(trivia);
+            }
+
+            foreach (var (lang, t) in data.Translations ?? new())
+            {
+                var tr = new XElement("translation", new XAttribute("lang", lang));
+                void AddT(string name, string? value)
+                {
+                    if (!string.IsNullOrWhiteSpace(value))
+                    {
+                        tr.Add(new XElement(name, value));
+                    }
+                }
+
+                AddT("label", t.Label);
+                AddT("consensus", t.Consensus);
+                AddT("consensusshort", t.ConsensusShort);
+                AddT("mood", t.Mood);
+                AddT("headsup", t.HeadsUp);
+                AddT("awards", t.Awards);
+                if (t.Trivia.Count > 0)
+                {
+                    tr.Add(new XElement("trivia", t.Trivia.Select(x => new XElement("item", x))));
+                }
+
+                el.Add(tr);
             }
         }
 

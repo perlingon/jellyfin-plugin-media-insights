@@ -21,6 +21,9 @@ public class PendingBatch
     public DateTime Started { get; set; } = DateTime.UtcNow;
 
     public List<PreparedTitle> Titles { get; set; } = new();
+
+    /// <summary>Titles that only need translating, with the languages they lack.</summary>
+    public Dictionary<Guid, List<string>> Translate { get; set; } = new();
 }
 
 /// <summary>
@@ -35,11 +38,13 @@ public class BatchRunner
     private readonly ILibraryManager _libraryManager;
     private readonly InsightsGenerator _generator;
     private readonly ClaudeWriter _writer;
+    private readonly InsightsStore _store;
     private readonly ILogger<BatchRunner> _logger;
     private readonly string _statePath;
 
-    public BatchRunner(IApplicationPaths paths, ILibraryManager libraryManager, InsightsGenerator generator, ClaudeWriter writer, ILogger<BatchRunner> logger)
+    public BatchRunner(IApplicationPaths paths, ILibraryManager libraryManager, InsightsGenerator generator, ClaudeWriter writer, InsightsStore store, ILogger<BatchRunner> logger)
     {
+        _store = store;
         _libraryManager = libraryManager;
         _generator = generator;
         _writer = writer;
@@ -53,17 +58,22 @@ public class BatchRunner
     /// Finish a batch left from an earlier run, or start one for <paramref name="todo"/>.
     /// Cancelling only stops waiting; the batch keeps going and the next run collects it.
     /// </summary>
-    public async Task RunAsync(IReadOnlyList<BaseItem> todo, PluginConfiguration cfg, IProgress<double> progress, CancellationToken ct)
+    public async Task RunAsync(IReadOnlyList<BaseItem> todo, IReadOnlyList<BaseItem> translate, PluginConfiguration cfg, IProgress<double> progress, CancellationToken ct)
     {
         var state = Load();
         if (state is null)
         {
-            if (todo.Count == 0)
+            if (todo.Count + translate.Count == 0)
             {
                 return;
             }
 
             state = new PendingBatch();
+            foreach (var t in translate)
+            {
+                state.Translate[t.Id] = _generator.MissingLanguages(t);
+            }
+
             for (var i = 0; i < todo.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
@@ -80,7 +90,7 @@ public class BatchRunner
                 progress.Report(10.0 * (i + 1) / todo.Count);
             }
 
-            if (state.Titles.Count == 0)
+            if (state.Titles.Count + state.Translate.Count == 0)
             {
                 return;
             }
@@ -143,6 +153,13 @@ public class BatchRunner
             var requests = state.Titles
                 .Select(t => (t.ItemId.ToString("N"), ClaudeWriter.WriteRequest(t.Facts, InsightsGenerator.Candidates(t, cfg), t.Awards, cfg)))
                 .ToList();
+            foreach (var (id, langs) in state.Translate)
+            {
+                if (_libraryManager.GetItemById(id) is { } ti && _store.Read(ti) is { } english)
+                {
+                    requests.Add(("t" + id.ToString("N"), ClaudeWriter.TranslateRequest(english, langs, cfg)));
+                }
+            }
             state.BatchId = await SubmitAsync(requests, cfg, ct).ConfigureAwait(false);
             Save(state);
         }
@@ -151,6 +168,33 @@ public class BatchRunner
         int written = 0, failed = 0;
         await foreach (var r in ClaudeWriter.Client(cfg).Messages.Batches.ResultsStreaming(state.BatchId, cancellationToken: ct).ConfigureAwait(false))
         {
+            if (r.CustomID.StartsWith('t') && Guid.TryParseExact(r.CustomID[1..], "N", out var tid))
+            {
+                if (_libraryManager.GetItemById(tid) is { } ti && _store.Read(ti) is { } english)
+                {
+                    if (r.Result.TryPickSucceeded(out var tok))
+                    {
+                        try
+                        {
+                            _generator.SaveTranslations(ti, english, ClaudeWriter.ParseTranslate(tok.Message));
+                            written++;
+                        }
+                        catch (Exception e) when (e is InvalidOperationException or JsonException)
+                        {
+                            _logger.LogWarning("{Name}: not translated: {Error}", ti.Name, e.Message);
+                            failed++;
+                        }
+                    }
+                    else
+                    {
+                        _logger.LogWarning("{Name}: not translated: {Error}", ti.Name, Describe(r.Result));
+                        failed++;
+                    }
+                }
+
+                continue;
+            }
+
             if (!byId.TryGetValue(r.CustomID, out var t) || _libraryManager.GetItemById(t.ItemId) is not { } item)
             {
                 continue;

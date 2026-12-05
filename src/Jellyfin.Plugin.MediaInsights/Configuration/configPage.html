@@ -37,6 +37,12 @@
                     <div class="fieldDescription">Higher effort writes more carefully and costs more.</div>
                 </div>
 
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="Languages">Translations</label>
+                    <input id="Languages" name="Languages" type="text" is="emby-input" placeholder="sv, de" />
+                    <div class="fieldDescription">Language codes to translate the texts into besides English, separated by commas, e.g. <code>sv, de, fr</code>. New titles get them in the same call as the English. Titles already written are translated from their English texts in later runs, only into the languages they lack. Apps get the language they ask for (<code>?language=sv</code>), else the one the browser or app sends, else the library's metadata language, else English.</div>
+                </div>
+
                 <h3>Titles</h3>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="EnableMovies" type="checkbox" is="emby-checkbox" /><span>Films</span></label>
@@ -112,7 +118,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
     <script type="text/javascript">
         (function () {
             var pluginId = '6f0c3a1e-8d2b-4b7a-9c55-2e4f1d7a9b31';
-            var text = ['ApiKey', 'Model', 'Effort'];
+            var text = ['ApiKey', 'Model', 'Effort', 'Languages'];
             var numbers = ['TitlesPerRun', 'RetryUnknownDays', 'TriviaMaxWords',
                 'BoostHiddenDetail', 'BoostTheme', 'BoostOnScreen', 'BoostCraft', 'BoostProduction',
                 'BoostFranchise', 'BoostOffScreen', 'TriviaProminentBoost'];

@@ -200,23 +200,163 @@ public class ClaudeWriter
             .ToList();
     }
 
-    private static readonly object OutputSchema = new
+    private static readonly string[] TextFields = { "label", "consensus", "consensus_short", "mood", "headsup", "awards", "trivia" };
+
+    private static object TextSchema() => new
     {
         type = "object",
         properties = new
         {
-            skip = new { type = "string", @enum = new[] { string.Empty, "negative", "unknown" }, description = "Empty string unless the title should be skipped." },
-            label = new { type = "string", @enum = new[] { string.Empty }.Concat(Insights.Labels).ToArray() },
+            label = new { type = "string", description = "The tag translated as a short headline; empty string when there is no tag." },
             consensus = new { type = "string" },
             consensus_short = new { type = "string" },
             mood = new { type = "string" },
-            headsup = new { type = "string", description = "Empty string when not needed." },
+            headsup = new { type = "string" },
+            awards = new { type = "string" },
             trivia = new { type = "array", items = new { type = "string" } },
-            awards = new { type = "string", description = "Empty string when nothing notable." },
         },
-        required = new[] { "skip", "label", "consensus", "consensus_short", "mood", "headsup", "trivia", "awards" },
+        required = TextFields,
         additionalProperties = false,
     };
+
+    private static object TranslationsSchema(IReadOnlyList<string> languages) => new
+    {
+        type = "object",
+        properties = languages.ToDictionary(l => l, _ => TextSchema()),
+        required = languages.ToArray(),
+        additionalProperties = false,
+    };
+
+    private static object OutputSchema(IReadOnlyList<string> languages)
+    {
+        var properties = new Dictionary<string, object>
+        {
+            ["skip"] = new { type = "string", @enum = new[] { string.Empty, "negative", "unknown" }, description = "Empty string unless the title should be skipped." },
+            ["label"] = new { type = "string", @enum = new[] { string.Empty }.Concat(Insights.Labels).ToArray() },
+            ["consensus"] = new { type = "string" },
+            ["consensus_short"] = new { type = "string" },
+            ["mood"] = new { type = "string" },
+            ["headsup"] = new { type = "string", description = "Empty string when not needed." },
+            ["trivia"] = new { type = "array", items = new { type = "string" } },
+            ["awards"] = new { type = "string", description = "Empty string when nothing notable." },
+        };
+        if (languages.Count > 0)
+        {
+            properties["translations"] = TranslationsSchema(languages);
+        }
+
+        return new
+        {
+            type = "object",
+            properties,
+            required = properties.Keys.ToArray(),
+            additionalProperties = false,
+        };
+    }
+
+    internal static string LanguageNames(IEnumerable<string> languages) => string.Join(", ", languages.Select(l =>
+    {
+        try
+        {
+            return $"{l} ({System.Globalization.CultureInfo.GetCultureInfo(l).EnglishName})";
+        }
+        catch (System.Globalization.CultureNotFoundException)
+        {
+            return l;
+        }
+    }));
+
+    private static Dictionary<string, InsightsText>? ParseTranslations(JsonElement root)
+    {
+        if (!root.TryGetProperty("translations", out var tr) || tr.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var all = new Dictionary<string, InsightsText>();
+        foreach (var lang in tr.EnumerateObject())
+        {
+            var t = lang.Value;
+            string? S(string name) => t.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } x ? x.Trim() : null;
+            all[lang.Name.ToLowerInvariant()] = new InsightsText
+            {
+                Label = S("label"),
+                Consensus = S("consensus"),
+                ConsensusShort = S("consensus_short"),
+                Mood = S("mood"),
+                HeadsUp = S("headsup"),
+                Awards = S("awards"),
+                Trivia = t.TryGetProperty("trivia", out var tv) && tv.ValueKind == JsonValueKind.Array
+                    ? tv.EnumerateArray().Select(e => e.GetString()?.Trim() ?? string.Empty).Where(x => x.Length > 0).ToList()
+                    : new(),
+            };
+        }
+
+        return all.Count == 0 ? null : all;
+    }
+
+    /// <summary>
+    /// Translate texts already written in English into the given languages.
+    /// Used for titles written before a language was added.
+    /// </summary>
+    public static ClaudeRequest TranslateRequest(Insights english, IReadOnlyList<string> languages, PluginConfiguration cfg)
+    {
+        var source = new Dictionary<string, object?>
+        {
+            ["label"] = english.Label ?? string.Empty,
+            ["consensus"] = english.Consensus ?? string.Empty,
+            ["consensus_short"] = english.ConsensusShort ?? string.Empty,
+            ["mood"] = english.Mood ?? string.Empty,
+            ["headsup"] = english.HeadsUp ?? string.Empty,
+            ["awards"] = english.Awards ?? string.Empty,
+            ["trivia"] = english.Trivia,
+        };
+        var prompt = $"Translate these texts about the {(english.Title is null ? "title" : $"title \"{english.Title}\"")} into: {LanguageNames(languages)}. "
+            + "They appear on a media app's detail page. Write natural, idiomatic text in each language, as a native film writer would, "
+            + "not word for word. Keep names and titles as they are commonly known in that language. "
+            + "The label is a short editorial headline; translate it as one. Keep empty strings empty and keep the trivia in the same order. "
+            + "Reply with the JSON object only.\n\n" + JsonSerializer.Serialize(source, Indented);
+        return new ClaudeRequest
+        {
+            Model = cfg.Model,
+            Messages = [new UserMessageParam { Content = prompt }],
+            Output = new OutputConfig
+            {
+                Effort = Effort.Low,
+                Format = new JsonOutputFormat
+                {
+                    Schema = Schema(new
+                    {
+                        type = "object",
+                        properties = new { translations = TranslationsSchema(languages) },
+                        required = new[] { "translations" },
+                        additionalProperties = false,
+                    }),
+                },
+            },
+        };
+    }
+
+    /// <summary>Read the translations out of a <see cref="TranslateRequest"/> reply.</summary>
+    public static Dictionary<string, InsightsText> ParseTranslate(Message resp)
+    {
+        if (resp.StopReason != StopReason.EndTurn)
+        {
+            throw new InvalidOperationException($"Translating stopped early: {resp.StopReason}");
+        }
+
+        var text = resp.Content.Select(b => b.Value).OfType<TextBlock>().LastOrDefault()?.Text
+            ?? throw new InvalidOperationException("No text in Claude's reply.");
+        using var doc = JsonDocument.Parse(text);
+        return ParseTranslations(doc.RootElement) ?? new();
+    }
+
+    /// <summary>Translate one title right away.</summary>
+    public async Task<Dictionary<string, InsightsText>> TranslateAsync(Insights english, IReadOnlyList<string> languages, PluginConfiguration cfg, CancellationToken ct)
+    {
+        var resp = await Client(cfg).Messages.Create(TranslateRequest(english, languages, cfg).ToCreateParams(), cancellationToken: ct).ConfigureAwait(false);
+        return ParseTranslate(resp);
+    }
 
     /// <summary>Write the texts for one title following brief.md.</summary>
     public async Task<Insights> WriteAsync(
@@ -274,8 +414,11 @@ public class ClaudeWriter
     private static ClaudeRequest WriteRequest(Dictionary<string, object?> payload, PluginConfiguration cfg)
     {
         var type = payload["type"];
+        var languages = Insights.ParseLanguages(cfg.Languages);
         var prompt = $"Write the detail-page texts for this {type}. Use web search to check how critics "
-            + "received it unless you know it well. Reply with the JSON object only.\n\n"
+            + "received it unless you know it well. "
+            + (languages.Count > 0 ? $"Also give every text in these languages under \"translations\": {LanguageNames(languages)}. " : string.Empty)
+            + "Reply with the JSON object only.\n\n"
             + JsonSerializer.Serialize(payload, Indented);
         return new ClaudeRequest
         {
@@ -286,7 +429,7 @@ public class ClaudeWriter
             Output = new OutputConfig
             {
                 Effort = ParseEffort(cfg.Effort),
-                Format = new JsonOutputFormat { Schema = Schema(OutputSchema) },
+                Format = new JsonOutputFormat { Schema = Schema(OutputSchema(languages)) },
             },
         };
     }
@@ -351,6 +494,7 @@ public class ClaudeWriter
             HeadsUp = Str("headsup"),
             Awards = Str("awards"),
             Trivia = Trivia.CheckFinal(triviaOut, cfg),
+            Translations = ParseTranslations(root),
         };
     }
 }

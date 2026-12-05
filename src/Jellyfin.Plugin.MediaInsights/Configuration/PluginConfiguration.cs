@@ -15,6 +15,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Show the insights on detail pages in the Jellyfin web client (needs the File Transformation plugin).</summary>
     public bool ShowInWebUi { get; set; } = true;
 
+    /// <summary>Languages to translate the texts into besides English, e.g. "sv, de".</summary>
+    public string Languages { get; set; } = string.Empty;
+
     /// <summary>
     /// Run the "Generate media insights" task through the Message Batches API:
     /// about half the price, results within 24 hours (usually much sooner).
