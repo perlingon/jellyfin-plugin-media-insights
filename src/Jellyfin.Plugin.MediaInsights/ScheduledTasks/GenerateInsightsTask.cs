@@ -85,8 +85,19 @@ public class GenerateInsightsTask : IScheduledTask
         var perRun = Math.Max(1, cfg.TitlesPerRun);
         var todo = items.Where(_generator.NeedsWork).Take(perRun).ToList();
         var fill = new List<FillJob>();
+        _logger.LogInformation(
+            "Media Insights: run started, {Items} titles in the library, {New} new to write this run{Pending}",
+            items.Count,
+            todo.Count,
+            _batch.HasPending ? "; a batch from an earlier run is finished first" : string.Empty);
         if (todo.Count < perRun && !_batch.HasPending)
         {
+            var needFill = items.Count(i => !todo.Contains(i) && _generator.NeedsFill(i));
+            if (needFill > 0)
+            {
+                _logger.LogInformation("Media Insights: {Count} written titles lack a plot, a language, a localized title or tagline; looking them up (Wikidata, OMDb, TMDb)", needFill);
+            }
+
             // Titles written earlier that lack something added since (a plot, a language,
             // a localized title or tagline). Lookups that need no Claude are done here and
             // don't count against the titles per run.

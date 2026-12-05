@@ -170,6 +170,13 @@ public class InsightsGenerator
         if (changed)
         {
             _store.Write(item, existing, cfg.WriteToNfo);
+            _logger.LogInformation(
+                "{Name} ({Year}): looked up{Titles}{Taglines}{Plot}",
+                item.Name,
+                item.ProductionYear,
+                titleLangs.Count > 0 ? $" titles ({(existing.Titles is { Count: > 0 } t ? string.Join(", ", t.Select(x => x.Key + ": " + x.Value)) : "none found")})" : string.Empty,
+                existing.Taglines is { Count: > 0 } tl ? $", taglines ({string.Join(", ", tl.Keys)})" : string.Empty,
+                existing.PlotSource == "omdb" ? ", OMDb plot" : string.Empty);
         }
 
         var job = new FillJob
