@@ -8,6 +8,14 @@
     "category": "Metadata",
     "versions": [
       {
+        "version": "1.4.1.7",
+        "changelog": "Raise max_tokens to 32000 (writes with translations and plots could run out)",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.4.1.7/MediaInsights_1.4.1.7_jellyfin-12.zip",
+        "checksum": "c5e89997be616d5a14726e43cfbde973",
+        "timestamp": "2026-12-05T22:11:40Z"
+      },
+      {
         "version": "1.4.1.6",
         "changelog": "Titles differing only in punctuation, case or accents count as the same",
         "targetAbi": "12.0.0.0",
