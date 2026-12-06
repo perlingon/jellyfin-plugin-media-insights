@@ -8,6 +8,14 @@
     "category": "Metadata",
     "versions": [
       {
+        "version": "1.4.6.0",
+        "changelog": "Give poorly reviewed titles a plot and trivia",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.4.6.0/MediaInsights_1.4.6.0_jellyfin-12.zip",
+        "checksum": "9ff1db0444b87d8ddcb24bcd621132ec",
+        "timestamp": "2026-12-06T01:44:09Z"
+      },
+      {
         "version": "1.4.5.0",
         "changelog": "Limit \"A hidden gem\" to titles with few IMDb votes",
         "targetAbi": "12.0.0.0",
