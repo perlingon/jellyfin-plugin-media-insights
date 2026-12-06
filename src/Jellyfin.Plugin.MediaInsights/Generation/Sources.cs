@@ -525,8 +525,9 @@ public partial class Sources
     /// OMDb's short and long plot, looked up by IMDb id (exact, unlike a title and
     /// year search). Nulls when OMDb doesn't know the title or has no plot.
     /// </summary>
-    public async Task<(string? Short, string? Long)> OmdbPlotsAsync(string imdbId, string apiKey, CancellationToken ct)
+    public async Task<(string? Short, string? Long, int? Votes)> OmdbPlotsAsync(string imdbId, string apiKey, CancellationToken ct)
     {
+        int? votes = null;
         async Task<string?> Plot(string kind)
         {
             var url = $"https://www.omdbapi.com/?i={Clean(imdbId)}&plot={kind}&r=json&apikey={Uri.EscapeDataString(apiKey.Trim())}";
@@ -543,14 +544,32 @@ public partial class Sources
                 throw new HttpRequestException("OMDb: " + error);
             }
 
+            votes ??= ParseVotes(data?["imdbVotes"]?.ToString());
             var plot = data?["Plot"]?.ToString();
             return string.IsNullOrWhiteSpace(plot) || plot == "N/A" ? null : System.Net.WebUtility.HtmlDecode(plot.Trim());
         }
 
         var shortPlot = await Plot("short").ConfigureAwait(false);
         var longPlot = await Plot("full").ConfigureAwait(false);
-        return (shortPlot, longPlot);
+        return (shortPlot, longPlot, votes);
     }
+
+    /// <summary>The number of IMDb votes, from OMDb, or null when unknown.</summary>
+    public async Task<int?> OmdbVotesAsync(string imdbId, string apiKey, CancellationToken ct)
+    {
+        var url = $"https://www.omdbapi.com/?i={Clean(imdbId)}&r=json&apikey={Uri.EscapeDataString(apiKey.Trim())}";
+        var data = await GetJsonAsync(url, "application/json", ct, allowErrorBody: true).ConfigureAwait(false);
+        if (data?["Response"]?.ToString() == "False")
+        {
+            var error = data["Error"]?.ToString() ?? "unknown error";
+            return error.Contains("not found", StringComparison.OrdinalIgnoreCase) ? null : throw new HttpRequestException("OMDb: " + error);
+        }
+
+        return ParseVotes(data?["imdbVotes"]?.ToString());
+    }
+
+    internal static int? ParseVotes(string? votes) =>
+        int.TryParse((votes ?? string.Empty).Replace(",", string.Empty, StringComparison.Ordinal), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
 
     /// <summary>
     /// The title's taglines from TMDb's translations, keyed by the wanted language

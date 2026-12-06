@@ -99,6 +99,31 @@ public class Insights
     [JsonPropertyName("skip")]
     public string? Skip { get; set; }
 
+    /// <summary>IMDb votes (from OMDb) when the texts were written; how widely seen the title is.</summary>
+    [JsonPropertyName("imdbVotes")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? ImdbVotes { get; set; }
+
+    /// <summary>
+    /// "A hidden gem" needs few viewers: drop the tag when IMDb has at least
+    /// <paramref name="maxVotes"/> votes. Returns true when the tag was dropped.
+    /// </summary>
+    public bool ApplyHiddenGemLimit(int maxVotes)
+    {
+        if (maxVotes <= 0 || Label != "A hidden gem" || ImdbVotes is not { } votes || votes < maxVotes)
+        {
+            return false;
+        }
+
+        Label = null;
+        foreach (var t in Translations?.Values ?? Enumerable.Empty<InsightsText>())
+        {
+            t.Label = null;
+        }
+
+        return true;
+    }
+
     /// <summary>Headline tag: one of <see cref="Labels"/>, or null.</summary>
     [JsonPropertyName("consensusLabel")]
     public string? Label { get; set; }

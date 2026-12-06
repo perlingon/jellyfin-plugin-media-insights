@@ -170,7 +170,7 @@ public class BatchRunner
         if (state.BatchId is null)
         {
             var requests = state.Titles
-                .Select(t => (t.ItemId.ToString("N"), ClaudeWriter.WriteRequest(t.Facts, InsightsGenerator.Candidates(t, cfg), t.Awards, cfg, t.OmdbShort, t.OmdbLong)))
+                .Select(t => (t.ItemId.ToString("N"), ClaudeWriter.WriteRequest(t.Facts, InsightsGenerator.Candidates(t, cfg), t.Awards, cfg, t.OmdbShort, t.OmdbLong, t.ImdbVotes)))
                 .ToList();
             foreach (var job in state.Fill)
             {
@@ -269,7 +269,7 @@ public class BatchRunner
                 if (resp.StopReason == StopReason.PauseTurn)
                 {
                     // Rare: a long web search paused. Finish this one right away.
-                    var request = ClaudeWriter.WriteRequest(t.Facts, InsightsGenerator.Candidates(t, cfg), t.Awards, cfg, t.OmdbShort, t.OmdbLong);
+                    var request = ClaudeWriter.WriteRequest(t.Facts, InsightsGenerator.Candidates(t, cfg), t.Awards, cfg, t.OmdbShort, t.OmdbLong, t.ImdbVotes);
                     resp = await _writer.ContinuePausedAsync(request, resp, cfg, ct).ConfigureAwait(false);
                 }
 

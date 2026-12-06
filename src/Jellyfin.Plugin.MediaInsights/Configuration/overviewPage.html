@@ -100,6 +100,7 @@
                         ['Overview', overview],
                         ['Trivia from Wikipedia', onOff(c.FetchWikipediaTrivia) + (c.FetchWikipediaTrivia ? ', at most ' + c.TriviaMaxWords + ' words each' : '')],
                         ['Awards from Wikidata', onOff(c.FetchWikidataAwards)],
+                        ['Hidden gem limit', c.HiddenGemMaxVotes > 0 ? (c.OmdbApiKey ? 'Under ' + c.HiddenGemMaxVotes + ' IMDb votes' : 'Under ' + c.HiddenGemMaxVotes + ' IMDb votes, but no OMDb key') : 'Off'],
                         ['Little-known titles retried after', c.RetryUnknownDays + ' days'],
                         ['Written to .nfo files', onOff(c.WriteToNfo)],
                         ['Shown in the web UI', webUi]

@@ -66,6 +66,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Fetch won and nominated awards from Wikidata.</summary>
     public bool FetchWikidataAwards { get; set; } = true;
 
+    /// <summary>"A hidden gem" only for titles with fewer IMDb votes than this (needs an OMDb key); 0 = no limit.</summary>
+    public int HiddenGemMaxVotes { get; set; } = 25000;
+
     /// <summary>Titles Claude didn't know are retried after this many days.</summary>
     public int RetryUnknownDays { get; set; } = 30;
 

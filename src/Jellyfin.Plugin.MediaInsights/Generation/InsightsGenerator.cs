@@ -90,8 +90,14 @@ public class InsightsGenerator
                 || (cfg.FetchPlots && existing.PlotShort is not null && t.PlotShort is null))
             || wanted.Any(l => existing.TitlesChecked is null || !existing.TitlesChecked.Contains(l))
             || (wanted.Count > 0 && existing.OriginalLanguages is null)
-            || TaglineLanguages(item, existing, cfg).Count > 0;
+            || TaglineLanguages(item, existing, cfg).Count > 0
+            || NeedsVotes(item, existing, cfg);
     }
+
+    /// <summary>A hidden gem written before the vote limit: its IMDb votes are looked up once.</summary>
+    private static bool NeedsVotes(BaseItem item, Insights existing, PluginConfiguration cfg) =>
+        cfg.HiddenGemMaxVotes > 0 && existing.Label == "A hidden gem" && existing.ImdbVotes is null
+        && !string.IsNullOrWhiteSpace(cfg.OmdbApiKey) && !string.IsNullOrEmpty(item.GetProviderId(MetadataProvider.Imdb));
 
     /// <summary>Languages to look up taglines for on TMDb (needs a TMDb key and id).</summary>
     private static List<string> TaglineLanguages(BaseItem item, Insights existing, PluginConfiguration cfg) =>
@@ -161,7 +167,8 @@ public class InsightsGenerator
 
         if (cfg.FetchPlots && existing.PlotSource is null && !string.IsNullOrWhiteSpace(cfg.OmdbApiKey) && ids.Imdb is { Length: > 0 } imdb)
         {
-            var (shortPlot, longPlot) = await _sources.OmdbPlotsAsync(imdb, cfg.OmdbApiKey, ct).ConfigureAwait(false);
+            var (shortPlot, longPlot, votes) = await _sources.OmdbPlotsAsync(imdb, cfg.OmdbApiKey, ct).ConfigureAwait(false);
+            existing.ImdbVotes = votes ?? existing.ImdbVotes;
             if (shortPlot is not null || longPlot is not null)
             {
                 var tmdbOverview = await TmdbOverviewAsync(item, existing.OriginalOverview, cfg, ct).ConfigureAwait(false);
@@ -170,6 +177,19 @@ public class InsightsGenerator
                 existing.PlotSource = "omdb";
                 changed = true;
             }
+        }
+
+        if (NeedsVotes(item, existing, cfg))
+        {
+            // 0 when OMDb doesn't know the title, so it isn't looked up again.
+            existing.ImdbVotes = await _sources.OmdbVotesAsync(item.GetProviderId(MetadataProvider.Imdb)!, cfg.OmdbApiKey, ct).ConfigureAwait(false) ?? 0;
+            changed = true;
+        }
+
+        if (existing.ApplyHiddenGemLimit(cfg.HiddenGemMaxVotes))
+        {
+            _logger.LogInformation("{Name} ({Year}): no longer tagged a hidden gem ({Votes} IMDb votes)", item.Name, item.ProductionYear, existing.ImdbVotes);
+            changed = true;
         }
 
         if (changed)
@@ -436,7 +456,7 @@ public class InsightsGenerator
             }
         }
 
-        var result = await _writer.WriteAsync(prepared.Facts, Candidates(prepared, cfg), prepared.Awards, cfg, ct, prepared.OmdbShort, prepared.OmdbLong).ConfigureAwait(false);
+        var result = await _writer.WriteAsync(prepared.Facts, Candidates(prepared, cfg), prepared.Awards, cfg, ct, prepared.OmdbShort, prepared.OmdbLong, prepared.ImdbVotes).ConfigureAwait(false);
         var saved = Save(item, prepared, result, cfg);
         await SyncOverviewAsync(item, saved, ct).ConfigureAwait(false);
         return saved;
@@ -540,7 +560,7 @@ public class InsightsGenerator
         {
             try
             {
-                (p.OmdbShort, p.OmdbLong) = await _sources.OmdbPlotsAsync(imdb, cfg.OmdbApiKey, ct).ConfigureAwait(false);
+                (p.OmdbShort, p.OmdbLong, p.ImdbVotes) = await _sources.OmdbPlotsAsync(imdb, cfg.OmdbApiKey, ct).ConfigureAwait(false);
                 if (p.OmdbShort is not null || p.OmdbLong is not null)
                 {
                     // Sometimes TMDb's overview is the shorter one; the short plot is the shortest of the two.
@@ -618,6 +638,12 @@ public class InsightsGenerator
                 result.TaglinesChecked = p.TaglinesChecked;
             }
 
+            result.ImdbVotes = p.ImdbVotes;
+            if (result.ApplyHiddenGemLimit(cfg.HiddenGemMaxVotes))
+            {
+                _logger.LogInformation("{Name}: not tagged a hidden gem ({Votes} IMDb votes)", p.Name, p.ImdbVotes);
+            }
+
             // A rewrite keeps the overview Jellyfin had before the plugin replaced it.
             result.OriginalOverview ??= _store.Read(item)?.OriginalOverview;
         }
@@ -657,6 +683,9 @@ public class PreparedTitle
 
     /// <summary>OMDb's full plot, when it has one.</summary>
     public string? OmdbLong { get; set; }
+
+    /// <summary>IMDb votes from OMDb, when known.</summary>
+    public int? ImdbVotes { get; set; }
 
     /// <summary>The title in other languages, from Wikidata.</summary>
     public Dictionary<string, string>? Titles { get; set; }

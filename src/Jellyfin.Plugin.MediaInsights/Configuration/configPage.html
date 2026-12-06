@@ -88,6 +88,11 @@
                     <div class="fieldDescription">Newest titles first. The rest is picked up on the next run.</div>
                 </div>
                 <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="HiddenGemMaxVotes">"A hidden gem" only below this many IMDb votes</label>
+                    <input id="HiddenGemMaxVotes" type="number" min="0" step="1000" is="emby-input" />
+                    <div class="fieldDescription">Needs the OMDb key. Titles tagged earlier are checked in the next run, without rewriting. 0 turns the limit off.</div>
+                </div>
+                <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="RetryUnknownDays">Retry unknown titles after (days)</label>
                     <input id="RetryUnknownDays" type="number" min="0" is="emby-input" />
                     <div class="fieldDescription">0 retries them all on the next run. Each retry costs a Claude call, so set it back afterwards.</div>
@@ -152,7 +157,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
         (function () {
             var pluginId = '6f0c3a1e-8d2b-4b7a-9c55-2e4f1d7a9b31';
             var text = ['ApiKey', 'Model', 'Effort', 'Languages', 'TmdbApiKey', 'OmdbApiKey', 'OverviewMode'];
-            var numbers = ['TitlesPerRun', 'RetryUnknownDays', 'TriviaMaxWords',
+            var numbers = ['TitlesPerRun', 'HiddenGemMaxVotes', 'RetryUnknownDays', 'TriviaMaxWords',
                 'BoostHiddenDetail', 'BoostTheme', 'BoostOnScreen', 'BoostCraft', 'BoostProduction',
                 'BoostFranchise', 'BoostOffScreen', 'TriviaProminentBoost'];
             var checks = ['EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'ShowInWebUi', 'UpgradeOldTexts', 'UseBatchApi', 'FetchPlots', 'OriginalTitleForOwnLanguages', 'LocalizedTitleAsMain'];

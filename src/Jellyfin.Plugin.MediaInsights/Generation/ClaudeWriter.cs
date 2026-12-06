@@ -545,9 +545,10 @@ public class ClaudeWriter
         PluginConfiguration cfg,
         CancellationToken ct,
         string? omdbShort = null,
-        string? omdbLong = null)
+        string? omdbLong = null,
+        int? imdbVotes = null)
     {
-        var request = WriteRequest(facts, trivia, awards, cfg, omdbShort, omdbLong);
+        var request = WriteRequest(facts, trivia, awards, cfg, omdbShort, omdbLong, imdbVotes);
         var resp = await Client(cfg).Messages.Create(request.ToCreateParams(), cancellationToken: ct).ConfigureAwait(false);
         resp = await ContinuePausedAsync(request, resp, cfg, ct).ConfigureAwait(false);
         return ParseWrite(resp, cfg);
@@ -560,7 +561,8 @@ public class ClaudeWriter
         IReadOnlyList<AwardRow>? awards,
         PluginConfiguration cfg,
         string? omdbShort = null,
-        string? omdbLong = null)
+        string? omdbLong = null,
+        int? imdbVotes = null)
     {
         var payload = new Dictionary<string, object?>
         {
@@ -596,6 +598,15 @@ public class ClaudeWriter
             payload["omdb_plot"] = omdbShort is null && omdbLong is null
                 ? "not available"
                 : new Dictionary<string, string?> { ["short"] = omdbShort ?? omdbLong, ["long"] = omdbLong ?? omdbShort };
+        }
+
+        if (imdbVotes is { } votes)
+        {
+            payload["imdb_votes"] = votes;
+            if (cfg.HiddenGemMaxVotes > 0 && votes >= cfg.HiddenGemMaxVotes)
+            {
+                payload["not_a_hidden_gem"] = $"{votes} IMDb votes is too widely seen for \"A hidden gem\" (the limit is {cfg.HiddenGemMaxVotes}).";
+            }
         }
 
         return WriteRequest(payload, cfg);
