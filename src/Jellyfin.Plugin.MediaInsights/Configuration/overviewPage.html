@@ -54,6 +54,16 @@
                         html += '<table style="border-collapse:collapse;margin-top:1em"><tr><th ' + left + '>Tag</th><th ' + cell + '>Titles</th></tr>' +
                             tags.map(function (t) { return '<tr><td ' + left + '>' + esc(t) + '</td><td ' + cell + '>' + s.tags[t] + '</td></tr>'; }).join('') + '</table>';
                     }
+                    var langs = Object.keys(s.languages || {});
+                    if (langs.length) {
+                        var written = s.films.done + s.series.done;
+                        var lrows = [['Translated texts', 'texts'], ['Translated plot', 'plot'], ['Localized title (Wikidata)', 'title'], ['Localized tagline (TMDb)', 'tagline']];
+                        html += '<p style="margin:1.5em 0 .3em">Translations, of ' + written + ' written titles:</p>' +
+                            '<table style="border-collapse:collapse"><tr><th></th>' + langs.map(function (l) { return '<th ' + cell + '>' + esc(l) + '</th>'; }).join('') + '</tr>' +
+                            lrows.map(function (r) {
+                                return '<tr><td style="padding:.2em 1.5em .2em 0">' + r[0] + '</td>' + langs.map(function (l) { return '<td ' + cell + '>' + s.languages[l][r[1]] + '</td>'; }).join('') + '</tr>';
+                            }).join('') + '</table>';
+                    }
                     if (s.lastGenerated) {
                         html += '<p>Last written: ' + new Date(s.lastGenerated).toLocaleString() + '</p>';
                     }

@@ -34,6 +34,10 @@ public class InsightsController : ControllerBase
     public ContentResult GetStats()
     {
         var stats = new InsightsStats();
+        foreach (var lang in Insights.ParseLanguages(Plugin.Instance?.Configuration.Languages))
+        {
+            stats.Languages[lang] = new LanguageStats();
+        }
         var items = _libraryManager.GetItemList(new MediaBrowser.Controller.Entities.InternalItemsQuery
         {
             IncludeItemTypes = new[] { Jellyfin.Data.Enums.BaseItemKind.Movie, Jellyfin.Data.Enums.BaseItemKind.Series },

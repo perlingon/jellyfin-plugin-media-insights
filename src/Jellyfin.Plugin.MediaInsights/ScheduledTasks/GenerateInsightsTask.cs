@@ -84,16 +84,25 @@ public class GenerateInsightsTask : IScheduledTask
 
         var perRun = Math.Max(1, cfg.TitlesPerRun);
         var todo = items.Where(_generator.NeedsWork).Take(perRun).ToList();
+        var newCount = todo.Count;
+        if (todo.Count < perRun && cfg.UpgradeOldTexts && !_batch.HasPending)
+        {
+            // Leftover slots first rewrite titles from an older format; the rewrite also
+            // brings the plot, languages and titles, so they need no fill of their own.
+            todo.AddRange(items.Where(i => !todo.Contains(i) && _generator.NeedsUpgrade(i)).Take(perRun - todo.Count));
+        }
+
         var fill = new List<FillJob>();
         var lookupShare = 0.0;
         _logger.LogInformation(
-            "Media Insights: run started, {Items} titles in the library, {New} new to write this run{Pending}",
+            "Media Insights: run started, {Items} titles in the library, {New} new and {Old} older ones to write this run{Pending}",
             items.Count,
-            todo.Count,
+            newCount,
+            todo.Count - newCount,
             _batch.HasPending ? "; a batch from an earlier run is finished first" : string.Empty);
         if (todo.Count < perRun && !_batch.HasPending)
         {
-            var candidates = items.Where(i => !todo.Contains(i) && _generator.NeedsFill(i)).ToList();
+            var candidates = items.Where(i => !todo.Contains(i) && !_generator.NeedsUpgrade(i) && _generator.NeedsFill(i)).ToList();
             var needFill = candidates.Count;
             if (needFill > 0)
             {
@@ -147,13 +156,6 @@ public class GenerateInsightsTask : IScheduledTask
 
         progress.Report(lookupShare);
         var rest = new ScaledProgress(progress, lookupShare, 100 - lookupShare);
-
-        if (todo.Count + fill.Count < perRun && cfg.UpgradeOldTexts)
-        {
-            // New titles first; leftover slots rewrite titles from an older format.
-            var filled = fill.Select(f => f.ItemId).ToHashSet();
-            todo.AddRange(items.Where(i => !filled.Contains(i.Id) && !todo.Contains(i) && _generator.NeedsUpgrade(i)).Take(perRun - todo.Count - fill.Count));
-        }
 
         if (cfg.UseBatchApi || _batch.HasPending)
         {
