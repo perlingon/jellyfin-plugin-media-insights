@@ -8,6 +8,14 @@
     "category": "Metadata",
     "versions": [
       {
+        "version": "1.4.4.1",
+        "changelog": "Look up taglines when writing a title",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.4.4.1/MediaInsights_1.4.4.1_jellyfin-12.zip",
+        "checksum": "2bd3715d76123b8a430e12292712c295",
+        "timestamp": "2026-12-06T01:01:43Z"
+      },
+      {
         "version": "1.4.4.0",
         "changelog": "Rewrite older titles before fills; translation stats per language",
         "targetAbi": "12.0.0.0",
