@@ -21,7 +21,8 @@ Write everything **in your own words**. Never quote or copy Rotten Tomatoes, IMD
   - tense and gripping
   - light escape
   - popcorn and switching your brain off
-  For series, a hint at the format is welcome ("light escape, one episode at a time").
+  Pick the base that truly fits: `light escape` is for comedies and feel-good titles, not for dark dramas, horror or crime. Then add a short second part that is specific to this title, like the examples below ("Perfect when you need cheering up", "Big screen, loud sound, full attention"), never a stock phrase.
+  For series, mention the format only when it says something particular (a miniseries for one weekend, ten-minute episodes, a sketch or panel show to dip into anywhere, a long-running procedural). Never write "one episode at a time": it fits every series and says nothing.
 - **Heads-up** (only when needed): one line that signals the gap between how it looks and how it feels, or how heavy it is. Don't name specific events or themes in detail. Use it where tone, title or poster could mislead, or where it is much heavier than expected. Example: "Harder to watch than the title's dark humour suggests." For series, also usable when the show ends on an unresolved cliffhanger because it was cancelled.
 
 ## Plot
