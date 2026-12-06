@@ -521,6 +521,21 @@ public class InsightsGenerator
             }
         }
 
+        if (languages.Count > 0 && !string.IsNullOrWhiteSpace(cfg.TmdbApiKey) && !string.IsNullOrEmpty(item.GetProviderId(MetadataProvider.Tmdb)))
+        {
+            try
+            {
+                // Looked up now so the next run's fill pass has nothing left to do for this title.
+                var scratch = new Insights();
+                await FetchTaglinesAsync(item, scratch, languages, cfg, ct).ConfigureAwait(false);
+                (p.Tagline, p.Taglines, p.TaglinesChecked) = (scratch.Tagline, scratch.Taglines, scratch.TaglinesChecked);
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning("{Name}: TMDb taglines failed: {Error}", name, e.Message);
+            }
+        }
+
         if (cfg.FetchPlots && !string.IsNullOrWhiteSpace(cfg.OmdbApiKey) && ids.Imdb is { Length: > 0 } imdb)
         {
             try
@@ -596,6 +611,13 @@ public class InsightsGenerator
                 result.OriginalTitle = string.IsNullOrWhiteSpace(item.OriginalTitle) ? null : item.OriginalTitle.Trim();
             }
 
+            if (p.TaglinesChecked is not null)
+            {
+                result.Tagline = p.Tagline ?? result.Tagline;
+                result.Taglines = p.Taglines;
+                result.TaglinesChecked = p.TaglinesChecked;
+            }
+
             // A rewrite keeps the overview Jellyfin had before the plugin replaced it.
             result.OriginalOverview ??= _store.Read(item)?.OriginalOverview;
         }
@@ -644,6 +666,14 @@ public class PreparedTitle
 
     /// <summary>Languages looked up for <see cref="Titles"/>; null when the lookup failed.</summary>
     public List<string>? TitlesChecked { get; set; }
+
+    /// <summary>The English tagline and the localized ones from TMDb.</summary>
+    public string? Tagline { get; set; }
+
+    public Dictionary<string, string>? Taglines { get; set; }
+
+    /// <summary>Languages looked up on TMDb; null when not looked up.</summary>
+    public List<string>? TaglinesChecked { get; set; }
 
     /// <summary>Trivia candidates drawn from <see cref="Sections"/>, once extracted.</summary>
     public List<TriviaItem>? Raw { get; set; }
