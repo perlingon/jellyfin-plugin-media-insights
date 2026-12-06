@@ -89,7 +89,8 @@
                 </div>
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="RetryUnknownDays">Retry unknown titles after (days)</label>
-                    <input id="RetryUnknownDays" type="number" min="1" is="emby-input" />
+                    <input id="RetryUnknownDays" type="number" min="0" is="emby-input" />
+                    <div class="fieldDescription">0 retries them all on the next run. Each retry costs a Claude call, so set it back afterwards.</div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="UseBatchApi" type="checkbox" is="emby-checkbox" /><span>Use the Batch API (about half the price)</span></label>
