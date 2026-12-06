@@ -124,6 +124,16 @@ public class Insights
         return true;
     }
 
+    /// <summary>Removes everything that judges the title (for poorly reviewed ones), keeping plot and trivia.</summary>
+    public void ClearVerdict()
+    {
+        Label = Consensus = ConsensusShort = Mood = HeadsUp = Awards = null;
+        foreach (var t in Translations?.Values ?? Enumerable.Empty<InsightsText>())
+        {
+            t.Label = t.Consensus = t.ConsensusShort = t.Mood = t.HeadsUp = t.Awards = null;
+        }
+    }
+
     /// <summary>Headline tag: one of <see cref="Labels"/>, or null.</summary>
     [JsonPropertyName("consensusLabel")]
     public string? Label { get; set; }

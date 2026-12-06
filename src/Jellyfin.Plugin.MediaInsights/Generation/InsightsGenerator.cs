@@ -427,7 +427,10 @@ public class InsightsGenerator
     public bool NeedsUpgrade(BaseItem item)
     {
         var existing = _store.Read(item);
-        return existing is not null && existing.Skip is null && existing.Version < Insights.FormatVersion;
+        return existing is not null
+            && ((existing.Skip is null && existing.Version < Insights.FormatVersion)
+                // Poorly reviewed titles skipped before they got a plot and trivia.
+                || (existing.Skip == "negative" && existing.PlotSource is null));
     }
 
     /// <summary>Generate and store insights for one title, right away.</summary>
@@ -609,7 +612,13 @@ public class InsightsGenerator
     public Insights Save(BaseItem item, PreparedTitle p, Insights result, PluginConfiguration cfg)
     {
         result.TriviaSource = result.Trivia.Count > 0 && p.Raw is { Count: > 0 } ? p.ArticleUrl : null;
-        if (result.Skip is null)
+        if (result.Skip == "negative")
+        {
+            // Poorly reviewed: no verdict at all, only the plot and trivia.
+            result.ClearVerdict();
+        }
+
+        if (result.Skip is null or "negative")
         {
             if (p.OmdbShort is not null || p.OmdbLong is not null)
             {
@@ -622,6 +631,12 @@ public class InsightsGenerator
                 result.PlotShort ??= result.PlotLong;
                 result.PlotLong ??= result.PlotShort;
                 result.PlotSource = result.PlotShort is null ? "none" : "ai";
+            }
+
+            if (result.Skip == "negative")
+            {
+                // Marks a poorly reviewed title as written with plot and trivia.
+                result.PlotSource ??= "none";
             }
 
             if (p.TitlesChecked is not null)

@@ -163,7 +163,7 @@
                 .then(function (r) { log('item', id, r.status); return r.ok ? r.json() : null; })
                 .catch(function (e) { log('item', id, String(e)); return null; }));
             p.then(function (data) {
-                if (!data || data.skip || itemId() !== id || page.querySelector('.mediaInsights')) return;
+                if (!data || (data.skip && data.skip !== 'negative') || itemId() !== id || page.querySelector('.mediaInsights')) return;
                 var html = render(data);
                 if (!html) return;
                 var block = document.createElement('div');

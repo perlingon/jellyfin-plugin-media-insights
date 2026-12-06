@@ -81,8 +81,9 @@ of the texts (English, Swedish, Danish, Norwegian, Finnish, German, Dutch, Frenc
 Spanish, Italian and Portuguese; English for other languages). Before 1.4.0.3
 `consensusLabel` was called `label`.
 
-`skip` is `"negative"` (critics disliked it; no texts by design) or
-`"unknown"` (too little known), and the text fields are then empty.
+`skip` is `"negative"` (critics disliked it: no consensus, tag, mood,
+heads-up or awards by design, but the plot and trivia are given) or
+`"unknown"` (too little known; all text fields empty).
 
 ### `GET /MediaInsights/Stats` (administrators)
 
