@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/perlingon/jellyfin-plugin-media-insights/main/assets/thumb.png",
     "versions": [
       {
+        "version": "1.11.0.0",
+        "changelog": "Consensus headlines as Jellyfin tags, with stable IDs (1.11.0.0) (#35)",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.11.0.0/MediaInsights_1.11.0.0_jellyfin-12.zip",
+        "checksum": "a55538cccf6509194e3139b82e7f15fa",
+        "timestamp": "2026-12-08T22:07:56Z"
+      },
+      {
         "version": "1.10.0.0",
         "changelog": "Settings overhaul: fewer knobs, headline and web UI choices, schedules (1.10.0.0) (#34)",
         "targetAbi": "12.0.0.0",
