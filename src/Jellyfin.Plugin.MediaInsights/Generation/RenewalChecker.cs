@@ -80,26 +80,58 @@ public class RenewalChecker
         var ended = new List<(Series Series, TmdbShow? Tmdb, DateTime? LastAired)>();
         var counts = new Dictionary<string, int>();
 
-        // The series take 0-80 % of the progress bar (0-100 % without the revival watch).
+        // First pass over every series (TMDB and library lookups) finds the eligible ones; the second
+        // pass decides those, with the web where due. Revival watch last.
         var revivals = cfg.RevivalWatch && !string.IsNullOrWhiteSpace(cfg.TmdbApiKey);
-        status.Phase("checking", 0, revivals ? 80 : 100, series.Count);
-        for (var i = 0; i < series.Count; i++)
+        var eligible = new List<Prepared>();
+        status.Phase("screening", 0, 25, series.Count);
+        status.Count(c => c.Series = series.Count);
+        foreach (var show in series)
         {
             ct.ThrowIfCancellationRequested();
-            status.Working(series[i].Name);
+            status.Working(show.Name);
             try
             {
-                var (result, endedShow, usedWeb) = await CheckAsync(series[i], cfg, now, webLeft > 0, ct).ConfigureAwait(false);
+                var (prepared, endedShow, result) = await PrepareAsync(show, cfg, now, ct).ConfigureAwait(false);
+                if (prepared is not null)
+                {
+                    eligible.Add(prepared);
+                }
+
+                if (endedShow is { } e)
+                {
+                    ended.Add((show, e.Tmdb, e.LastAired));
+                }
+
+                if (result is not null)
+                {
+                    counts[result.State] = counts.GetValueOrDefault(result.State) + 1;
+                }
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                _logger.LogWarning(e, "Media Insights: renewal check failed for {Name}", show.Name);
+                status.Count(c => c.Failed++);
+            }
+
+            status.Step();
+        }
+
+        var webPlanned = Math.Min(webLeft, eligible.Count(p => p.WebDue));
+        status.Count(c => c.WebPlanned = webPlanned);
+        status.Phase("checking", 25, revivals ? 80 : 100, eligible.Count);
+        foreach (var p in eligible)
+        {
+            ct.ThrowIfCancellationRequested();
+            status.Working(p.Series.Name);
+            try
+            {
+                var (result, usedWeb) = await DecideAsync(p, cfg, now, webLeft > 0, ct).ConfigureAwait(false);
                 status.Count(c => c.Checked++);
                 if (usedWeb)
                 {
                     webLeft--;
                     status.Count(c => c.WebSearches++);
-                }
-
-                if (endedShow is { } e)
-                {
-                    ended.Add((series[i], e.Tmdb, e.LastAired));
                 }
 
                 if (result is not null)
@@ -114,7 +146,7 @@ public class RenewalChecker
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                _logger.LogWarning(e, "Media Insights: renewal check failed for {Name}", series[i].Name);
+                _logger.LogWarning(e, "Media Insights: renewal check failed for {Name}", p.Series.Name);
                 status.Count(c => c.Failed++);
             }
 
@@ -143,10 +175,12 @@ public class RenewalChecker
         _store.WriteState(state);
         status.Report(100);
         _logger.LogInformation(
-            "Media Insights: renewal check done for {Count} series ({Counts}); {Web} web searches",
+            "Media Insights: renewal check done: {Eligible} of {Count} series eligible ({Counts}); {Web} web checks, {Waiting} waiting for a later run",
+            eligible.Count,
             series.Count,
             string.Join(", ", counts.Select(c => $"{c.Key} {c.Value}")),
-            Math.Max(0, cfg.RenewalWebChecksPerRun) - webLeft);
+            Math.Max(0, cfg.RenewalWebChecksPerRun) - webLeft,
+            Math.Max(0, eligible.Count(p => p.WebDue) - (Math.Max(0, cfg.RenewalWebChecksPerRun) - webLeft)));
     }
 
     /// <summary>Library seasons (number, premiere, last aired episode), and the seasons with episodes still to air.</summary>
@@ -170,8 +204,24 @@ public class RenewalChecker
         return (seasons, upcoming);
     }
 
-    private async Task<(RenewalStatus? Status, (TmdbShow? Tmdb, DateTime? LastAired)? Ended, bool UsedWeb)> CheckAsync(
-        Series series, PluginConfiguration cfg, DateTime now, bool mayUseWeb, CancellationToken ct)
+    /// <summary>What the first pass found out about one series that needs a decision.</summary>
+    private sealed record Prepared(
+        Series Series,
+        RenewalStatus? Old,
+        TmdbShow? Tmdb,
+        int Last,
+        DateTime? LastAired,
+        bool Airing,
+        List<(int Number, DateTime AirDate)> Premieres,
+        RenewalStatus? FromTmdb,
+        bool WebDue);
+
+    /// <summary>
+    /// First pass for one series: TMDB and library lookups, clearly ended or not eligible series
+    /// handled at once. Returns the series' data when it is eligible and still needs a decision.
+    /// </summary>
+    private async Task<(Prepared? Eligible, (TmdbShow? Tmdb, DateTime? LastAired)? Ended, RenewalStatus? Result)> PrepareAsync(
+        Series series, PluginConfiguration cfg, DateTime now, CancellationToken ct)
     {
         var old = _store.Read(series.Id);
         var (library, upcoming) = LibrarySeasons(series, now);
@@ -192,7 +242,7 @@ public class RenewalChecker
             if (tmdb?.Status == "Canceled" && lastAired is { } la && la.AddMonths(Math.Max(1, cfg.RenewalQualifyMonths)) >= now)
             {
                 var cancelled = new RenewalStatus { State = RenewalStatus.Cancelled, Season = lastSeason, SourceKind = "tmdb", SourceName = "TMDB", SourceField = "status", Source = TmdbUrl(series), LastAired = lastAired };
-                return (Save(series, old, cancelled, now), null, false);
+                return (null, null, Save(series, old, cancelled, now));
             }
 
             if (old?.State != RenewalStatus.Revival)
@@ -201,7 +251,7 @@ public class RenewalChecker
                 old = null;
             }
 
-            return (old, (tmdb, lastAired), false);
+            return (null, (tmdb, lastAired), old);
         }
 
         if (!RenewalRules.Qualifies(jellyfinEnded, continuing, tmdb, lastAired, now, cfg.RenewalQualifyMonths) || lastSeason is not { } last)
@@ -211,7 +261,7 @@ public class RenewalChecker
                 _store.Delete(series.Id);
             }
 
-            return (null, null, false);
+            return (null, null, null);
         }
 
         var airing = tmdb?.NextSeason == last || upcoming.Contains(last);
@@ -219,22 +269,30 @@ public class RenewalChecker
                 ?? library.Where(s => s.Premiere is { } d && d <= now).Select(s => (s.Number, s.Premiere!.Value)))
             .ToList();
 
-        RenewalStatus? status = tmdb is null ? null : RenewalRules.FromTmdb(tmdb, now);
-        if (status is not null)
+        RenewalStatus? fromTmdb = tmdb is null ? null : RenewalRules.FromTmdb(tmdb, now);
+        if (fromTmdb is not null)
         {
-            status.Source = TmdbUrl(series);
+            fromTmdb.Source = TmdbUrl(series);
         }
 
+        // A cancellation names the last season, everything else the next one.
+        var target = old is not null && old.Season == (old.State == RenewalStatus.Cancelled ? last : last + 1);
+        var webDue = fromTmdb is null && (old?.WebChecked is not { } wc
+            || !target
+            || (old.SourceKind == "web" && old.Rules < RenewalStatus.CurrentRules)
+            || wc.AddDays(Math.Max(1, old.State == RenewalStatus.NotConfirmed ? cfg.RenewalRecheckDays : cfg.RenewalRecheckDays * 2)) <= now
+            || old.SourceKind == "tmdb"); // TMDB said renewed before and no longer does: ask the web
+        return (new Prepared(series, old, tmdb, last, lastAired, airing, premieres, fromTmdb, webDue), null, null);
+    }
+
+    /// <summary>Second pass for one eligible series: the TMDB answer, or the web when due and allowed.</summary>
+    private async Task<(RenewalStatus? Status, bool UsedWeb)> DecideAsync(Prepared p, PluginConfiguration cfg, DateTime now, bool mayUseWeb, CancellationToken ct)
+    {
+        var (series, old, _, last, lastAired, airing, premieres, status, due) = p;
         var usedWeb = false;
         if (status is null)
         {
-            // A cancellation names the last season, everything else the next one.
             var sameTarget = old is not null && old.Season == (old.State == RenewalStatus.Cancelled ? last : last + 1);
-            var due = old?.WebChecked is not { } wc
-                || !sameTarget
-                || (old.SourceKind == "web" && old.Rules < RenewalStatus.CurrentRules)
-                || wc.AddDays(Math.Max(1, old.State == RenewalStatus.NotConfirmed ? cfg.RenewalRecheckDays : cfg.RenewalRecheckDays * 2)) <= now
-                || (old.SourceKind == "tmdb"); // TMDB said renewed before and no longer does: ask the web
             if (due && mayUseWeb)
             {
                 status = await WebAsync(series, last + 1, lastAired, cfg, now, ct).ConfigureAwait(false);
@@ -249,7 +307,7 @@ public class RenewalChecker
             }
             else
             {
-                return (null, null, false); // waits for a web check slot in a later run
+                return (null, false); // waits for a web check slot in a later run
             }
         }
         else if (old is not null && old.Season == status.Season && old.Production is { Length: > 0 } && status.Production is null)
@@ -280,7 +338,7 @@ public class RenewalChecker
 
         status.Airing = airing;
         status.LastAired = lastAired;
-        return (Save(series, old, status, now), null, usedWeb);
+        return (Save(series, old, status, now), usedWeb);
     }
 
     private static string? TmdbUrl(BaseItem series) =>
