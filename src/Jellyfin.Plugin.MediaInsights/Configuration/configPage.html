@@ -521,6 +521,14 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                 return t.toDateString() === now.toDateString() ? time : t.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ' + time;
             }
 
+            // A batch's send time: "21:53", "yesterday 23:10", or a date further back.
+            function sentWhen(iso) {
+                if (!iso) return '';
+                var d = new Date(iso), y = new Date();
+                y.setDate(y.getDate() - 1);
+                return d.toDateString() === y.toDateString() ? 'yesterday ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : clock(iso);
+            }
+
             // "3 of 25 available web checks used": 25 is the per-run allowance.
             function webUse(used, limit) { return used + ' of ' + limit + ' available web ' + (limit === 1 ? 'check' : 'checks') + ' used'; }
             function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
@@ -555,11 +563,15 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                         case 'lookups': line = 'Completing finished items: plots and translated names' + of(t) + cur(t); break;
                         case 'gathering': line = 'Gathering facts for the prompt' + (t.total ? ': ' + t.done + ' of ' + t.total : '') + cur(t); break;
                         case 'batch':
-                            line = 'Waiting for batch' + (t.batchStage === 'extract' ? ' (trivia step)' : '') + ': ' +
-                                plural(t.batchRequests || 0, 'request', 'requests') + ' sent ' + clock(t.batchSent) + ', ' + (t.batchDone || 0) + ' done so far';
+                            // "Batch 1 of 2, picking trivia: 0 of 27 prompts answered (sent 21:53, can take a few hours)"
+                            var resumed = t.batchSent && t.started && new Date(t.batchSent) < new Date(t.started);
+                            line = (resumed ? 'Resuming batch ' : 'Batch ') + (t.batchNumber || 1) + ' of ' + (t.batchCount || 1) + ', ' +
+                                (t.batchStage === 'extract' ? 'picking trivia' : 'writing texts') + ': ' +
+                                (t.batchDone || 0) + ' of ' + plural(t.batchRequests || 0, 'prompt', 'prompts') + ' answered (sent ' + sentWhen(t.batchSent) +
+                                (t.batchDone ? '' : ', can take a few hours') + ')';
                             break;
                         case 'saving':
-                            line = 'Writing results: ' + ((c.written || 0) + (c.filled || 0)) + ' of ' + t.total + ' saved' +
+                            line = 'Saving texts: ' + ((c.written || 0) + (c.filled || 0)) + ' of ' + t.total +
                                 (left ? ', ' + left + ' left for next run' : '') + cur(t);
                             break;
                         case 'writing': line = 'Running: writing' + of(t) + cur(t) + (left ? ', ' + left + ' left for next run' : ''); break;

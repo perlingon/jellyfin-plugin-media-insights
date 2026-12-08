@@ -16,6 +16,9 @@ public class PendingBatch
     /// <summary>"extract" (drawing trivia) or "write" (the texts).</summary>
     public string Stage { get; set; } = "extract";
 
+    /// <summary>True when there was no trivia to draw, so the write batch is the only one.</summary>
+    public bool NoExtract { get; set; }
+
     public string? BatchId { get; set; }
 
     public DateTime Started { get; set; } = DateTime.UtcNow;
@@ -161,6 +164,7 @@ public class BatchRunner
                 if (state.BatchId is null)
                 {
                     state.Stage = "write";
+                    state.NoExtract = true;
                 }
 
                 Save(state);
@@ -406,13 +410,14 @@ public class BatchRunner
     {
         status.Phase("batch", 40, 40);
         var sent = state.Sent ?? state.Started;
-        status.Batch(stage, sent, state.Requests ?? 0, 0);
+        var (number, count) = stage == "extract" ? (1, 2) : state.NoExtract ? (1, 1) : (2, 2);
+        status.Batch(stage, sent, state.Requests ?? 0, 0, number, count);
         while (true)
         {
             var batch = await ClaudeWriter.Client(cfg).Messages.Batches.Retrieve(state.BatchId!, cancellationToken: ct).ConfigureAwait(false);
             var c = batch.RequestCounts;
             var total = c.Processing + c.Succeeded + c.Errored + c.Canceled + c.Expired;
-            status.Batch(stage, state.Sent ?? batch.CreatedAt.UtcDateTime, (int)total, (int)(total - c.Processing));
+            status.Batch(stage, state.Sent ?? batch.CreatedAt.UtcDateTime, (int)total, (int)(total - c.Processing), number, count);
 
             if (batch.ProcessingStatus == ProcessingStatus.Ended)
             {

@@ -112,6 +112,11 @@ public class TaskState
 
     public int? BatchDone { get; set; }
 
+    /// <summary>Which batch this is (1 or 2) and how many this run sends (2, or 1 when there's no trivia to draw).</summary>
+    public int? BatchNumber { get; set; }
+
+    public int? BatchCount { get; set; }
+
     /// <summary>Counts so far in this run.</summary>
     public RunSummary Counts { get; set; } = new();
 
@@ -271,7 +276,7 @@ public sealed class RunProgress
     public void At(double fraction) => Report(_from + ((_to - _from) * Math.Clamp(fraction, 0, 1)));
 
     /// <summary>A batch is out with Claude; the bar holds while the dashboard shows how far Claude is.</summary>
-    public void Batch(string stage, DateTime sent, int requests, int done) =>
+    public void Batch(string stage, DateTime sent, int requests, int done, int number = 1, int count = 1) =>
         _owner.Update(() =>
         {
             State.Phase = "batch";
@@ -279,6 +284,8 @@ public sealed class RunProgress
             State.BatchSent = sent;
             State.BatchRequests = requests;
             State.BatchDone = done;
+            State.BatchNumber = number;
+            State.BatchCount = count;
             State.Current = null;
         });
 
