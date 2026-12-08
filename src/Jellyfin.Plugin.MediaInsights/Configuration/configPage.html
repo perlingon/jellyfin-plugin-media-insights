@@ -18,7 +18,7 @@
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="ApiKey">API key</label>
                     <input id="ApiKey" name="ApiKey" type="password" is="emby-input" autocomplete="off" />
-                    <div class="fieldDescription">From console.anthropic.com. Leave empty to use the ANTHROPIC_API_KEY environment variable of the server.</div>
+                    <div class="fieldDescription">From console.anthropic.com. Leave empty to use the ANTHROPIC_API_KEY environment variable of the server. Every request is billed to this key. Besides the texts written by the scheduled tasks, the plugin makes one small request per language in use on this server (server and library languages, users' audio and subtitle languages, and Translations below) to write the headings and labels in that language. That happens once per language, a few seconds after saving these settings and whenever a new language comes into use.</div>
                 </div>
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="Model">Model</label>

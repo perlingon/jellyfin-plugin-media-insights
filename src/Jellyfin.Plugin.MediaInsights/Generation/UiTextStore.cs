@@ -313,29 +313,77 @@ public class UiTextStore
     }
 }
 
-/// <summary>Writes missing wording shortly after the server starts, so labels don't wait for a task run.</summary>
+/// <summary>
+/// Writes missing wording shortly after the server starts, and again a few seconds after the
+/// plugin settings are saved (an API key or a language just added), a user's language
+/// preferences change or the server's languages change, so labels don't wait for a task run.
+/// </summary>
 public class UiTextStartup : IHostedService
 {
     private readonly ServerLanguages _languages;
     private readonly UiTextStore _store;
+    private readonly IUserManager _userManager;
+    private readonly IServerConfigurationManager _serverConfig;
     private readonly ILogger<UiTextStartup> _logger;
     private readonly CancellationTokenSource _stop = new();
+    private readonly object _lock = new();
+    private CancellationTokenSource? _pending;
 
-    public UiTextStartup(ServerLanguages languages, UiTextStore store, ILogger<UiTextStartup> logger)
+    public UiTextStartup(ServerLanguages languages, UiTextStore store, IUserManager userManager, IServerConfigurationManager serverConfig, ILogger<UiTextStartup> logger)
     {
         _languages = languages;
         _store = store;
+        _userManager = userManager;
+        _serverConfig = serverConfig;
         _logger = logger;
     }
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
+        if (Plugin.Instance is { } plugin)
+        {
+            plugin.ConfigurationChanged += OnSettingsSaved;
+        }
+
+        _userManager.OnUserUpdated += OnChanged;
+        _serverConfig.ConfigurationUpdated += OnChanged;
+        Schedule(TimeSpan.FromMinutes(1));
+        return Task.CompletedTask;
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken)
+    {
+        if (Plugin.Instance is { } plugin)
+        {
+            plugin.ConfigurationChanged -= OnSettingsSaved;
+        }
+
+        _userManager.OnUserUpdated -= OnChanged;
+        _serverConfig.ConfigurationUpdated -= OnChanged;
+        _stop.Cancel();
+        return Task.CompletedTask;
+    }
+
+    private void OnChanged(object? sender, EventArgs e) => Schedule(TimeSpan.FromSeconds(5));
+
+    private void OnSettingsSaved(object? sender, MediaBrowser.Model.Plugins.BasePluginConfiguration e) => Schedule(TimeSpan.FromSeconds(5));
+
+    // One check after the last of several quick changes (saving settings can fire more than once).
+    private void Schedule(TimeSpan delay)
+    {
+        CancellationTokenSource next;
+        lock (_lock)
+        {
+            _pending?.Cancel();
+            _pending = next = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        }
+
         _ = Task.Run(
             async () =>
             {
                 try
                 {
-                    await Task.Delay(TimeSpan.FromMinutes(1), _stop.Token).ConfigureAwait(false);
+                    await Task.Delay(delay, next.Token).ConfigureAwait(false);
                     await EnsureAllAsync(_languages, _store, _stop.Token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
@@ -347,13 +395,6 @@ public class UiTextStartup : IHostedService
                 }
             },
             CancellationToken.None);
-        return Task.CompletedTask;
-    }
-
-    public Task StopAsync(CancellationToken cancellationToken)
-    {
-        _stop.Cancel();
-        return Task.CompletedTask;
     }
 
     /// <summary>Wording for every language in use and in the Languages setting; skipped without an API key.</summary>
