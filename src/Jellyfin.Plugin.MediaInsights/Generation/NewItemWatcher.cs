@@ -78,10 +78,10 @@ public sealed class NewItemWatcher : IHostedService, IDisposable
             return;
         }
 
-        var series = e.Item is Series && cfg.CheckNewSeries && cfg.EnableRenewalCheck && cfg.EnableSeries;
+        var series = e.Item is Series && cfg.CheckNewSeries && cfg.RenewalCheckOn() && cfg.EnableSeries;
         var wanted = e.Item is Series ? cfg.EnableSeries : cfg.EnableMovies;
         var write = cfg.WriteNewTitles && !cfg.UseBatchApi && wanted;
-        var plot = wanted && cfg.FetchPlots && !string.IsNullOrWhiteSpace(cfg.OmdbApiKey); // free: also in batch mode
+        var plot = wanted && cfg.PlotsOn() && !string.IsNullOrWhiteSpace(cfg.OmdbApiKey); // free: also in batch mode
         if (!series && !write && !plot)
         {
             return;

@@ -28,7 +28,7 @@ public class CheckRenewalTask : IScheduledTask, IConfigurableScheduledTask
     public string Category => "Media Insights";
 
     /// <summary>Hidden from Dashboard &gt; Scheduled Tasks while the renewal check is turned off.</summary>
-    public bool IsHidden => Plugin.Instance?.Configuration.EnableRenewalCheck == false;
+    public bool IsHidden => Plugin.Instance?.Configuration.RenewalCheckOn() == false;
 
     public bool IsEnabled => true;
 

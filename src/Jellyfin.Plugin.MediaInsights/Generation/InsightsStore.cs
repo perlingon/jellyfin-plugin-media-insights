@@ -383,6 +383,7 @@ public partial class InsightsStore
                 PlotLong = Child("plotlong"),
                 PlotSource = Child("plotsource"),
                 ImdbVotes = int.TryParse(Child("imdbvotes"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var iv) ? iv : null,
+                TmdbVotes = int.TryParse(Child("tmdbvotes"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var tv) ? tv : null,
                 OriginalOverview = el.Element("originaloverview")?.Value,
                 Mood = Child("mood"),
                 HeadsUp = Child("headsup"),
@@ -467,6 +468,7 @@ public partial class InsightsStore
             Add("plotshort", data.PlotShort);
             Add("plotlong", data.PlotLong);
             Add("imdbvotes", data.ImdbVotes?.ToString(CultureInfo.InvariantCulture));
+            Add("tmdbvotes", data.TmdbVotes?.ToString(CultureInfo.InvariantCulture));
             Add("plotsource", data.PlotSource);
             if (data.OriginalOverview is not null)
             {

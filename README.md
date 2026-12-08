@@ -11,7 +11,7 @@ can show them on their detail pages:
 | `plotShort`, `plotLong` | the plot in a sentence and in a paragraph, without spoilers (`plotSource`: `omdb` or `ai`) |
 | `title`, `akaTitle` | the main title and a second one to show as "aka" (see Plots, titles and taglines) |
 | `tagline` | in the asked language when TMDb has one, else English (`taglineLanguage` says which) |
-| `consensusLabel` | A consensus headline when it fits: `A modern classic`, `Aged like fine wine`, `A cult classic`, `A mind-bender`, `A hidden gem` or `Cancelled too soon` (shows) |
+| `consensusLabel` | A consensus headline when it fits: `A modern classic`, `Aged like fine wine`, `A cult classic`, `A mind-bender`, `A hidden gem` (only under 300 TMDb votes by default) or `Cancelled too soon` (shows) |
 | `headlineId` | The headline's stable one-word ID: `Classic`, `Reappraised`, `Cult`, `Mindbender`, `Underseen` or `Cut-short`. Stays the same when a headline's wording changes |
 | `mood` | one line on the headspace it suits ("tense and gripping") |
 | `headsup` | one line when the tone or weight could surprise |
@@ -174,8 +174,11 @@ or not active) answers 204 No Content; an unknown item 404.
   not yet confirmed", "Cancelled after season 2", "Revival confirmed · Example Show (2027) ·
   Premieres 12 Oct 2027".
 
+The renewal check needs a TMDb key: without one it stays off, since every show
+would otherwise need a paid web search.
+
 How it decides: shows still running, or with an episode in the last 12
-months, are read on TMDB (needs the TMDb key). Ended shows, cancelled ones
+months, are read on TMDB. Ended shows, cancelled ones
 and miniseries are not checked for new seasons. A next episode in a *new*
 season, or a regular season listed after the last aired one, means renewed (an
 upcoming finale of the current season doesn't count; specials never count).
@@ -358,11 +361,12 @@ language costs with the Model setting (from the plugin's price table), shown on 
 
 With **Add short and long plot summaries** on, every title gets a short (one
 sentence) and a long (one paragraph) plot. They come from OMDb, looked up by IMDb
-id, which is exact where a title and year search is not. Get a free key at
+id, which is exact where a title and year search is not. Plots need an OMDb key,
+set right under the switch. Get a free key at
 [omdbapi.com](https://www.omdbapi.com/apikey.aspx); it allows 1,000 requests a day,
 two per title. The short plot is the shorter of OMDb's short plot and TMDb's
 overview (from TMDb when a TMDb key is set, else Jellyfin's own overview in an
-English library). When OMDb has no plot, or no key is set, Claude writes one in the
+English library). When OMDb has no plot for a title, Claude writes one in the
 same plain style, from the set-up only, without spoilers. Plots are translated
 like the other texts. Titles written earlier get their plot in later runs.
 
@@ -371,8 +375,9 @@ metadata language, into each title's own overview. The field is locked so a
 metadata refresh keeps it, and the original is stored so that switching back to
 "No" restores it.
 
-Localized titles come from Wikidata labels and localized taglines from TMDb's
-translations (needs a free TMDb key). Neither is ever translated by Claude: where
+Localized titles come from Wikidata labels. Localized taglines come from Jellyfin's
+own tagline for the library's metadata language, and from TMDb's translations for
+the other languages (needs a free TMDb key). Neither is ever translated by Claude: where
 no localized one exists, the English one is used. `title` is the
 library's title and `akaTitle` the one in the asked language, or null when
 Wikidata has none or it is the same, so an app can show it as an "aka". The
