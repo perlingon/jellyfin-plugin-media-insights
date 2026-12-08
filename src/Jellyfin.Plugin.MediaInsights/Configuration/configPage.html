@@ -61,8 +61,6 @@
             <div id="MediaInsightsStats" class="fieldDescription">Loading…</div>
             <h3>Costs <span style="font-weight:normal;font-size:.8em;opacity:.7">estimates, US dollars</span></h3>
             <div id="MediaInsightsCosts" class="fieldDescription">Loading…</div>
-            <h3>Settings</h3>
-            <div id="MediaInsightsSummary" class="fieldDescription">Loading…</div>
             <p><button is="emby-button" type="button" class="raised button-submit emby-button mi-tabLink" data-tab="settings" style="margin-top:1em"><span>Change settings</span></button></p>
             </div>
             <div id="MediaInsightsSettingsTab" style="display:none">
@@ -604,49 +602,6 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                 }).catch(function (e) { box.textContent = 'Could not load costs (' + e.message + ').'; });
             }
 
-            function onOff(v) { return v ? 'On' : 'Off'; }
-
-            function loadSummary() {
-                var box = page.querySelector('#MediaInsightsSummary');
-                Promise.all([
-                    ApiClient.getPluginConfiguration(pluginId),
-                    get('MediaInsights/web/config').catch(function () { return {}; })
-                ]).then(function (res) {
-                    var c = res[0], web = res[1];
-                    var kinds = [c.EnableMovies ? 'films' : null, c.EnableSeries ? 'shows' : null].filter(Boolean).join(' and ') || 'nothing';
-                    var plot = !c.FetchPlots ? 'Off' :
-                        (c.OmdbApiKey ? 'From OMDb, written by Claude when missing' : 'Written by Claude (no OMDb key)');
-                    var overview = { off: 'Not written, Jellyfin\'s overview kept', short: 'Short plot written into Jellyfin\'s overview', long: 'Long plot written into Jellyfin\'s overview' }[c.OverviewMode] || esc(c.OverviewMode);
-                    var titleRules = [];
-                    if (c.LocalizedTitleAsMain) titleRules.push('localized title as main title');
-                    else if (c.OriginalTitleForOwnLanguages) titleRules.push('original title as main title in its own language');
-                    var webUi = !c.ShowInWebUi ? 'Off' : (web.fileTransformation === false ? 'On, but File Transformation is missing' : 'On');
-                    var rows = [
-                        ['Claude', esc(c.Model) + ', ' + esc(c.Effort) + ' effort' + (c.ApiKey ? '' : ' (API key from the server environment)')],
-                        ['Writes for', kinds + ', ' + c.TitlesPerRun + ' titles per run'],
-                        ['Batch API', onOff(c.UseBatchApi)],
-                        ['Monthly cost cap', c.MonthlyCostCapUsd > 0 ? '$' + c.MonthlyCostCapUsd : 'Off'],
-                        ['Languages', 'English' + (c.UseTranslations !== false && c.Languages ? ', ' + esc(c.Languages) : '') + (c.UseTranslations === false ? ' (translations off)' : '')],
-                        ['Titles', titleRules.length ? titleRules.join('; ') : 'English title as main title'],
-                        ['Localized taglines', c.TmdbApiKey ? 'From TMDb' : 'Off (no TMDb key)'],
-                        ['Plots', plot],
-                        ['Overview', overview],
-                        ['Trivia from Wikipedia', onOff(c.FetchWikipediaTrivia) + (c.FetchWikipediaTrivia ? ', at most ' + c.TriviaMaxWords + ' words each' : '')],
-                        ['Awards from Wikidata', onOff(c.FetchWikidataAwards)],
-                        ['Hidden gem limit', c.HiddenGemMaxVotes > 0 ? (c.OmdbApiKey ? 'Under ' + c.HiddenGemMaxVotes + ' IMDb votes' : 'Under ' + c.HiddenGemMaxVotes + ' IMDb votes, but no OMDb key') : 'Off'],
-                        ['Headlines turned off', c.DisabledTags ? esc(c.DisabledTags) : 'None'],
-                        ['Written to .nfo files', onOff(c.WriteToNfo)],
-                        ['Shown in the web UI', webUi],
-                        ['Renewal check', !c.EnableRenewalCheck ? 'Off' : 'On, at most ' + c.RenewalWebChecksPerRun + ' web checks per run, up to ' + c.RenewalMaxSearches + ' searches each' + (c.TmdbApiKey ? '' : ' (no TMDb key: web only)')],
-                        ['"Not yet confirmed" hidden after', c.HideNotConfirmedMonths > 0 ? c.HideNotConfirmedMonths + ' months' : 'Never'],
-                        ['Revival watch', onOff(c.RevivalWatch) + (c.RevivalWatch && !c.TmdbApiKey ? ', but no TMDb key' : '')],
-                        ['Show status in Jellyfin', onOff(c.WriteSeriesStatus)]
-                    ];
-                    box.innerHTML = '<table style="border-collapse:collapse">' +
-                        rows.map(function (r) { return '<tr><td ' + left + '>' + r[0] + '</td><td ' + left + '>' + r[1] + '</td></tr>'; }).join('') + '</table>';
-                }).catch(function (e) { box.textContent = 'Could not load the settings (' + e.message + ').'; });
-            }
-
             // Live status of the two tasks, polled every few seconds while a task runs.
             var statusTimer = null, wasRunning = null;
 
@@ -869,7 +824,6 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                 loadStatus();
                 loadStats();
                 loadCosts();
-                loadSummary();
             });
 
             function stopStatus() {

@@ -455,7 +455,7 @@ changing it.
 ## Settings
 
 The plugin has one page, in the dashboard menu as **Media Insights**, with two
-tabs: **Overview** (status, statistics, costs and a settings summary) and
+tabs: **Overview** (status, statistics and costs) and
 **Settings**. The Settings button on the plugin's entry under Dashboard >
 Plugins opens the Settings tab (as does `&tab=settings` in the page's address).
 
