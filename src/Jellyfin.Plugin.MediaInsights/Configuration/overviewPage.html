@@ -221,7 +221,7 @@
                         ['Little-known titles retried after', c.RetryUnknownDays + ' days'],
                         ['Written to .nfo files', onOff(c.WriteToNfo)],
                         ['Shown in the web UI', webUi],
-                        ['Renewal check', !c.EnableRenewalCheck ? 'Off' : 'On, ' + esc(c.RenewalModel) + ' for the web step, at most ' + c.RenewalWebChecksPerRun + ' searches per run' + (c.TmdbApiKey ? '' : ' (no TMDb key: web only)')],
+                        ['Renewal check', !c.EnableRenewalCheck ? 'Off' : 'On, ' + esc(c.RenewalModel) + ' for the web step, at most ' + c.RenewalWebChecksPerRun + ' series searched on the web per run' + (c.TmdbApiKey ? '' : ' (no TMDb key: web only)')],
                         ['"Not yet confirmed" hidden after', c.HideNotConfirmedMonths > 0 ? c.HideNotConfirmedMonths + ' months' : 'Never'],
                         ['Revival watch', onOff(c.RevivalWatch) + (c.RevivalWatch && !c.TmdbApiKey ? ', but no TMDb key' : '')]
                     ];

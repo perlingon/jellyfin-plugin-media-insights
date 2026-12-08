@@ -144,8 +144,9 @@
                     <div class="fieldDescription">For series not yet confirmed; twice as long once renewed. TMDb is read on every run.</div>
                 </div>
                 <div class="inputContainer">
-                    <label class="inputLabel inputLabelUnfocused" for="RenewalWebChecksPerRun">Web searches per run</label>
+                    <label class="inputLabel inputLabelUnfocused" for="RenewalWebChecksPerRun">Series checked on the web per run</label>
                     <input id="RenewalWebChecksPerRun" type="number" min="0" is="emby-input" />
+                    <div class="fieldDescription">One Claude call per series, with up to 5 web searches inside it (usually 2 to 3). Each series is searched again about every 14 days whatever this is, so it mainly sets how fast a backlog clears (first scan, or a recheck after an update). Default 25.</div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="RevivalWatch" type="checkbox" is="emby-checkbox" /><span>Watch ended series for revivals</span></label>
