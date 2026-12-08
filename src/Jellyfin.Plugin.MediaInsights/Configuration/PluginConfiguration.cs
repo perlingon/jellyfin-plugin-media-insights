@@ -21,6 +21,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// </summary>
     public bool TranslateUi { get; set; }
 
+    /// <summary>DeepL API key (the free tier is enough), used for interface words when there is no Anthropic key.</summary>
+    public string DeepLApiKey { get; set; } = string.Empty;
+
     /// <summary>Add short and long plot summaries.</summary>
     public bool FetchPlots { get; set; } = true;
 

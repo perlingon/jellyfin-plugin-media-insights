@@ -43,7 +43,12 @@
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="TranslateUi" type="checkbox" is="emby-checkbox" /><span>Interface words in the server's languages</span></label>
-                    <div class="fieldDescription">Headings (mood, heads-up, awards, trivia), small labels ("More", "AI summary") and the renewal line in the languages used on this server, instead of English. Each language costs one small Claude request on your API key, made once, a few seconds after saving and whenever a new language comes into use. <span id="MediaInsightsUiLanguages"></span></div>
+                    <div class="fieldDescription">Headings (mood, heads-up, awards, trivia), small labels ("More", "AI summary") and the renewal line in the languages used on this server, instead of English. Each language costs one small request (Claude, or DeepL's free tier when no Claude key is set), made once, a few seconds after saving and whenever a new language comes into use. <span id="MediaInsightsUiLanguages"></span></div>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="DeepLApiKey">DeepL API key (optional, free tier is enough)</label>
+                    <input id="DeepLApiKey" name="DeepLApiKey" type="password" is="emby-input" autocomplete="off" />
+                    <div class="fieldDescription">Only used for the interface words above, and only when there is no Claude API key. A free key from <a is="emby-linkbutton" class="button-link" href="https://www.deepl.com/pro-api" target="_blank">deepl.com</a> (500,000 characters a month; one language takes about 800). Month names and date order always come from the server's own language data. DeepL's wording of short phrases can be stiffer than Claude's.</div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="OriginalTitleForOwnLanguages" type="checkbox" is="emby-checkbox" /><span>Original title for films in these languages</span></label>
@@ -207,7 +212,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
     <script type="text/javascript">
         (function () {
             var pluginId = '6f0c3a1e-8d2b-4b7a-9c55-2e4f1d7a9b31';
-            var text = ['ApiKey', 'Model', 'Effort', 'Languages', 'TmdbApiKey', 'OmdbApiKey', 'OverviewMode', 'RenewalModel', 'PriceOverrides'];
+            var text = ['ApiKey', 'Model', 'Effort', 'Languages', 'TmdbApiKey', 'OmdbApiKey', 'DeepLApiKey', 'OverviewMode', 'RenewalModel', 'PriceOverrides'];
             var numbers = ['RenewalQualifyMonths', 'HideNotConfirmedMonths', 'RenewalRecheckDays', 'RenewalWebChecksPerRun', 'MonthlyCostCapUsd', 'TitlesPerRun', 'HiddenGemMaxVotes', 'RetryUnknownDays', 'TriviaMaxWords',
                 'BoostHiddenDetail', 'BoostTheme', 'BoostOnScreen', 'BoostCraft', 'BoostProduction',
                 'BoostFranchise', 'BoostOffScreen', 'TriviaProminentBoost'];
@@ -234,7 +239,11 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                             page.querySelector('#MediaInsightsUiLanguages').textContent = found.length
                                 ? 'Found on this server: ' + found.join('; ') + '.'
                                 : 'Only English was found on this server.';
-                            if (answer.perLanguage != null) {
+                            if (answer.engine === 'deepl') {
+                                page.querySelector('#MediaInsightsUiLanguages').textContent += ' Written with DeepL (no Claude key set): free within DeepL\'s free tier.';
+                            } else if (answer.engine === 'none') {
+                                page.querySelector('#MediaInsightsUiLanguages').textContent += ' Needs a Claude or DeepL API key.';
+                            } else if (answer.perLanguage != null) {
                                 var money = function (v) { return v < 0.01 ? 'under 0.01 ' + answer.currency : v.toFixed(2) + ' ' + answer.currency; };
                                 page.querySelector('#MediaInsightsUiLanguages').textContent += ' Estimated cost with ' + answer.model + ': about ' + money(answer.perLanguage) + ' per language'
                                     + (answer.missing ? ', ' + money(answer.missingTotal) + ' for the ' + answer.missing + ' not written yet.' : '; all are written already.');

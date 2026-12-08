@@ -225,7 +225,10 @@ Off by default: everything is in English. Turn on **Interface words in the serve
 languages** to have the headings, small labels and the renewal line's phrases ("Season 4
 confirmed", month names, date order) in other languages. The setting lists the languages
 found on the server. They are written once per language, not per title; each costs one
-small Claude request on your key. The plugin reads which languages
+small Claude request on your key. Without a Claude key, a **DeepL API key** (the free
+tier is plenty) writes them instead; DeepL's wording of short phrases can be stiffer.
+Month names and date order come from the server's own language data whenever it has
+them, whichever service writes the phrases. The plugin reads which languages
 the server uses: its display and metadata language, each library's metadata language
 and every user's preferred audio and subtitle language, plus the Translations setting.
 A language without wording gets it from Claude (one small call, checked for every

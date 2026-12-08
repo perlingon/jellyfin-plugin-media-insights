@@ -146,11 +146,20 @@ public class UiTextStore
 
     public const long EstimatedOutputTokens = 900;
 
-    public UiTextStore(IApplicationPaths paths, UsageLog usage, ILogger<UiTextStore> logger)
+    public UiTextStore(IApplicationPaths paths, UsageLog usage, IHttpClientFactory http, ILogger<UiTextStore> logger)
         : this(Path.Combine(paths.PluginConfigurationsPath, "MediaInsights", "ui-text.json"), logger)
     {
         _usage = usage;
+        _http = http;
     }
+
+    private readonly IHttpClientFactory? _http;
+
+    /// <summary>Which service writes missing wording: "claude" (Anthropic key), else "deepl" (DeepL key), else "none".</summary>
+    public static string Engine(PluginConfiguration cfg) =>
+        !string.IsNullOrWhiteSpace(cfg.ApiKey) || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY")) ? "claude"
+        : !string.IsNullOrWhiteSpace(cfg.DeepLApiKey) ? "deepl"
+        : "none";
 
     /// <summary>Where the wording calls' usage is recorded (not set in tests).</summary>
     private readonly UsageLog? _usage;
@@ -298,6 +307,11 @@ public class UiTextStore
 
     private async Task<UiText?> WriteWordingAsync(string lang, PluginConfiguration cfg, CancellationToken ct)
     {
+        if (Engine(cfg) == "deepl")
+        {
+            return await DeepLWordingAsync(lang, cfg, ct).ConfigureAwait(false);
+        }
+
         var request = WordingRequest(lang, cfg);
         _usage?.CheckCap(cfg);
         var resp = await ClaudeWriter.Client(cfg).Messages.Create(request.ToCreateParams(), cancellationToken: ct).ConfigureAwait(false);
@@ -316,7 +330,89 @@ public class UiTextStore
 
         return text;
     }
+    // ---- DeepL (free tier), for servers without an Anthropic key ----
+
+    private static readonly string[] FromCulture = { nameof(UiText.MonthNames), nameof(UiText.DayFormat), nameof(UiText.MonthFormat) };
+
+    /// <summary>DeepL's target code for a language, or null when DeepL has none we can use.</summary>
+    internal static string? DeepLTarget(string lang) => lang switch
+    {
+        "en" => null,
+        "pt" => "PT-PT",
+        "zh" => "ZH-HANS",
+        "no" or "nn" => "NB",
+        _ => lang.ToUpperInvariant(),
+    };
+
+    /// <summary>"Season {0} confirmed" → "Season &lt;x&gt;0&lt;/x&gt; confirmed": DeepL leaves the tag alone.</summary>
+    internal static string ProtectPlaceholders(string s) => s.Replace("{0}", "<x>0</x>", StringComparison.Ordinal);
+
+    internal static string RestorePlaceholders(string s) =>
+        System.Text.RegularExpressions.Regex.Replace(s, @"<x>\s*0\s*</x>", "{0}");
+
+    /// <summary>
+    /// The phrases translated by DeepL; month names and date formats from the server's culture data
+    /// (no wording without it, since DeepL can't be trusted with formats).
+    /// </summary>
+    private async Task<UiText?> DeepLWordingAsync(string lang, PluginConfiguration cfg, CancellationToken ct)
+    {
+        if (_http is null || DeepLTarget(lang) is not { } target || RenewalText.CultureDates(lang) is not { } dates)
+        {
+            _logger.LogInformation("Media Insights: no DeepL wording for {Lang} (unsupported language or no culture data on the server)", lang);
+            return null;
+        }
+
+        var props = typeof(UiText).GetProperties()
+            .Where(p => p.PropertyType == typeof(string) && p.Name != nameof(UiText.Model) && !FromCulture.Contains(p.Name))
+            .ToList();
+        var key = cfg.DeepLApiKey.Trim();
+        var host = key.EndsWith(":fx", StringComparison.Ordinal) ? "https://api-free.deepl.com" : "https://api.deepl.com";
+        var body = new
+        {
+            text = props.Select(p => ProtectPlaceholders((string)p.GetValue(UiText.English)!)).ToArray(),
+            source_lang = "EN",
+            target_lang = target,
+            tag_handling = "xml",
+            ignore_tags = new[] { "x" },
+            context = "Short interface texts of a TV and film app: section headings, link labels, and parts of a line saying whether a TV series has been renewed, cancelled or when it premieres. {0} is a season number, a date or a year.",
+        };
+        using var req = new HttpRequestMessage(HttpMethod.Post, host + "/v2/translate")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(body), System.Text.Encoding.UTF8, "application/json"),
+        };
+        req.Headers.TryAddWithoutValidation("Authorization", "DeepL-Auth-Key " + key);
+        using var client = _http.CreateClient();
+        using var resp = await client.SendAsync(req, ct).ConfigureAwait(false);
+        var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        if (!resp.IsSuccessStatusCode)
+        {
+            _logger.LogWarning("Media Insights: DeepL answered {Status} for {Lang}: {Body}", (int)resp.StatusCode, lang, json.Length > 300 ? json[..300] : json);
+            return null;
+        }
+
+        var translations = JsonDocument.Parse(json).RootElement.GetProperty("translations").EnumerateArray()
+            .Select(t => RestorePlaceholders(t.GetProperty("text").GetString() ?? string.Empty)).ToList();
+        if (translations.Count != props.Count)
+        {
+            return null;
+        }
+
+        var text = new UiText
+        {
+            MonthNames = string.Join(' ', dates.MonthNames),
+            DayFormat = dates.DayFormat,
+            MonthFormat = dates.MonthFormat,
+            Model = "deepl",
+        };
+        for (var i = 0; i < props.Count; i++)
+        {
+            props[i].SetValue(text, translations[i]);
+        }
+
+        return text;
+    }
 }
+
 
 /// <summary>
 /// Writes missing wording shortly after the server starts, and again a few seconds after the
@@ -406,7 +502,7 @@ public class UiTextStartup : IHostedService
     public static async Task EnsureAllAsync(ServerLanguages languages, UiTextStore store, CancellationToken ct)
     {
         var cfg = Plugin.Instance?.Configuration ?? new PluginConfiguration();
-        if (!cfg.TranslateUi || string.IsNullOrWhiteSpace(cfg.ApiKey) && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY")))
+        if (!cfg.TranslateUi || UiTextStore.Engine(cfg) == "none")
         {
             return;
         }
