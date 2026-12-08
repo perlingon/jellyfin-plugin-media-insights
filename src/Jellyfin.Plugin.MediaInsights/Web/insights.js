@@ -154,9 +154,9 @@
         if (!renewalCache[id]) {
             renewalCache[id] = fetch(url('MediaInsights/Items/' + id + '/Renewal?language=' + encodeURIComponent(wantedLanguage())), { headers: auth() })
                 .then(function (r) {
-                    // 404: not a series, or the renewal task hasn't checked it yet.
+                    // 204: no status (not a series, or not checked or active); 404: unknown item.
                     log('renewal', id, r.status);
-                    return r.ok ? r.json() : null;
+                    return r.status === 200 ? r.json() : null;
                 })
                 .then(function (status) {
                     if (status && !status.line) log('renewal', id, 'no line to show (state ' + status.state + ', hidden by the settings)');

@@ -19,7 +19,10 @@ public class RenewalStatus
     public const string Revival = "revival";
 
     /// <summary>Raised when the web rules change, so earlier web results are searched again.</summary>
-    public const int CurrentRules = 5; // 4: the whole answer is read after web searches (1.7.1.0); 5: studios count, corroborated sources (1.7.7.0)
+    public const int CurrentRules = 6; // 4: the whole answer is read after web searches (1.7.1.0); 5: studios count, corroborated sources (1.7.7.0); 6: multi-season orders (1.8.4.0)
+
+    /// <summary>"Not yet confirmed" results decided under older rules than this are searched again (the old search could not see multi-season orders).</summary>
+    public const int ResearchNotConfirmedBelow = 6;
 
     /// <summary>The rules version of the last web search.</summary>
     [JsonPropertyName("rules")]
@@ -32,6 +35,16 @@ public class RenewalStatus
     /// <summary>The season the status is about: the next one, or for a cancellation the last one.</summary>
     [JsonPropertyName("season")]
     public int? Season { get; set; }
+
+    /// <summary>For an order of several seasons: the last season it covers (e.g. 19 for seasons 17 to 19).</summary>
+    [JsonPropertyName("seasonTo")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? SeasonTo { get; set; }
+
+    /// <summary>The multi-season order was announced as the last one: its last season is the final season.</summary>
+    [JsonPropertyName("finalOrder")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool FinalOrder { get; set; }
 
     /// <summary>"2027-01-12", "2027-06" or "2027".</summary>
     [JsonPropertyName("premiere")]
@@ -127,6 +140,8 @@ public class RenewalStatus
         other is not null
         && other.State == State
         && other.Season == Season
+        && other.SeasonTo == SeasonTo
+        && other.FinalOrder == FinalOrder
         && other.Premiere == Premiere
         && other.PremiereLevel == PremiereLevel
         && other.Production == Production
@@ -228,6 +243,9 @@ public class RenewalStatus
         var parts = new List<string>();
         switch (State)
         {
+            case Renewed when Season is { } from && SeasonTo is { } to && to > from:
+                parts.Add(string.Format(inv, FinalOrder ? t.SeasonsConfirmedFinal : t.SeasonsConfirmed, from, to));
+                break;
             case Renewed:
                 parts.Add(Season is { } s ? string.Format(inv, t.SeasonConfirmed, s) : t.NewSeasonConfirmed);
                 break;
@@ -377,6 +395,11 @@ public class RenewalSource
 
     [JsonPropertyName("productionYear")]
     public int? ProductionYear { get; set; }
+
+    /// <summary>For an order of several seasons at once: the last season it covers.</summary>
+    [JsonPropertyName("seasonTo")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? SeasonTo { get; set; }
 
     /// <summary>When that stage started, as the source gives it ("2026-06" or "2026-06-23").</summary>
     [JsonPropertyName("productionDate")]
@@ -539,10 +562,13 @@ public static class RenewalRules
         var usable = sources
             .Where(s => !s.Special && s.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
             .Select(s => (Source: s, Date: TmdbShow.Date(s.Date)))
-            .Where(s => s.Date is not { } d || (d <= now.AddDays(1) && d >= oldest))
+            .Where(s => s.Date is not { } d || (d <= now.AddDays(1) && (d >= oldest || s.Source.SeasonTo >= nextSeason)))
             .ToList();
         bool Credible(RenewalSource s) => s.Kind is "network" or "trade" or "production";
-        bool Yes(RenewalSource s) => s.Says is "renewed" or "final_season" && s.Season == nextSeason;
+        // A multi-season order (seasons 16 to 19) confirms every season in it; it was usually
+        // announced well before, so it may be older than the last season's finale.
+        bool Yes(RenewalSource s) => s.Says is "renewed" or "final_season"
+            && (s.Season == nextSeason || (s.Season < nextSeason && s.SeasonTo >= nextSeason));
 
         // Dated reports from the broadcaster, the studio or the trade press count on their own.
         var counted = usable.Where(s => Credible(s.Source) && s.Date is not null).ToList();
@@ -597,7 +623,9 @@ public static class RenewalRules
         var main = Best(all)!;
         var status = new RenewalStatus
         {
-            State = all.Any(s => s.Says == "final_season") ? RenewalStatus.FinalSeason : RenewalStatus.Renewed,
+            State = all.Any(s => s.Says == "final_season" && (s.SeasonTo ?? s.Season) == nextSeason) ? RenewalStatus.FinalSeason : RenewalStatus.Renewed,
+            SeasonTo = all.Select(s => s.SeasonTo ?? 0).DefaultIfEmpty(0).Max() is var to && to > nextSeason ? to : null,
+            FinalOrder = all.Any(s => s.Says == "final_season" && s.SeasonTo > nextSeason),
             Season = nextSeason,
             SourceKind = "web",
             Source = main.Url,
@@ -674,6 +702,35 @@ public static class RenewalRules
             RenewalStatus.Cancelled => SeriesStatus.Ended,
             _ => null,
         };
+
+    /// <summary>
+    /// After a season of a multi-season order has aired, the same order covers the next one:
+    /// "Seasons 17–19 confirmed" becomes "Seasons 18–19 confirmed", then "Season 19 confirmed"
+    /// (or "Season 19 confirmed as final" for a final order), without a new search. The
+    /// premiere and production details belonged to the earlier season and are dropped.
+    /// </summary>
+    public static RenewalStatus? CarryOver(RenewalStatus? old, int nextSeason)
+    {
+        if (old is not { State: RenewalStatus.Renewed, Season: { } from, SeasonTo: { } to } || from >= nextSeason || to < nextSeason)
+        {
+            return old;
+        }
+
+        var copy = System.Text.Json.JsonSerializer.Deserialize<RenewalStatus>(System.Text.Json.JsonSerializer.Serialize(old))!;
+        copy.Season = nextSeason;
+        copy.SeasonTo = to > nextSeason ? to : null;
+        copy.State = to == nextSeason && old.FinalOrder ? RenewalStatus.FinalSeason : RenewalStatus.Renewed;
+        copy.FinalOrder = to > nextSeason && old.FinalOrder;
+        copy.Premiere = null;
+        copy.PremiereLevel = null;
+        copy.PremiereSource = null;
+        copy.Production = null;
+        copy.ProductionStage = null;
+        copy.ProductionYear = null;
+        copy.ProductionSource = null;
+        copy.FilmingStart = null;
+        return copy;
+    }
 
     /// <summary>Typical months from the start of filming to the premiere of a scripted season.</summary>
     public const int FilmingToPremiereMonths = 8;

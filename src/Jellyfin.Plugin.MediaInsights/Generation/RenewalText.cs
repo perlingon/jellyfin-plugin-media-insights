@@ -26,6 +26,8 @@ public sealed class UiText
     [JsonPropertyName("newSeasonConfirmed")] public string NewSeasonConfirmed { get; set; } = string.Empty;
     [JsonPropertyName("finalSeasonConfirmed")] public string FinalSeasonConfirmed { get; set; } = string.Empty;
     [JsonPropertyName("seasonConfirmedFinal")] public string SeasonConfirmedFinal { get; set; } = string.Empty;
+    [JsonPropertyName("seasonsConfirmed")] public string SeasonsConfirmed { get; set; } = string.Empty;
+    [JsonPropertyName("seasonsConfirmedFinal")] public string SeasonsConfirmedFinal { get; set; } = string.Empty;
     [JsonPropertyName("cancelledAfter")] public string CancelledAfter { get; set; } = string.Empty;
     [JsonPropertyName("cancelled")] public string Cancelled { get; set; } = string.Empty;
     [JsonPropertyName("notConfirmed")] public string NotConfirmed { get; set; } = string.Empty;
@@ -58,6 +60,7 @@ public sealed class UiText
         MonthNames = "January February March April May June July August September October November December",
         DayFormat = "{d} {mon} {y}", MonthFormat = "{month} {y}",
         SeasonConfirmed = "Season {0} confirmed", NewSeasonConfirmed = "New season confirmed", FinalSeasonConfirmed = "Final season confirmed", SeasonConfirmedFinal = "Season {0} confirmed as final",
+        SeasonsConfirmed = "Seasons {0}–{1} confirmed", SeasonsConfirmedFinal = "Seasons {0}–{1} confirmed as final",
         CancelledAfter = "Cancelled after season {0}", Cancelled = "Cancelled",
         NotConfirmed = "Season {0} not yet confirmed", NextNotConfirmed = "Next season not yet confirmed", RevivalConfirmed = "Revival confirmed",
         PremieresDay = "Premieres {0}", PremieresMonth = "Premieres {0}", PremieresYear = "Premieres {0}", Estimated = "Estimated {0}",
@@ -104,6 +107,15 @@ public sealed class UiText
             if (!Has(value, "{0}") || value.Replace("{0}", string.Empty, StringComparison.Ordinal).Contains('{', StringComparison.Ordinal))
             {
                 return name + " needs exactly the placeholder {0}";
+            }
+        }
+
+        foreach (var (name, value) in new[] { ("seasonsConfirmed", SeasonsConfirmed), ("seasonsConfirmedFinal", SeasonsConfirmedFinal) })
+        {
+            if (!Has(value, "{0}") || !Has(value, "{1}")
+                || value.Replace("{0}", string.Empty, StringComparison.Ordinal).Replace("{1}", string.Empty, StringComparison.Ordinal).Contains('{', StringComparison.Ordinal))
+            {
+                return name + " needs exactly the placeholders {0} and {1}";
             }
         }
 
