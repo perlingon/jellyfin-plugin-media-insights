@@ -45,9 +45,10 @@ low. Claude may also write none, if no candidate is good enough.
 - The Overview tab has a **Run** button for each task, and on a new install a
   **Run now** button that runs the full renewal check and then writes the first
   titles, with progress in the status box.
-- The texts are stored in a `<mediainsights>` block in the title's `.nfo`
-  file (Jellyfin keeps unknown elements when it rewrites an nfo) and as a JSON
-  copy in the plugin's configuration folder.
+- The texts are stored as JSON in the plugin's configuration folder and, if
+  you turn on **Write the insights into the .nfo files** (off by default), in a
+  `<mediainsights>` block in the title's `.nfo` file (Jellyfin keeps unknown
+  elements when it rewrites an nfo).
 - If Claude doesn't know a title well enough, it is marked `skip="unknown"`
   and retried after 30 days.
 
@@ -436,7 +437,7 @@ are looked up by the model id Claude reports. A model without a price shows as
 **Own prices** in the settings, in the same format. `prices.json` only ever gets new
 fields, so older plugin versions keep reading it.
 
-**Monthly cost cap** (off by default) stops scheduled runs once this month's
+**Monthly cost cap** (US$10 by default, 0 turns it off) stops scheduled runs once this month's
 estimate reaches the cap. A run can go over by the call that crosses it, and calls
 with an unknown price don't count towards it.
 

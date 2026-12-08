@@ -97,8 +97,8 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Most titles generated per run of the scheduled task.</summary>
     public int TitlesPerRun { get; set; } = 20;
 
-    /// <summary>Also write the texts into the title's .nfo file (kept when Jellyfin rewrites it).</summary>
-    public bool WriteToNfo { get; set; } = true;
+    /// <summary>Also write the texts into the title's .nfo file (kept when Jellyfin rewrites it). Off by default: it writes into the media folders.</summary>
+    public bool WriteToNfo { get; set; }
 
     /// <summary>Draw trivia from the title's English Wikipedia article.</summary>
     public bool FetchWikipediaTrivia { get; set; } = true;
@@ -145,8 +145,8 @@ public class PluginConfiguration : BasePluginConfiguration
     /// </summary>
     public bool WriteSeriesStatus { get; set; }
 
-    /// <summary>Stop scheduled runs once this month's estimated Claude cost (US dollars) reaches this; 0 turns the cap off.</summary>
-    public decimal MonthlyCostCapUsd { get; set; }
+    /// <summary>Stop scheduled runs once this month's estimated Claude cost (US dollars) reaches this; 0 turns the cap off. Default 10.</summary>
+    public decimal MonthlyCostCapUsd { get; set; } = 10m;
 
     /// <summary>No longer read (now fixed, see <see cref="FixedSettings"/>); kept so saved configs load.</summary>
     public bool FetchPrices { get; set; } = true;
