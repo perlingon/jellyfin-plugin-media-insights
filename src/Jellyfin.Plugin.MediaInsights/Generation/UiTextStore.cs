@@ -102,7 +102,7 @@ public class ServerLanguages
 
         var audio = new Dictionary<string, int>();
         var subtitles = new Dictionary<string, int>();
-        foreach (var user in _userManager.Users)
+        foreach (var user in _userManager.GetUsers())
         {
             if (ToTwoLetter(user.AudioLanguagePreference) is { } a)
             {

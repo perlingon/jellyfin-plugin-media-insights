@@ -269,6 +269,8 @@ run collects it. `POST .../Generate` always answers right away.
 With **Show insights on detail pages in the web UI** on (the default), the
 plugin adds a small script to the Jellyfin web client that shows the consensus,
 mood, heads-up, awards and trivia under the overview on film and series pages.
+On series pages (and their seasons and episodes) the renewal status `line` is
+shown after the external links, in the page's language, when there is one.
 This needs the [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation)
 plugin. Without it the setting is greyed out. Reload the web page after
 changing it.
