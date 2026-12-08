@@ -104,7 +104,7 @@
                         <option value="short">Short plot</option>
                         <option value="long">Long plot</option>
                     </select>
-                    <div class="fieldDescription">Writes the plot, in the library's metadata language, into each title's overview and locks the field so metadata refreshes keep it. Switching back to "No" puts the original overview back on the next run.</div>
+                    <div class="fieldDescription">Jellyfin has one overview field, while the plugin keeps a short and a long plot; this picks which of them Jellyfin itself shows, in every app. The plot is written in the library's metadata language and the field is locked so metadata refreshes keep it. A new title gets OMDb's plot about 10 minutes after it is added (English libraries; other languages with the insights). Switching back to "No" puts the original overview back on the next run.</div>
                 </div>
 
                 <h3>Titles</h3>
@@ -132,6 +132,10 @@
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="UseBatchApi" type="checkbox" is="emby-checkbox" /><span>Use the Batch API (about half the price)</span></label>
                     <div class="fieldDescription checkboxFieldDescription">The task sends all titles of a run at once and waits for Claude, usually minutes to an hour, at most 24 hours. Applies to the scheduled task, also when you start it by hand. If the task is stopped or Jellyfin restarts, the next run collects the results.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label"><input id="WriteNewTitles" type="checkbox" is="emby-checkbox" /><span>Write new titles when they are added</span></label>
+                    <div class="fieldDescription checkboxFieldDescription">About 10 minutes after films or series are added (a bulk import waits until it is done), a generate run writes them instead of waiting for the night. Not with the Batch API: new titles then wait for the nightly batch, which costs half.</div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="UpgradeOldTexts" type="checkbox" is="emby-checkbox" /><span>Update titles written by an older version</span></label>
@@ -165,16 +169,25 @@
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="RenewalRecheckDays">Search the web again after (days)</label>
                     <input id="RenewalRecheckDays" type="number" min="1" is="emby-input" />
-                    <div class="fieldDescription">For series not yet confirmed. Each search that finds nothing new doubles the wait, up to four times this (14, 28, 56 days); it starts over when TMDb changes or a season ends. Twice this once renewed. TMDb is read on every run.</div>
+                    <div class="fieldDescription">For series not yet confirmed. Each search that finds nothing new doubles the wait, up to four times this (14, 28, 56 days); it starts over when TMDb changes or a season ends. Once a season is confirmed (by the web or TMDb) it is searched for details every 56 days, or every 90 while the premiere is more than 4 months off; a TMDb change or a season ending brings it forward. TMDb is read on every run.</div>
                 </div>
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="RenewalWebChecksPerRun">Series checked on the web per run</label>
                     <input id="RenewalWebChecksPerRun" type="number" min="0" is="emby-input" />
-                    <div class="fieldDescription">One Claude call per series, with up to 5 web searches inside it (usually 2 to 3). Each series is searched again about every 14 days whatever this is, so it mainly sets how fast a backlog clears (first scan, or a recheck after an update). Default 25.</div>
+                    <div class="fieldDescription">One Claude call per series, with up to the number of searches below inside it. Each series is searched again on its own schedule whatever this is, so it mainly sets how fast a backlog clears (first scan, or a recheck after an update). Default 25.</div>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="RenewalMaxSearches">Web searches per series check (1 to 5)</label>
+                    <input id="RenewalMaxSearches" type="number" min="1" max="5" is="emby-input" />
+                    <div class="fieldDescription">Most searches Claude may make for one series. Each search is billed (about 1 cent), so fewer cost less; 3 is usually enough to find the network's or the trade press's report. Default 3.</div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="RevivalWatch" type="checkbox" is="emby-checkbox" /><span>Watch ended series for revivals</span></label>
                     <div class="fieldDescription checkboxFieldDescription">Needs the TMDb key. Daily: TMDb changes to ended series. Weekly: new TMDb entries with the same title, and one news search for announced revivals, matched to your library.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label"><input id="CheckNewSeries" type="checkbox" is="emby-checkbox" /><span>Check new series when they are added</span></label>
+                    <div class="fieldDescription checkboxFieldDescription">About 10 minutes after series are added (a bulk import waits until it is done), the renewal check runs for just those series, within the web checks per run.</div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="WriteSeriesStatus" type="checkbox" is="emby-checkbox" /><span>Write the result into Jellyfin's series status</span></label>
@@ -704,10 +717,10 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
         (function () {
             var pluginId = '6f0c3a1e-8d2b-4b7a-9c55-2e4f1d7a9b31';
             var text = ['ApiKey', 'Model', 'Effort', 'Languages', 'TmdbApiKey', 'OmdbApiKey', 'DeepLApiKey', 'OverviewMode', 'RenewalModel', 'PriceOverrides'];
-            var numbers = ['RenewalQualifyMonths', 'HideNotConfirmedMonths', 'RenewalRecheckDays', 'RenewalWebChecksPerRun', 'MonthlyCostCapUsd', 'TitlesPerRun', 'HiddenGemMaxVotes', 'RetryUnknownDays', 'TriviaMaxWords',
+            var numbers = ['RenewalQualifyMonths', 'HideNotConfirmedMonths', 'RenewalRecheckDays', 'RenewalWebChecksPerRun', 'RenewalMaxSearches', 'MonthlyCostCapUsd', 'TitlesPerRun', 'HiddenGemMaxVotes', 'RetryUnknownDays', 'TriviaMaxWords',
                 'BoostHiddenDetail', 'BoostTheme', 'BoostOnScreen', 'BoostCraft', 'BoostProduction',
                 'BoostFranchise', 'BoostOffScreen', 'TriviaProminentBoost'];
-            var checks = ['EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'ShowInWebUi', 'TranslateUi', 'UpgradeOldTexts', 'UseBatchApi', 'FetchPlots', 'OriginalTitleForOwnLanguages', 'LocalizedTitleAsMain', 'EnableRenewalCheck', 'RevivalWatch', 'WriteSeriesStatus', 'FetchPrices'];
+            var checks = ['EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'ShowInWebUi', 'TranslateUi', 'UpgradeOldTexts', 'UseBatchApi', 'FetchPlots', 'OriginalTitleForOwnLanguages', 'LocalizedTitleAsMain', 'EnableRenewalCheck', 'RevivalWatch', 'WriteSeriesStatus', 'CheckNewSeries', 'WriteNewTitles', 'FetchPrices'];
             var page = document.querySelector('#MediaInsightsPage');
 
             page.addEventListener('pageshow', function () {

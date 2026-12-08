@@ -227,7 +227,7 @@ public class RenewalStatus
 
     /// <summary>
     /// For a season TMDB confirmed: when the web was last searched for its details (final season,
-    /// filming, premiere). Searched again every <see cref="RenewalRules.DetailsRecheckDays"/> days
+    /// filming, premiere). Searched again every 56 days, or 90 while the premiere is far off,
     /// until an exact premiere date is known, and on any TMDB change.
     /// </summary>
     [JsonPropertyName("detailsChecked")]
@@ -490,7 +490,7 @@ public static class RenewalRules
     }
 
     /// <summary>Days between web searches for the details of a season TMDB confirmed.</summary>
-    public const int DetailsRecheckDays = 28;
+    public const int DetailsRecheckDays = ConfirmedRecheckDays;
 
     /// <summary>
     /// Whether a season TMDB confirmed is due a web search for its details: not while TMDB has an
@@ -510,7 +510,7 @@ public static class RenewalRules
         }
 
         var last = old.DetailsChecked ?? (old.SourceKind == "web" ? old.WebChecked : null);
-        return last is not { } d || d.AddDays(DetailsRecheckDays) <= now;
+        return last is not { } d || d.AddDays(ConfirmedWait(old, now)) <= now;
     }
 
     /// <summary>
@@ -636,30 +636,64 @@ public static class RenewalRules
         && ((old.TmdbState is not null && tmdbState is not null && old.TmdbState != tmdbState)
             || (!airing && lastAired is { } aired && old.WebChecked is { } searched && aired > searched));
 
+    /// <summary>Days between searches for a confirmed season while its premiere is near (or unknown).</summary>
+    public const int ConfirmedRecheckDays = 56;
+
+    /// <summary>Days between searches for a confirmed season whose premiere is far off, or already exact.</summary>
+    public const int FarRecheckDays = 90;
+
+    /// <summary>How close (months) a premiere must be for the nearer schedule.</summary>
+    public const int NearPremiereMonths = 4;
+
+    /// <summary>
+    /// Wait after a search for a confirmed season: a premiere date only matters when it is near, so
+    /// <see cref="ConfirmedRecheckDays"/> within <see cref="NearPremiereMonths"/> of the (estimated)
+    /// premiere or when none is known, else <see cref="FarRecheckDays"/>. An exact date waits longest.
+    /// </summary>
+    public static int ConfirmedWait(RenewalStatus status, DateTime now)
+    {
+        if (PremiereLevel(status.Premiere) == Exact)
+        {
+            return FarRecheckDays;
+        }
+
+        var when = PremiereMonth(status.Premiere);
+        return when is { } w && w > now.AddMonths(NearPremiereMonths) ? FarRecheckDays : ConfirmedRecheckDays;
+    }
+
+    /// <summary>The first day of a premiere's month (mid-year for a bare year, the part's month for early/mid/late).</summary>
+    internal static DateTime? PremiereMonth(string? p) =>
+        DateTime.TryParseExact(p, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d
+        : DateTime.TryParseExact(p, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var m) ? m
+        : PartOfYear(p) is { } part ? part
+        : DateTime.TryParseExact(p, "yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var y) ? y.AddMonths(6)
+        : null;
+
     /// <summary>The wait in days that applies before the next web search of <paramref name="old"/>.</summary>
-    public static int CurrentWait(RenewalStatus old, bool reset, int recheckDays)
+    public static int CurrentWait(RenewalStatus old, bool reset, int recheckDays, DateTime? now = null)
     {
         var baseDays = Math.Max(1, recheckDays);
         if (old.State != RenewalStatus.NotConfirmed)
         {
-            return old.WebWaitDays ?? baseDays * 2;
+            // A confirmed result: only the details can change. A TMDB change or a season ending
+            // still brings the next search forward.
+            return reset ? baseDays : ConfirmedWait(old, now ?? DateTime.UtcNow);
         }
 
         return reset ? baseDays : old.WebWaitDays ?? baseDays;
     }
-
     /// <summary>
     /// The wait in days after a web search gave <paramref name="status"/>. "Not yet confirmed"
     /// again with nothing new doubles the wait, up to four times the setting (14, 28, 56 days);
     /// anything new, or a TMDB change or finished season (<paramref name="reset"/>), starts at the
     /// setting. Every other result waits twice the setting, with no backoff.
     /// </summary>
-    public static int NextWait(RenewalStatus? old, RenewalStatus status, bool reset, int recheckDays)
+    public static int NextWait(RenewalStatus? old, RenewalStatus status, bool reset, int recheckDays, DateTime? now = null)
     {
         var baseDays = Math.Max(1, recheckDays);
         if (status.State != RenewalStatus.NotConfirmed)
         {
-            return baseDays * 2;
+            return ConfirmedWait(status, now ?? DateTime.UtcNow);
         }
 
         if (reset || old is null || old.State != RenewalStatus.NotConfirmed || !status.SameNews(old))

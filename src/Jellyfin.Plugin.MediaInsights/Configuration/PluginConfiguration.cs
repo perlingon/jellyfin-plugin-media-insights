@@ -93,7 +93,16 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Days between web checks of a series that is not yet confirmed (twice that once renewed).</summary>
     public int RenewalRecheckDays { get; set; } = 14;
 
-    /// <summary>Most series checked on the web per run of the renewal task (one Claude call each, up to 5 searches).</summary>
+    /// <summary>Check the renewal status of a series about 10 minutes after it is added to the library.</summary>
+    public bool CheckNewSeries { get; set; } = true;
+
+    /// <summary>Write insights for new titles about 10 minutes after they are added (not with the Batch API, which waits for the nightly batch).</summary>
+    public bool WriteNewTitles { get; set; } = true;
+
+    /// <summary>Most web searches in one series' renewal check (1 to 5).</summary>
+    public int RenewalMaxSearches { get; set; } = 3;
+
+    /// <summary>Most series checked on the web per run of the renewal task (one Claude call each, up to <see cref="RenewalMaxSearches"/> searches).</summary>
     public int RenewalWebChecksPerRun { get; set; } = 25;
 
     /// <summary>Watch ended series for revivals (TMDB changes daily, a news search weekly).</summary>

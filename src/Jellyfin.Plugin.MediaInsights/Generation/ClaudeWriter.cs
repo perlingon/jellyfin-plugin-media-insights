@@ -88,6 +88,9 @@ public class ClaudeRequest
 
     public bool WebSearch { get; init; }
 
+    /// <summary>Most web searches Claude may make in this request.</summary>
+    public int MaxSearches { get; init; } = 5;
+
     public required OutputConfig Output { get; init; }
 
     /// <summary>Which part of the work this is, for the cost statistics: extract, write, translate, renewal or revival.</summary>
@@ -105,7 +108,7 @@ public class ClaudeRequest
 
         if (WebSearch)
         {
-            p = p with { Tools = [new ToolUnion(new WebSearchTool20260209 { MaxUses = 5 })] };
+            p = p with { Tools = [new ToolUnion(new WebSearchTool20260209 { MaxUses = Math.Max(1, MaxSearches) })] };
         }
 
         return p;
@@ -121,7 +124,7 @@ public class ClaudeRequest
 
         if (WebSearch)
         {
-            p = p with { Tools = [new ToolUnion(new WebSearchTool20260209 { MaxUses = 5 })] };
+            p = p with { Tools = [new ToolUnion(new WebSearchTool20260209 { MaxUses = Math.Max(1, MaxSearches) })] };
         }
 
         return p;

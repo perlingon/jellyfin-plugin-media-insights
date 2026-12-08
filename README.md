@@ -34,6 +34,13 @@ low. Claude may also write none, if no candidate is good enough.
   so the writer knows which series were cancelled. While the renewal check has
   never run, each generate run starts with a quick TMDB-only renewal pass (no web
   searches).
+- New titles don't wait for the night: about 10 minutes after films or series
+  are added (a bulk import waits until it is done), new series get a renewal
+  check of their own and a generate run writes the new titles. Both can be
+  turned off. With the Batch API on, new titles wait for the nightly batch,
+  which costs half. OMDb's plots are fetched for new titles right away in either case
+  (free, no Claude), and with *Use as Jellyfin's overview* on they go into the
+  overview at once in English libraries.
 - The Overview tab has a **Run** button for each task, and on a new install a
   **Run now** button that runs the full renewal check and then writes the first
   titles, with progress in the status box.
@@ -135,8 +142,10 @@ or not active) answers 204 No Content; an unknown item 404.
   between searches right now, and when the next one is due. For `notConfirmed`
   each search that finds nothing new doubles the wait, up to four times the
   recheck setting (14, 28, 56 days by default); it starts over when TMDb
-  changes (status, seasons, next episode) or a season ends. Other results wait
-  twice the setting.
+  changes (status, seasons, next episode) or a season ends. A confirmed season
+  waits 56 days, or 90 while its (estimated) premiere is more than 4 months off
+  or already exact; a TMDB change or a season ending brings it forward. Each
+  check makes at most *Web searches per series check* searches (default 3).
 - `state`: `renewed`, `finalSeason`, `cancelled`, `notConfirmed` or `revival`.
   There is no "rumored" state: rumours, cast or creator statements and
   conflicting reports are `notConfirmed`.
@@ -172,7 +181,8 @@ When TMDB confirms a season but has no exact premiere date, one web search
 (within the per-run limit, after the series TMDB doesn't decide) adds what TMDB
 doesn't know: whether it is the final season, filming dates or a wrap, and an
 announced premiere date or window. It never changes the renewal itself. It runs
-when TMDB first confirms the season, then every 28 days and after any TMDB change,
+when TMDB first confirms the season, then every 56 days (90 while the premiere is
+more than 4 months off) and after any TMDB change,
 until an exact date is known. The line then names both sources ("Sources: TMDB,
 Publisher"). A filming-based estimate that has already passed gives way to the
 estimate from earlier seasons' premieres.
