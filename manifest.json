@@ -8,6 +8,14 @@
     "category": "Metadata",
     "versions": [
       {
+        "version": "1.7.4.0",
+        "changelog": "Renewal progress counts active series and web checks (1.7.4.0) (#14)",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.7.4.0/MediaInsights_1.7.4.0_jellyfin-12.zip",
+        "checksum": "e0fb6e40cc2a84b7a211965786635999",
+        "timestamp": "2026-12-08T16:54:55Z"
+      },
+      {
         "version": "1.7.3.0",
         "changelog": "Renewal: 25 series checked on the web per run by default (1.7.3.0) (#13)",
         "targetAbi": "12.0.0.0",
