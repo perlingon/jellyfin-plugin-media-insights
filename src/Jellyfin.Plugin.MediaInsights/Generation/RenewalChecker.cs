@@ -151,7 +151,7 @@ public class RenewalChecker
             var off = _store.ReadState();
             if (off.OriginalSeriesStatus.Count > 0)
             {
-                await SyncSeriesStatusAsync(new List<Series>(), new HashSet<Guid>(), off, cfg, ct).ConfigureAwait(false);
+                await RestoreRemainingAsync(new HashSet<Guid>(), off, status, ct).ConfigureAwait(false);
                 _store.WriteState(off);
             }
 
@@ -188,6 +188,8 @@ public class RenewalChecker
         }
 
         var eligible = new List<Prepared>();
+        var state = _store.ReadState();
+        var writeStatus = cfg.WriteSeriesStatus;
         status.Phase("screening", 0, 25, series.Count);
         status.Count(c => c.Series = series.Count);
         foreach (var show in series)
@@ -205,6 +207,12 @@ public class RenewalChecker
                 if (endedShow is { } e)
                 {
                     ended.Add((show, e.Tmdb, e.LastAired));
+                }
+
+                if (prepared is null)
+                {
+                    // Decided in this pass (cancelled, ended or not active): its status is final for this run.
+                    await SyncSeriesStatusAsync(show, endedShow is not null, state, writeStatus, status, ct).ConfigureAwait(false);
                 }
 
                 if (result is not null)
@@ -231,6 +239,7 @@ public class RenewalChecker
             try
             {
                 var (result, usedWeb) = await DecideAsync(p, cfg, now, webLeft > 0, ct).ConfigureAwait(false);
+                await SyncSeriesStatusAsync(p.Series, false, state, writeStatus, status, ct).ConfigureAwait(false);
                 status.Count(c => c.Checked++);
                 if (usedWeb)
                 {
@@ -257,7 +266,6 @@ public class RenewalChecker
             status.Step();
         }
 
-        var state = _store.ReadState();
         if (revivals)
         {
             status.Phase("revivals", 80, 100);
@@ -275,7 +283,10 @@ public class RenewalChecker
             }
         }
 
-        await SyncSeriesStatusAsync(series, ended.Select(e => e.Series.Id).ToHashSet(), state, cfg, ct).ConfigureAwait(false);
+        if (!writeStatus)
+        {
+            await RestoreRemainingAsync(series.Select(x => x.Id).ToHashSet(), state, status, ct).ConfigureAwait(false);
+        }
         state.LastRun = now;
         _store.WriteState(state);
         status.Report(100);
@@ -471,65 +482,54 @@ public class RenewalChecker
     }
 
     /// <summary>
-    /// With WriteSeriesStatus on, writes each series' renewal result into Jellyfin's own status
-    /// field, keeping the original; with it off (or the renewal check off), puts every original back.
+    /// With WriteSeriesStatus on, writes one series' renewal result into Jellyfin's own status
+    /// field, keeping the original; otherwise puts the original back if the plugin changed it.
     /// Jellyfin has no lock for this field: a normal metadata refresh keeps it, a full replace
-    /// overwrites it until the next run writes it again.
+    /// overwrites it until the next run writes it again. Each change is logged and shown live.
     /// </summary>
-    private async Task SyncSeriesStatusAsync(List<Series> series, HashSet<Guid> clearlyEnded, RenewalState state, PluginConfiguration cfg, CancellationToken ct)
+    private async Task SyncSeriesStatusAsync(Series show, bool clearlyEnded, RenewalState state, bool write, RunProgress? progress, CancellationToken ct)
     {
-        var write = cfg.WriteSeriesStatus && cfg.EnableRenewalCheck;
-        var changed = 0;
-        var restored = 0;
-        var seen = new HashSet<string>();
-        foreach (var show in series)
+        var key = show.Id.ToString("N");
+        string text;
+        var target = write ? RenewalRules.SeriesStatusFor(_store.Read(show.Id), clearlyEnded) : null;
+        if (target is { } t)
         {
-            ct.ThrowIfCancellationRequested();
-            var key = show.Id.ToString("N");
-            seen.Add(key);
-            var target = write ? RenewalRules.SeriesStatusFor(_store.Read(show.Id), clearlyEnded.Contains(show.Id)) : null;
-            if (target is { } t)
+            if (show.Status == t)
             {
-                if (show.Status == t)
-                {
-                    continue;
-                }
-
-                state.OriginalSeriesStatus.TryAdd(key, show.Status?.ToString() ?? string.Empty);
-                show.Status = t;
-                changed++;
-            }
-            else if (state.OriginalSeriesStatus.Remove(key, out var original))
-            {
-                show.Status = Enum.TryParse<SeriesStatus>(original, out var o) ? o : null;
-                restored++;
-            }
-            else
-            {
-                continue;
+                return;
             }
 
-            await _libraryManager.UpdateItemAsync(show, show.GetParent(), ItemUpdateType.MetadataEdit, ct).ConfigureAwait(false);
+            state.OriginalSeriesStatus.TryAdd(key, show.Status?.ToString() ?? string.Empty);
+            show.Status = t;
+            text = $"{show.Name} changed to {t}";
+            progress?.Count(c => { if (t == SeriesStatus.Ended) { c.StatusToEnded++; } else { c.StatusToContinuing++; } });
+        }
+        else if (state.OriginalSeriesStatus.Remove(key, out var original))
+        {
+            show.Status = Enum.TryParse<SeriesStatus>(original, out var o) ? o : null;
+            text = $"{show.Name} put back to {(original.Length == 0 ? "no status" : original)}";
+            progress?.Count(c => c.StatusRestored++);
+        }
+        else
+        {
+            return;
         }
 
-        // Turned off: series not in this run's list (or no list at all) get their original back too.
-        if (!write)
-        {
-            foreach (var key in state.OriginalSeriesStatus.Keys.Where(k => !seen.Contains(k)).ToList())
-            {
-                state.OriginalSeriesStatus.Remove(key, out var original);
-                if (Guid.TryParse(key, out var id) && _libraryManager.GetItemById(id) is Series show)
-                {
-                    show.Status = Enum.TryParse<SeriesStatus>(original, out var o) ? o : null;
-                    await _libraryManager.UpdateItemAsync(show, show.GetParent(), ItemUpdateType.MetadataEdit, ct).ConfigureAwait(false);
-                    restored++;
-                }
-            }
-        }
+        _store.WriteState(state); // the original is safe on disk before the item changes
+        await _libraryManager.UpdateItemAsync(show, show.GetParent(), ItemUpdateType.MetadataEdit, ct).ConfigureAwait(false);
+        _logger.LogInformation("Media Insights: series status: {Change}", text);
+        progress?.Count(c => c.LastStatusChange = text);
+    }
 
-        if (changed > 0 || restored > 0)
+    /// <summary>Puts back the original status of series the run didn't reach (removed from the library list, or the check turned off).</summary>
+    private async Task RestoreRemainingAsync(HashSet<Guid> seen, RenewalState state, RunProgress? progress, CancellationToken ct)
+    {
+        foreach (var key in state.OriginalSeriesStatus.Keys.ToList())
         {
-            _logger.LogInformation("Media Insights: series status in Jellyfin: {Changed} written, {Restored} put back", changed, restored);
+            if (Guid.TryParse(key, out var id) && !seen.Contains(id) && _libraryManager.GetItemById(id) is Series show)
+            {
+                await SyncSeriesStatusAsync(show, false, state, false, progress, ct).ConfigureAwait(false);
+            }
         }
     }
 

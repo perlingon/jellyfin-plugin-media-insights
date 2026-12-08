@@ -574,6 +574,17 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                 return html;
             }
 
+            // "; 3 series statuses changed (2 to Ended, 1 to Continuing)", only when something changed.
+            function statusNote(r) {
+                var to = (r.statusToEnded || 0) + (r.statusToContinuing || 0);
+                var parts = [];
+                if (r.statusToEnded) parts.push(r.statusToEnded + ' to Ended');
+                if (r.statusToContinuing) parts.push(r.statusToContinuing + ' to Continuing');
+                var note = to ? '; ' + plural(to, 'series status changed', 'series statuses changed') + ' (' + parts.join(', ') + ')' : '';
+                if (r.statusRestored) note += (note ? ', ' : '; ') + plural(r.statusRestored, 'status', 'statuses') + ' put back';
+                return note;
+            }
+
             function renewalLine(t) {
                 var c = t.counts || {};
                 if (t.running) {
@@ -583,6 +594,11 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                         : t.phase === 'screening' ? 'Checking renewal status: looking up ' + t.done + ' of ' + plural(t.total, 'series', 'series') + ' to find the active ones' + cur(t)
                         : 'Checking renewal status: ' + t.done + ' of ' + t.total + ' active series checked' + cur(t) +
                             (c.webPlanned ? ' · ' + (c.webSearches || 0) + ' of ' + plural(c.webPlanned, 'web check', 'web checks') : '');
+                    // Series statuses written into Jellyfin as they change.
+                    if (c.statusToEnded || c.statusToContinuing || c.statusRestored) {
+                        line += '<br>' + statusNote(c).replace(/^; /, '').replace(/^./, function (x) { return x.toUpperCase(); }) +
+                            (c.lastStatusChange ? ', latest: ' + esc(c.lastStatusChange) : '');
+                    }
                     return line + bar(t.percent);
                 }
                 var r = t.lastRun;
@@ -593,7 +609,8 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     (r.ended != null ? '; ' + plural(r.ended, 'ended series', 'ended series') + ' watched for revivals' +
                         (r.revivalLookups ? ' (' + r.revivalLookups + ' looked up by title)' : '') +
                         (r.revivals ? ', ' + plural(r.revivals, 'revival', 'revivals') + ' found' : '') +
-                        (r.nextRevivalSearch ? ', next title and news search ' + clock(r.nextRevivalSearch) : '') : '') + costNote(r);
+                        (r.nextRevivalSearch ? ', next title and news search ' + clock(r.nextRevivalSearch) : '') : '') +
+                    statusNote(r) + costNote(r);
             }
 
             function loadStatus() {
