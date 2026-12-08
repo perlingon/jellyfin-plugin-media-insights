@@ -20,9 +20,11 @@ public class GenerateInsightsTask : IScheduledTask
     private readonly ILogger<GenerateInsightsTask> _logger;
     private readonly ServerLanguages _languages;
     private readonly UiTextStore _uiText;
+    private readonly TaskProgress _tracker;
 
-    public GenerateInsightsTask(ILibraryManager libraryManager, InsightsGenerator generator, InsightsStore store, BatchRunner batch, ServerLanguages languages, UiTextStore uiText, UsageLog usage, ILogger<GenerateInsightsTask> logger)
+    public GenerateInsightsTask(ILibraryManager libraryManager, InsightsGenerator generator, InsightsStore store, BatchRunner batch, ServerLanguages languages, UiTextStore uiText, UsageLog usage, TaskProgress tracker, ILogger<GenerateInsightsTask> logger)
     {
+        _tracker = tracker;
         _languages = languages;
         _uiText = uiText;
         _usage = usage;
@@ -56,9 +58,10 @@ public class GenerateInsightsTask : IScheduledTask
     {
         await _usage.Prices.RefreshAsync(cancellationToken).ConfigureAwait(false);
         using var run = _usage.BeginRun("generate");
+        var status = _tracker.Begin("generate", progress);
         try
         {
-            await RunAsync(progress, cancellationToken).ConfigureAwait(false);
+            await RunAsync(status, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -70,9 +73,16 @@ public class GenerateInsightsTask : IScheduledTask
             run.Status = "failed";
             throw;
         }
+        finally
+        {
+            status.Finish(run.Status, run.Id, _usage);
+        }
     }
 
-    private async Task RunAsync(IProgress<double> progress, CancellationToken cancellationToken)
+    // The progress bar: 0-5 % picking titles, 5-40 % gathering sources (and lookups for
+    // written titles), 40 % while a batch is out, 40-90 % saving or writing titles,
+    // 90-100 % translations and fills. A phase with nothing to do hands its share on.
+    private async Task RunAsync(RunProgress status, CancellationToken cancellationToken)
     {
         var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
         try
@@ -100,6 +110,8 @@ public class GenerateInsightsTask : IScheduledTask
             return;
         }
 
+        status.Phase("selecting", 0, 5);
+
         var items = _libraryManager.GetItemList(new InternalItemsQuery
         {
             IncludeItemTypes = kinds.ToArray(),
@@ -108,8 +120,13 @@ public class GenerateInsightsTask : IScheduledTask
             OrderBy = new[] { (ItemSortBy.DateCreated, SortOrder.Descending) },
         });
 
-        foreach (var item in items)
+        foreach (var (item, n) in items.Select((item, n) => (item, n)))
         {
+            if (n % 200 == 0)
+            {
+                status.At((double)n / Math.Max(1, items.Count));
+            }
+
             _store.AddTitleIfMissing(item);
             if (cfg.WriteToNfo)
             {
@@ -128,7 +145,7 @@ public class GenerateInsightsTask : IScheduledTask
         }
 
         var fill = new List<FillJob>();
-        var lookupShare = 0.0;
+        var batchMode = cfg.UseBatchApi || _batch.HasPending;
         _logger.LogInformation(
             "Media Insights: run started, {Items} titles in the library, {New} new and {Old} older ones to write this run{Pending}",
             items.Count,
@@ -141,9 +158,9 @@ public class GenerateInsightsTask : IScheduledTask
             var needFill = candidates.Count;
             if (needFill > 0)
             {
-                // The lookups get the first part of the progress bar, sized by how much
-                // of the run they are likely to be (a few seconds each vs. a Claude call).
-                lookupShare = Math.Clamp(100.0 * needFill / (needFill + (perRun * 5.0)), 10, 70);
+                // In a batch run the lookups share 5-40 % with gathering the new titles' sources.
+                var lookupsTo = batchMode && todo.Count > 0 ? 5 + (35.0 * Math.Min(needFill, perRun) / (Math.Min(needFill, perRun) + todo.Count)) : 40;
+                status.Phase("lookups", 5, lookupsTo, Math.Min(needFill, perRun - todo.Count));
                 _logger.LogInformation("Media Insights: {Count} written titles lack a plot, a language, a localized title or tagline; looking them up (Wikidata, OMDb, TMDb)", needFill);
             }
 
@@ -159,13 +176,19 @@ public class GenerateInsightsTask : IScheduledTask
                 foreach (var item in chunk)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    progress.Report(lookupShare * Math.Min(1.0, (double)looked++ / needFill));
+                    status.Working(item.Name);
+                    if (looked++ % 10 == 0)
+                    {
+                        // Most written titles need no fill, so the bar follows the candidates looked at.
+                        status.At(Math.Max((double)looked / needFill, (double)fill.Count / Math.Max(1, perRun - todo.Count)));
+                    }
 
                     try
                     {
                         if (await _generator.PrepareFillAsync(item, cancellationToken, wikidata.GetValueOrDefault(item.Id)).ConfigureAwait(false) is { } job)
                         {
                             fill.Add(job);
+                            status.Step(item.Name);
                         }
                     }
                     catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException || (e is TaskCanceledException && !cancellationToken.IsCancellationRequested))
@@ -189,10 +212,7 @@ public class GenerateInsightsTask : IScheduledTask
             }
         }
 
-        progress.Report(lookupShare);
-        var rest = new ScaledProgress(progress, lookupShare, 100 - lookupShare);
-
-        if (cfg.UseBatchApi || _batch.HasPending)
+        if (batchMode)
         {
             // A batch left from an earlier run is always finished first, even if batches were turned off since.
             if (_batch.HasPending)
@@ -204,22 +224,25 @@ public class GenerateInsightsTask : IScheduledTask
             _logger.LogInformation("Media Insights: {Count} titles to write and {Fill} to fill in this run, as a batch", todo.Count, fill.Count);
             try
             {
-                await _batch.RunAsync(todo, fill, cfg, rest, cancellationToken).ConfigureAwait(false);
+                await _batch.RunAsync(todo, fill, cfg, status, cancellationToken).ConfigureAwait(false);
             }
             catch (Anthropic.Exceptions.AnthropicRateLimitException)
             {
+                MarkRateLimited();
                 _logger.LogWarning("Media Insights: rate limited by the Claude API; trying again on the next run");
             }
         }
         else
         {
-            await RunNowAsync(todo, fill, rest, cancellationToken).ConfigureAwait(false);
+            await RunNowAsync(todo, fill, status, cancellationToken).ConfigureAwait(false);
         }
 
         // Keep Jellyfin's overview in line with the OverviewMode setting (or put the original back).
+        status.Phase("overview", 100, 100, items.Count);
         foreach (var item in items)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            status.Step();
             try
             {
                 await _generator.SyncOverviewAsync(item, _store.Read(item), cancellationToken).ConfigureAwait(false);
@@ -231,41 +254,73 @@ public class GenerateInsightsTask : IScheduledTask
         }
     }
 
-    private async Task RunNowAsync(List<BaseItem> todo, List<FillJob> fill, IProgress<double> progress, CancellationToken cancellationToken)
+    private void MarkRateLimited()
+    {
+        if (UsageLog.Run is { } run)
+        {
+            run.Status = "ratelimited";
+        }
+    }
+
+    private void MarkCap()
+    {
+        if (UsageLog.Run is { } run)
+        {
+            run.Status = "cap";
+        }
+    }
+
+    private async Task RunNowAsync(List<BaseItem> todo, List<FillJob> fill, RunProgress status, CancellationToken cancellationToken)
     {
         _logger.LogInformation("Media Insights: {Count} titles to write and {Fill} to fill in this run", todo.Count, fill.Count);
-        var total = Math.Max(1, todo.Count + fill.Count);
+
+        // Without batches each title gathers its sources and is written in one go: 40-90 %,
+        // or up to 100 % when there is nothing to fill in.
+        status.Phase("gathering", 40, 40, todo.Count);
         var wikidata = await _generator.PrefetchAsync(todo, forWriting: true, cancellationToken).ConfigureAwait(false);
+        status.Phase("writing", 40, fill.Count > 0 ? 90 : 100, todo.Count);
         for (var i = 0; i < todo.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var item = todo[i];
+            status.Working(item.Name);
             try
             {
                 await _generator.GenerateAsync(item, cancellationToken, wikidata.GetValueOrDefault(item.Id)).ConfigureAwait(false);
+                status.Count(c => c.Written++);
+            }
+            catch (SourcesFailedException)
+            {
+                _logger.LogInformation("{Name}: a source could not be reached, left for the next run", item.Name);
+                status.Count(c => c.Skipped++);
             }
             catch (Anthropic.Exceptions.AnthropicRateLimitException)
             {
+                MarkRateLimited();
                 _logger.LogWarning("Media Insights: rate limited by the Claude API; the rest waits for the next run");
                 return;
             }
             catch (CostCapReachedException e)
             {
+                MarkCap();
                 _logger.LogWarning("Media Insights: run stopped: {Reason}", e.Message);
                 return;
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 _logger.LogError(e, "Media Insights: {Name} failed", item.Name);
+                status.Count(c => c.Failed++);
             }
 
-            progress.Report(100.0 * (i + 1) / total);
+            status.Step();
         }
 
+        status.Phase("filling", todo.Count > 0 ? 90 : 40, 100, fill.Count);
         for (var i = 0; i < fill.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var job = fill[i];
+            status.Working(job.Name);
             try
             {
                 if (_libraryManager.GetItemById(job.ItemId) is { } item && _store.Read(item) is { } english)
@@ -273,41 +328,28 @@ public class GenerateInsightsTask : IScheduledTask
                     using var forItem = UsageLog.ForItem(item);
                     var result = await _generator.Writer.FillAsync(english, job, item.Overview, Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration(), cancellationToken).ConfigureAwait(false);
                     await _generator.ApplyFillAsync(item, job, result, cancellationToken).ConfigureAwait(false);
+                    status.Count(c => c.Filled++);
                 }
             }
             catch (Anthropic.Exceptions.AnthropicRateLimitException)
             {
+                MarkRateLimited();
                 _logger.LogWarning("Media Insights: rate limited by the Claude API; the rest waits for the next run");
                 return;
             }
             catch (CostCapReachedException e)
             {
+                MarkCap();
                 _logger.LogWarning("Media Insights: run stopped: {Reason}", e.Message);
                 return;
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 _logger.LogError(e, "Media Insights: filling in {Name} failed", job.Name);
+                status.Count(c => c.Failed++);
             }
 
-            progress.Report(100.0 * (todo.Count + i + 1) / total);
+            status.Step();
         }
     }
-}
-
-/// <summary>Maps 0-100 of a later phase onto part of the task's progress bar.</summary>
-internal sealed class ScaledProgress : IProgress<double>
-{
-    private readonly IProgress<double> _inner;
-    private readonly double _from;
-    private readonly double _span;
-
-    public ScaledProgress(IProgress<double> inner, double from, double span)
-    {
-        _inner = inner;
-        _from = from;
-        _span = span;
-    }
-
-    public void Report(double value) => _inner.Report(_from + (_span * Math.Clamp(value, 0, 100) / 100));
 }

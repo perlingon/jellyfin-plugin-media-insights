@@ -9,6 +9,7 @@
     <div data-role="content">
         <div class="content-primary">
             <h2>Media Insights</h2>
+            <div id="MediaInsightsStatus" class="fieldDescription" style="padding:.8em 1em;margin:0 0 1em;border-radius:.3em;background:rgba(128,128,128,.12)">Loading status…</div>
             <h3>Statistics</h3>
             <div id="MediaInsightsStats" class="fieldDescription">Loading…</div>
             <h3>Costs <span style="font-weight:normal;font-size:.8em;opacity:.7">estimates, US dollars</span></h3>
@@ -94,7 +95,7 @@
             }
 
             var taskNames = { generate: 'Generate media insights', renewal: 'Check renewal status', manual: 'Outside scheduled runs' };
-            var statusNames = { done: 'Done', cancelled: 'Cancelled', failed: 'Failed', cap: 'Stopped by the monthly cap', running: 'Running', interrupted: 'Interrupted' };
+            var statusNames = { done: 'Done', cancelled: 'Cancelled', failed: 'Failed', cap: 'Stopped by the monthly cap', ratelimited: 'Rate limited', running: 'Running', interrupted: 'Interrupted' };
             var partCols = [['Extract', 'extract'], ['Write', 'write'], ['Translate', 'translate'], ['Renewal', 'renewal'], ['Revival', 'revival'], ['Web search', 'webSearch']];
 
             function usd(v) {
@@ -229,11 +230,131 @@
                 }).catch(function (e) { box.textContent = 'Could not load the settings (' + e.message + ').'; });
             }
 
+            // Live status of the two tasks, polled every few seconds while a task runs.
+            var statusTimer = null, wasRunning = null;
+
+            function clock(d) {
+                if (!d) return '–';
+                var t = new Date(d), now = new Date();
+                var time = t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                return t.toDateString() === now.toDateString() ? time : t.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ' + time;
+            }
+
+            function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+
+            function of(t, what) {
+                return t.total ? ', ' + t.done + ' of ' + t.total + (what ? ' ' + what : '') : '';
+            }
+
+            function cur(t) { return t.current ? ' (' + esc(t.current) + ')' : ''; }
+
+            function bar(pct) {
+                return '<div style="height:.35em;margin:.3em 0 .2em;background:rgba(128,128,128,.3);border-radius:.2em;overflow:hidden;max-width:30em">' +
+                    '<div style="height:100%;width:' + Math.round(pct || 0) + '%;background:#00a4dc"></div></div>';
+            }
+
+            function costNote(r) {
+                if (!r.cost && !r.unpricedCalls) return '';
+                return ', est. ' + usd(r.cost) + (r.unpricedCalls ? ' (+' + plural(r.unpricedCalls, 'call', 'calls') + ', price unknown)' : '');
+            }
+
+            function endNote(r) {
+                return r.status && r.status !== 'done' ? ' (' + esc((statusNames[r.status] || r.status).toLowerCase()) + ')' : '';
+            }
+
+            function generateLine(t, pending) {
+                var c = t.counts || {};
+                if (t.running) {
+                    var left = (c.failed || 0) + (c.skipped || 0);
+                    var line;
+                    switch (t.phase) {
+                        case 'selecting': line = 'Running: picking titles'; break;
+                        case 'lookups': line = 'Running: looking up plots and titles for written titles' + of(t) + cur(t); break;
+                        case 'gathering': line = 'Running: gathering sources' + of(t) + cur(t); break;
+                        case 'batch':
+                            line = 'Waiting for batch' + (t.batchStage === 'extract' ? ' (trivia step)' : '') + ': ' +
+                                plural(t.batchRequests || 0, 'request', 'requests') + ' sent ' + clock(t.batchSent) + ', ' + (t.batchDone || 0) + ' done so far';
+                            break;
+                        case 'saving':
+                            line = 'Writing results: ' + ((c.written || 0) + (c.filled || 0)) + ' of ' + t.total + ' saved' +
+                                (left ? ', ' + left + ' left for next run' : '') + cur(t);
+                            break;
+                        case 'writing': line = 'Running: writing' + of(t) + cur(t) + (left ? ', ' + left + ' left for next run' : ''); break;
+                        case 'filling': line = 'Running: filling in and translating' + of(t) + cur(t); break;
+                        case 'overview': line = 'Running: updating Jellyfin overviews'; break;
+                        default: line = 'Running';
+                    }
+                    return line + bar(t.percent);
+                }
+                var html;
+                var r = t.lastRun;
+                if (r) {
+                    var parts = [plural(r.written, 'written', 'written')];
+                    if (r.filled) parts.push(r.filled + ' filled in or translated');
+                    if (r.skipped) parts.push(r.skipped + ' skipped (no sources)');
+                    if (r.failed) parts.push(r.failed + ' failed (retried next run)');
+                    html = 'Last run finished ' + clock(r.finished) + endNote(r) + ': ' + parts.join(', ') + costNote(r);
+                } else {
+                    html = 'No run recorded yet.';
+                }
+                if (pending && pending.sent) {
+                    html += '<br>A batch' + (pending.requests ? ' of ' + plural(pending.requests, 'request', 'requests') : '') + ' sent ' + clock(pending.sent) +
+                        ' is still with Claude; the next run collects it.';
+                } else if (pending) {
+                    html += '<br>' + plural(pending.titles + pending.fills, 'prepared title waits', 'prepared titles wait') + ' to be sent as a batch on the next run.';
+                }
+                return html;
+            }
+
+            function renewalLine(t) {
+                var c = t.counts || {};
+                if (t.running) {
+                    var line = t.phase === 'revivals' ? 'Checking renewal status: watching ended series for revivals'
+                        : 'Checking renewal status' + of(t, 'series') + cur(t) + (c.webSearches ? ', ' + plural(c.webSearches, 'web search', 'web searches') : '');
+                    return line + bar(t.percent);
+                }
+                var r = t.lastRun;
+                if (!r) return 'No run recorded yet.';
+                return 'Last renewal check finished ' + clock(r.finished) + endNote(r) + ': ' + plural(r.checked, 'series', 'series') + ', ' +
+                    plural(r.webSearches, 'web search', 'web searches') + (r.failed ? ', ' + r.failed + ' failed' : '') + costNote(r);
+            }
+
+            function loadStatus() {
+                var box = page.querySelector('#MediaInsightsStatus');
+                clearTimeout(statusTimer);
+                if (!page.isConnected || page.classList.contains('hide')) return; // left the page
+                get('MediaInsights/Status').then(function (s) {
+                    var running = s.generate.running || s.renewal.running;
+                    box.innerHTML = '<div><b>Generate media insights.</b> ' + generateLine(s.generate, s.pendingBatch) + '</div>' +
+                        '<div style="margin-top:.5em"><b>Renewal check.</b> ' + renewalLine(s.renewal) + '</div>';
+                    if (wasRunning && !running) {
+                        // A run just ended: its texts and costs are in.
+                        loadStats();
+                        loadCosts();
+                    }
+                    wasRunning = running;
+                    statusTimer = setTimeout(loadStatus, running ? 3000 : 15000);
+                }).catch(function (e) {
+                    box.textContent = 'Could not load the status (' + e.message + ').';
+                    statusTimer = setTimeout(loadStatus, 15000);
+                });
+            }
+
             page.addEventListener('pageshow', function () {
+                wasRunning = null;
+                loadStatus();
                 loadStats();
                 loadCosts();
                 loadSummary();
             });
+
+            function stopStatus() {
+                clearTimeout(statusTimer);
+                statusTimer = null;
+            }
+
+            page.addEventListener('pagehide', stopStatus);
+            page.addEventListener('viewhide', stopStatus);
         })();
     </script>
 </div>

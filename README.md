@@ -176,6 +176,16 @@ and by part, task and model, the last run of each scheduled task with its cost
 per part and per title, recent runs, and the most expensive titles.
 `GET /MediaInsights/Prices` returns the prices in use, in the `prices.json` format.
 
+### `GET /MediaInsights/Status` (administrators)
+
+What the two scheduled tasks are doing now, for the status box on the dashboard page:
+`generate` and `renewal`, each with `running`, `phase`, `done` and `total`, the title being
+worked on (`current`), `percent`, batch details while a batch is out (`batchStage`,
+`batchSent`, `batchRequests`, `batchDone`), the counts so far (`counts`) and the last
+run's summary (`lastRun`: finished, status, written, filled, skipped, failed, checked,
+web searches and estimated cost). `pendingBatch` describes a batch left with Claude
+for the next run.
+
 ### `POST /MediaInsights/Items/{itemId}/Generate`
 
 Administrators only. Writes (or rewrites) the insights for one title now and
@@ -280,7 +290,19 @@ With **Use the Batch API** on, the scheduled task (nightly or started by hand)
 sends a run's titles through Anthropic's Message Batches API, which costs about
 half. Claude answers within 24 hours, usually much sooner; the task waits and
 shows progress. A stopped task or a restart doesn't lose the batch: the next
-run collects it. `POST .../Generate` always answers right away.
+run collects it.
+
+## Progress
+
+Jellyfin's Scheduled Tasks page shows each run's progress in steps. For
+**Generate media insights**: 0-5 % picking titles, 5-40 % gathering sources (and
+looking up plots and titles for written titles), 40 % while a batch is out with
+Claude, 40-90 % saving or writing titles, 90-100 % translations and fills. A step
+with nothing to do hands its share to the next. **Check renewal status** moves
+one series at a time. The plugin's dashboard page has a status box at the top that
+follows the same steps every few seconds (for example "Waiting for batch: 27
+requests sent 16:30, 18 done so far") and, between runs, sums up the last run with
+its estimated cost. `POST .../Generate` always answers right away.
 
 ## Costs
 
