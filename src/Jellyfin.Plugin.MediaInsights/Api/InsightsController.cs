@@ -165,6 +165,36 @@ public class InsightsController : ControllerBase
     }
 
     /// <summary>
+    /// Why a series is or isn't checked for renewal (TMDB and library data, the active rule,
+    /// when the web is searched next). Admin only; looks things up, saves nothing.
+    /// </summary>
+    [HttpGet("Items/{itemId}/Renewal/Why")]
+    [Authorize(Policy = "RequiresElevation")]
+    [ProducesResponseType(typeof(RenewalExplanation), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> GetRenewalWhy([FromRoute] Guid itemId, CancellationToken ct)
+    {
+        var item = _libraryManager.GetItemById(itemId);
+        item = item switch
+        {
+            MediaBrowser.Controller.Entities.TV.Episode ep => ep.Series,
+            MediaBrowser.Controller.Entities.TV.Season season => season.Series,
+            _ => item,
+        };
+        if (item is not MediaBrowser.Controller.Entities.TV.Series series)
+        {
+            return NotFound();
+        }
+
+        var why = await _renewal.ExplainAsync(series, ct).ConfigureAwait(false);
+        return new ContentResult
+        {
+            Content = JsonSerializer.Serialize(why, new JsonSerializerOptions { WriteIndented = true }),
+            ContentType = MediaTypeNames.Application.Json,
+        };
+    }
+
+    /// <summary>
     /// The renewal status of a series (or of an episode's or season's series), with "line" to
     /// show and where it was found. "line" is left out when nothing should be shown now.
     /// </summary>

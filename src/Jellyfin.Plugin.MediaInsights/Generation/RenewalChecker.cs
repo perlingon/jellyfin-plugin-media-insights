@@ -50,6 +50,92 @@ public class RenewalChecker
         return status.WithLines(language, Insights.ParseLanguages(cfg.Languages));
     }
 
+    /// <summary>
+    /// Why a series is or isn't checked, from fresh TMDB and library data, without saving or
+    /// searching anything. For the admin endpoint .../Renewal/Why.
+    /// </summary>
+    public async Task<RenewalExplanation> ExplainAsync(Series series, CancellationToken ct)
+    {
+        var cfg = Config;
+        var now = DateTime.UtcNow;
+        var why = new RenewalExplanation { Title = series.Name, JellyfinStatus = series.Status?.ToString(), Stored = _store.Read(series.Id) };
+        var (library, upcoming) = LibrarySeasons(series, now);
+        why.LibrarySeasons = library.Select(s => s.Number).OrderBy(n => n).ToList();
+        var tmdbId = series.GetProviderId(MetadataProvider.Tmdb);
+        why.TmdbId = tmdbId;
+        TmdbShow? tmdb = null;
+        if (string.IsNullOrWhiteSpace(cfg.TmdbApiKey))
+        {
+            why.Notes.Add("No TMDB API key set: only Jellyfin's own data is used.");
+        }
+        else if (string.IsNullOrEmpty(tmdbId))
+        {
+            why.Notes.Add("The series has no TMDB id in Jellyfin.");
+        }
+        else
+        {
+            tmdb = await _sources.TmdbShowAsync(tmdbId, cfg.TmdbApiKey, ct).ConfigureAwait(false);
+            if (tmdb is null)
+            {
+                why.Notes.Add("TMDB lookup failed.");
+            }
+        }
+
+        why.TmdbStatus = tmdb?.Status;
+        why.TmdbType = tmdb?.Type;
+        why.TmdbSeasons = tmdb?.Seasons.Select(s => s.Number).ToList();
+        why.TmdbNextSeason = tmdb?.NextSeason;
+        var (lastSeason, lastAired) = RenewalRules.LastAired(tmdb, library, now);
+        why.LastSeason = lastSeason;
+        why.LastAired = lastAired;
+        var jellyfinEnded = series.Status == SeriesStatus.Ended;
+        if (!cfg.EnableRenewalCheck)
+        {
+            why.Notes.Add("The renewal check is turned off.");
+        }
+
+        if (jellyfinEnded || (tmdb?.ClearlyEnded ?? false))
+        {
+            why.Result = "ended";
+            why.Notes.Add(jellyfinEnded ? "Jellyfin's status is Ended." : $"TMDB says {tmdb!.Status}{(tmdb.Type == "Miniseries" ? " (miniseries)" : string.Empty)}.");
+            why.Notes.Add(cfg.RevivalWatch ? "Watched for revivals only." : "Not checked (revival watch is off).");
+            return why;
+        }
+
+        if (!RenewalRules.Qualifies(jellyfinEnded, series.Status == SeriesStatus.Continuing, tmdb, lastAired, now, cfg.RenewalQualifyMonths) || lastSeason is null)
+        {
+            why.Result = "inactive";
+            why.Notes.Add(lastSeason is null ? "No aired season found." : "Not active: the last episode is too long ago and Jellyfin's status isn't Continuing.");
+            return why;
+        }
+
+        why.Result = "active";
+        var fromTmdb = tmdb is null ? null : RenewalRules.FromTmdb(tmdb, now);
+        if (fromTmdb is not null)
+        {
+            why.Notes.Add($"TMDB decides it: {fromTmdb.State}, season {fromTmdb.Season}.");
+            return why;
+        }
+
+        var old = why.Stored;
+        var last = lastSeason.Value;
+        var airing = tmdb?.NextSeason == last || upcoming.Contains(last);
+        var target = old is not null && old.Season == (old.State == RenewalStatus.Cancelled ? last : last + 1);
+        var reset = RenewalRules.ResetsWait(old, RenewalRules.TmdbState(tmdb), lastAired, airing);
+        if (old?.WebChecked is not { } wc || !target || old.SourceKind == "tmdb" || (old.SourceKind == "web" && old.Rules < RenewalStatus.CurrentRules))
+        {
+            why.NextWebCheck = now;
+            why.Notes.Add("A web search is due on the next run (within the per-run limit).");
+        }
+        else
+        {
+            why.NextWebCheck = wc.AddDays(RenewalRules.CurrentWait(old, reset, cfg.RenewalRecheckDays));
+            why.Notes.Add(why.NextWebCheck <= now ? "A web search is due on the next run (within the per-run limit)." : "Waiting: the web was searched recently.");
+        }
+
+        return why;
+    }
+
     public async Task RunAsync(RunProgress status, CancellationToken ct)
     {
         var cfg = Config;
@@ -83,6 +169,11 @@ public class RenewalChecker
         // First pass over every series (TMDB and library lookups) finds the eligible ones; the second
         // pass decides those, with the web where due. Revival watch last.
         var revivals = cfg.RevivalWatch && !string.IsNullOrWhiteSpace(cfg.TmdbApiKey);
+        if (cfg.RevivalWatch && !revivals)
+        {
+            _logger.LogWarning("Media Insights: revival watch is on but needs a TMDB API key; skipped");
+        }
+
         var eligible = new List<Prepared>();
         status.Phase("screening", 0, 25, series.Count);
         status.Count(c => c.Series = series.Count);
@@ -159,7 +250,7 @@ public class RenewalChecker
             status.Phase("revivals", 80, 100);
             try
             {
-                await RevivalWatchAsync(ended, state, cfg, now, ct).ConfigureAwait(false);
+                await RevivalWatchAsync(ended, state, cfg, now, status, ct).ConfigureAwait(false);
             }
             catch (CostCapReachedException e)
             {
@@ -400,13 +491,15 @@ public class RenewalChecker
     /// Ended series: TMDB changes since the last run (a new season added to the same entry),
     /// and once a week new TMDB entries with the same title plus one news search, matched in code.
     /// </summary>
-    private async Task RevivalWatchAsync(List<(Series Series, TmdbShow? Tmdb, DateTime? LastAired)> ended, RenewalState state, PluginConfiguration cfg, DateTime now, CancellationToken ct)
+    private async Task RevivalWatchAsync(List<(Series Series, TmdbShow? Tmdb, DateTime? LastAired)> ended, RenewalState state, PluginConfiguration cfg, DateTime now, RunProgress status, CancellationToken ct)
     {
+        var found = 0;
         var byTmdb = ended
             .Select(e => (e.Series, e.LastAired, Id: e.Series.GetProviderId(MetadataProvider.Tmdb)))
             .Where(e => e.Id is { Length: > 0 })
             .GroupBy(e => e.Id!)
             .ToDictionary(g => g.Key, g => g.First());
+        status.Count(c => c.Ended = ended.Count);
 
         // 1. Same TMDB entry got a new season or a next episode.
         var since = state.LastChanges ?? now.AddDays(-1);
@@ -416,29 +509,40 @@ public class RenewalChecker
         {
             var (s, lastAired, _) = byTmdb[id];
             if (await _sources.TmdbShowAsync(id, cfg.TmdbApiKey, ct).ConfigureAwait(false) is { } show
-                && RenewalRules.FromTmdb(show, now) is { } found)
+                && RenewalRules.FromTmdb(show, now) is { } onTmdb)
             {
-                found.State = RenewalStatus.Revival;
-                found.Source = $"https://www.themoviedb.org/tv/{id}";
-                found.LastAired = lastAired;
-                Save(s, _store.Read(s.Id), found, now);
+                onTmdb.State = RenewalStatus.Revival;
+                onTmdb.Source = $"https://www.themoviedb.org/tv/{id}";
+                onTmdb.LastAired = lastAired;
+                Save(s, _store.Read(s.Id), onTmdb, now);
+                found++;
                 _logger.LogInformation("Media Insights: revival found on TMDB for {Name}", s.Name);
             }
         }
 
+        var changedCount = changed.Count(byTmdb.ContainsKey);
         if (state.LastRevivalSearch is { } last && last.AddDays(7) > now)
         {
+            status.Count(c => { c.Revivals = found; c.NextRevivalSearch = last.AddDays(7); });
+            _logger.LogInformation(
+                "Media Insights: revival watch: {Ended} ended series ({WithTmdb} with a TMDB id), {Changed} changed on TMDB, {Found} revivals found; title search and news search next on {Next:yyyy-MM-dd}",
+                ended.Count, byTmdb.Count, changedCount, found, last.AddDays(7));
             return;
         }
 
         // 2. A new TMDB entry with the same title (e.g. a continuation under its own entry).
+        status.Phase("revivals", 80, 95, byTmdb.Count);
         foreach (var (s, lastAired, id) in byTmdb.Values)
         {
             ct.ThrowIfCancellationRequested();
+            status.Working(s.Name);
+            status.Step();
             if (_store.Read(s.Id)?.State == RenewalStatus.Revival)
             {
                 continue;
             }
+
+            status.Count(c => c.RevivalLookups++);
 
             var hits = await _sources.TmdbSearchTvAsync(s.Name, cfg.TmdbApiKey, ct).ConfigureAwait(false);
             var hit = hits.FirstOrDefault(h => h.Id != id
@@ -465,11 +569,13 @@ public class RenewalChecker
                 }
 
                 Save(s, _store.Read(s.Id), revival, now);
+                found++;
                 _logger.LogInformation("Media Insights: possible revival of {Name}: {Hit} on TMDB", s.Name, hit.Name);
             }
         }
 
         // 3. One news search a week, matched to the library's ended series in code.
+        status.Phase("revivalNews", 95, 100);
         var request = RenewalPrompts.RevivalNewsRequest(state.LastRevivalSearch ?? now.AddDays(-7), now, cfg);
         var resp = await _writer.SendAsync(request, cfg, ct, "revival").ConfigureAwait(false);
         state.LastRevivalSearch = now;
@@ -501,8 +607,61 @@ public class RenewalChecker
                 }
 
                 Save(s, _store.Read(s.Id), revival, now);
+                found++;
                 _logger.LogInformation("Media Insights: revival of {Name} announced ({Url})", s.Name, src.Url);
             }
         }
+
+        status.Count(c => { c.Revivals = found; c.NextRevivalSearch = now.AddDays(7); });
+        _logger.LogInformation(
+            "Media Insights: revival watch: {Ended} ended series ({WithTmdb} with a TMDB id), {Changed} changed on TMDB, {Looked} looked up by title, news searched; {Found} revivals found",
+            ended.Count, byTmdb.Count, changedCount, byTmdb.Count, found);
     }
+}
+
+/// <summary>Why a series is or isn't checked; see <see cref="RenewalChecker.ExplainAsync"/>.</summary>
+public class RenewalExplanation
+{
+    [System.Text.Json.Serialization.JsonPropertyName("title")]
+    public string? Title { get; set; }
+
+    /// <summary>active, inactive or ended.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("result")]
+    public string? Result { get; set; }
+
+    [System.Text.Json.Serialization.JsonPropertyName("notes")]
+    public List<string> Notes { get; set; } = new();
+
+    [System.Text.Json.Serialization.JsonPropertyName("jellyfinStatus")]
+    public string? JellyfinStatus { get; set; }
+
+    [System.Text.Json.Serialization.JsonPropertyName("tmdbId")]
+    public string? TmdbId { get; set; }
+
+    [System.Text.Json.Serialization.JsonPropertyName("tmdbStatus")]
+    public string? TmdbStatus { get; set; }
+
+    [System.Text.Json.Serialization.JsonPropertyName("tmdbType")]
+    public string? TmdbType { get; set; }
+
+    [System.Text.Json.Serialization.JsonPropertyName("tmdbSeasons")]
+    public List<int>? TmdbSeasons { get; set; }
+
+    [System.Text.Json.Serialization.JsonPropertyName("tmdbNextSeason")]
+    public int? TmdbNextSeason { get; set; }
+
+    [System.Text.Json.Serialization.JsonPropertyName("librarySeasons")]
+    public List<int>? LibrarySeasons { get; set; }
+
+    [System.Text.Json.Serialization.JsonPropertyName("lastSeason")]
+    public int? LastSeason { get; set; }
+
+    [System.Text.Json.Serialization.JsonPropertyName("lastAired")]
+    public DateTime? LastAired { get; set; }
+
+    [System.Text.Json.Serialization.JsonPropertyName("nextWebCheck")]
+    public DateTime? NextWebCheck { get; set; }
+
+    [System.Text.Json.Serialization.JsonPropertyName("stored")]
+    public RenewalStatus? Stored { get; set; }
 }

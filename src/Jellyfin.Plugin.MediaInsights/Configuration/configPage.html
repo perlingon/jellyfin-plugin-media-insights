@@ -5,13 +5,36 @@
     <title>Media Insights</title>
 </head>
 <body>
-<div id="MediaInsightsConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox,emby-textarea">
+<div id="MediaInsightsPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox,emby-textarea">
+    <style>
+        #MediaInsightsPage .mi-tabs { display: flex; gap: .3em; margin: 0 0 1.5em; border-bottom: 1px solid rgba(128,128,128,.3); }
+        #MediaInsightsPage .mi-tab { background: none; border: 0; border-bottom: 3px solid transparent; color: inherit; font: inherit; padding: .6em 1em; cursor: pointer; opacity: .7; margin-bottom: -1px; }
+        #MediaInsightsPage .mi-tab.mi-tabActive { opacity: 1; border-bottom-color: #00a4dc; font-weight: 600; }
+    </style>
     <div data-role="content">
         <div class="content-primary">
             <h2>Media Insights</h2>
+            <div class="mi-tabs" role="tablist">
+                <button type="button" class="mi-tab" role="tab" data-tab="overview">Overview</button>
+                <button type="button" class="mi-tab" role="tab" data-tab="settings">Settings</button>
+            </div>
+            <div id="MediaInsightsOverviewTab">
+
+            
+            <div id="MediaInsightsStatus" class="fieldDescription" style="padding:.8em 1em;margin:0 0 1em;border-radius:.3em;background:rgba(128,128,128,.12)">Loading status…</div>
+            <h3>Statistics</h3>
+            <div id="MediaInsightsStats" class="fieldDescription">Loading…</div>
+            <h3>Costs <span style="font-weight:normal;font-size:.8em;opacity:.7">estimates, US dollars</span></h3>
+            <div id="MediaInsightsCosts" class="fieldDescription">Loading…</div>
+            <h3>Settings</h3>
+            <div id="MediaInsightsSummary" class="fieldDescription">Loading…</div>
+            <p><button is="emby-button" type="button" class="raised button-submit emby-button mi-tabLink" data-tab="settings" style="margin-top:1em"><span>Change settings</span></button></p>
+            </div>
+            <div id="MediaInsightsSettingsTab" style="display:none">
+
+            
             <p>Writes a short critics' consensus, a mood line, a heads-up when the tone could surprise, an awards summary and up to three trivia items for your films and series, using Claude. The texts are stored in each title's .nfo file and served at <code>GET /MediaInsights/Items/{itemId}</code> so that other apps can show them.</p>
             <p>New titles are picked up by the scheduled task <i>Generate media insights</i> (Dashboard &gt; Scheduled Tasks).</p>
-            <p><a is="emby-linkbutton" class="button-link" href="#/configurationpage?name=MediaInsightsOverview">Statistics and a summary of these settings</a></p>
 
             <form id="MediaInsightsConfigForm">
                 <h3>Claude</h3>
@@ -209,8 +232,403 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>Save</span></button>
                 </div>
             </form>
+            </div>
         </div>
     </div>
+    <script type="text/javascript">
+        (function () {
+            // One page, two tabs. The Settings tab opens when the URL says so (&tab=settings) or
+            // when the page was opened from the plugin's page under Dashboard > Plugins (its
+            // Settings button), else Overview.
+            var page = document.querySelector('#MediaInsightsPage');
+
+            function show(tab) {
+                page.querySelectorAll('.mi-tab').forEach(function (b) {
+                    var on = b.getAttribute('data-tab') === tab;
+                    b.classList.toggle('mi-tabActive', on);
+                    b.setAttribute('aria-selected', on ? 'true' : 'false');
+                });
+                page.querySelector('#MediaInsightsOverviewTab').style.display = tab === 'overview' ? '' : 'none';
+                page.querySelector('#MediaInsightsSettingsTab').style.display = tab === 'settings' ? '' : 'none';
+            }
+
+            function fromPluginPage() {
+                try {
+                    var nav = window.navigation;
+                    if (nav && nav.currentEntry && nav.currentEntry.index > 0) {
+                        var prev = nav.entries()[nav.currentEntry.index - 1];
+                        return !!prev && /\/dashboard\/plugins\/[^/?#]+/i.test(prev.url || '');
+                    }
+                } catch (e) { }
+                return false;
+            }
+
+            function wanted() {
+                var m = /[?&]tab=(overview|settings)\b/i.exec(location.hash + location.search);
+                if (m) {
+                    return m[1].toLowerCase();
+                }
+
+                return fromPluginPage() ? 'settings' : 'overview';
+            }
+
+            page.addEventListener('click', function (e) {
+                var b = e.target.closest('[data-tab]');
+                if (b) {
+                    show(b.getAttribute('data-tab'));
+                    window.scrollTo(0, 0);
+                }
+            });
+            page.addEventListener('pageshow', function () { show(wanted()); });
+        })();
+    </script>
+    <script type="text/javascript">
+        (function () {
+            var pluginId = '6f0c3a1e-8d2b-4b7a-9c55-2e4f1d7a9b31';
+            var page = document.querySelector('#MediaInsightsPage');
+            var cell = 'style="padding:.2em 1.5em .2em 0;text-align:right"';
+            var left = 'style="padding:.2em 1.5em .2em 0;text-align:left;vertical-align:top"';
+
+            function get(path) {
+                return fetch(ApiClient.getUrl(path), { headers: { Authorization: 'MediaBrowser Token="' + ApiClient.accessToken() + '"' } })
+                    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+            }
+
+            function esc(v) {
+                return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            }
+
+            function loadStats() {
+                var box = page.querySelector('#MediaInsightsStats');
+                get('MediaInsights/Stats').then(function (s) {
+                    var rows = [
+                        ['In library', 'inLibrary'],
+                        ['Written', 'done'],
+                        ['  with trivia', 'withTrivia'],
+                        ['  with a plot', 'withPlot'],
+                        ['  from an older version', 'olderFormat'],
+                        ['Skipped, poorly reviewed', 'skippedNegative'],
+                        ['Skipped, too little known (retried later)', 'skippedUnknown'],
+                        ['Waiting', 'waiting']
+                    ];
+                    var html = '<table style="border-collapse:collapse"><tr><th></th><th ' + cell + '>Films</th><th ' + cell + '>Series</th></tr>' +
+                        rows.map(function (r) {
+                            return '<tr><td style="padding:.2em 1.5em .2em 0;white-space:pre">' + r[0] + '</td><td ' + cell + '>' + s.films[r[1]] + '</td><td ' + cell + '>' + s.series[r[1]] + '</td></tr>';
+                        }).join('') + '</table>';
+                    var tags = Object.keys(s.tags || {});
+                    if (tags.length) {
+                        html += '<table style="border-collapse:collapse;margin-top:1em"><tr><th ' + left + '>Tag</th><th ' + cell + '>Titles</th></tr>' +
+                            tags.map(function (t) { return '<tr><td ' + left + '>' + esc(t) + '</td><td ' + cell + '>' + s.tags[t] + '</td></tr>'; }).join('') + '</table>';
+                    }
+                    var langs = Object.keys(s.languages || {});
+                    if (langs.length) {
+                        var written = s.films.done + s.series.done;
+                        var lrows = [['Translated texts', 'texts'], ['Translated plot', 'plot'], ['Localized title (Wikidata)', 'title'], ['Localized tagline (TMDb)', 'tagline']];
+                        html += '<p style="margin:1.5em 0 .3em">Translations, of ' + written + ' written titles:</p>' +
+                            '<table style="border-collapse:collapse"><tr><th></th>' + langs.map(function (l) { return '<th ' + cell + '>' + esc(l) + '</th>'; }).join('') + '</tr>' +
+                            lrows.map(function (r) {
+                                return '<tr><td style="padding:.2em 1.5em .2em 0">' + r[0] + '</td>' + langs.map(function (l) { return '<td ' + cell + '>' + s.languages[l][r[1]] + '</td>'; }).join('') + '</tr>';
+                            }).join('') + '</table>';
+                    }
+                    var sl = Object.keys(s.serverLanguages || {});
+                    if (sl.length) {
+                        html += '<p style="margin:1.5em 0 .3em">Languages in use on this server:</p><table style="border-collapse:collapse"><tr><th ' + left + '>Language</th><th ' + left + '>Used by</th><th ' + left + '>Headings and renewal line</th><th ' + left + '>Texts translated</th></tr>' +
+                            sl.map(function (c) {
+                                var x = s.serverLanguages[c];
+                                return '<tr><td ' + left + '>' + esc(c) + '</td><td ' + left + '>' + esc(x.usedBy.join(', ')) + '</td><td ' + left + '>' + (x.wording ? 'Yes' : 'No (English shown)') + '</td><td ' + left + '>' + (x.translated ? 'Yes' : 'No (add to Languages)') + '</td></tr>';
+                            }).join('') + '</table>';
+                    }
+                    var r = s.renewal;
+                    if (r) {
+                        var rrows = [['Renewed', r.renewed], ['Final season', r.finalSeason], ['Cancelled', r.cancelled],
+                            ['Revival', r.revival], ['Not yet confirmed (shown)', r.notConfirmed],
+                            ['Not yet confirmed (hidden: airing, or finale long ago)', r.notConfirmedHidden],
+                            ['  with an estimated premiere', r.estimated]];
+                        html += '<p style="margin:1.5em 0 .3em">Renewal status of series:</p><table style="border-collapse:collapse">' +
+                            rrows.map(function (x) { return '<tr><td style="padding:.2em 1.5em .2em 0;white-space:pre">' + x[0] + '</td><td ' + cell + '>' + x[1] + '</td></tr>'; }).join('') + '</table>';
+                        if (r.lastRun) {
+                            html += '<p>Last renewal check: ' + new Date(r.lastRun).toLocaleString() + '</p>';
+                        }
+                    }
+                    if (s.lastGenerated) {
+                        html += '<p>Last written: ' + new Date(s.lastGenerated).toLocaleString() + '</p>';
+                    }
+                    box.innerHTML = html;
+                }).catch(function (e) { box.textContent = 'Could not load statistics (' + e.message + ').'; });
+            }
+
+            var taskNames = { generate: 'Generate media insights', renewal: 'Check renewal status', manual: 'Outside scheduled runs' };
+            var statusNames = { done: 'Done', cancelled: 'Cancelled', failed: 'Failed', cap: 'Stopped by the monthly cap', ratelimited: 'Rate limited', running: 'Running', interrupted: 'Interrupted' };
+            var partCols = [['Extract', 'extract'], ['Write', 'write'], ['Translate', 'translate'], ['Renewal', 'renewal'], ['Revival', 'revival'], ['Web search', 'webSearch']];
+
+            function usd(v) {
+                if (v === null || v === undefined) return '–';
+                if (v === 0) return '$0';
+                if (v >= 1) return '$' + v.toFixed(2);
+                if (v >= 0.01) return '$' + v.toFixed(3);
+                return v < 0.0001 ? '<$0.0001' : '$' + v.toFixed(4);
+            }
+
+            function when(d) { return d ? new Date(d).toLocaleString() : '–'; }
+
+            // Only the part columns that have any cost in these rows.
+            function usedParts(rows) {
+                return partCols.filter(function (p) { return rows.some(function (r) { return r.parts[p[1]] > 0; }); });
+            }
+
+            function unknownNote(n) {
+                return n ? ' <span title="Calls to a model without a known price are not in the total">(+' + n + ' call' + (n === 1 ? '' : 's') + ', price unknown)</span>' : '';
+            }
+
+            function runTable(runs, withTask) {
+                if (!runs.length) return '<p>No runs recorded yet.</p>';
+                var parts = usedParts(runs);
+                return '<table style="border-collapse:collapse"><tr>' + (withTask ? '<th ' + left + '>Task</th>' : '') +
+                    '<th ' + left + '>Started</th><th ' + left + '>Status</th><th ' + cell + '>Total</th><th ' + cell + '>Titles</th><th ' + cell + '>Per title</th>' +
+                    parts.map(function (p) { return '<th ' + cell + '>' + p[0] + '</th>'; }).join('') + '</tr>' +
+                    runs.map(function (r) {
+                        return '<tr>' + (withTask ? '<td ' + left + '>' + esc(taskNames[r.task] || r.task) + '</td>' : '') +
+                            '<td ' + left + '>' + when(r.started) + '</td><td ' + left + '>' + esc(statusNames[r.status] || r.status) + '</td>' +
+                            '<td ' + cell + '>' + usd(r.total) + unknownNote(r.unknownCalls) + '</td><td ' + cell + '>' + r.titles + '</td><td ' + cell + '>' + usd(r.perTitle) + '</td>' +
+                            parts.map(function (p) { return '<td ' + cell + '>' + usd(r.parts[p[1]]) + '</td>'; }).join('') + '</tr>';
+                    }).join('') + '</table>';
+            }
+
+            function titleTable(titles) {
+                if (!titles.length) return '<p>None yet.</p>';
+                var parts = usedParts(titles);
+                return '<table style="border-collapse:collapse"><tr><th ' + left + '>Title</th><th ' + cell + '>Total</th><th ' + cell + '>Calls</th>' +
+                    parts.map(function (p) { return '<th ' + cell + '>' + p[0] + '</th>'; }).join('') + '<th ' + left + '>Last</th></tr>' +
+                    titles.map(function (t) {
+                        return '<tr><td ' + left + '>' + esc(t.title || t.item) + '</td><td ' + cell + '>' + usd(t.total) + (t.someUnpriced ? ' *' : '') + '</td><td ' + cell + '>' + t.calls + '</td>' +
+                            parts.map(function (p) { return '<td ' + cell + '>' + usd(t.parts[p[1]]) + '</td>'; }).join('') +
+                            '<td ' + left + '>' + new Date(t.last).toLocaleDateString() + '</td></tr>';
+                    }).join('') + '</table>';
+            }
+
+            function loadCosts() {
+                var box = page.querySelector('#MediaInsightsCosts');
+                get('MediaInsights/Costs').then(function (c) {
+                    var m = c.month;
+                    var monthName = new Date(c.monthStart).toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+                    var html = '<p style="margin:.3em 0">Worked out from the token counts Claude reports and the prices below. Your Anthropic invoice is what counts.</p>';
+                    html += '<p style="margin:1em 0 .3em"><b>' + esc(monthName) + ':</b> ' + usd(m.total) + unknownNote(m.unknownCalls) + ', ' + m.calls + ' Claude calls' +
+                        (m.batchCalls ? ' (' + m.batchCalls + ' in batches)' : '') + ', ' + m.webSearches + ' web searches, ' + m.titles + ' titles' +
+                        (m.perTitle !== null ? ', ' + usd(m.perTitle) + ' per title' : '') + '.</p>';
+                    if (c.monthlyCap > 0) {
+                        html += '<p style="margin:.3em 0">Monthly cap: ' + usd(m.total) + ' of ' + usd(c.monthlyCap) + (c.capReached ? ', <b>reached</b>: scheduled runs send nothing more to Claude this month.' : '.') + '</p>';
+                    }
+                    var tasks = Object.keys(c.monthByTask || {});
+                    var parts = usedParts([m]);
+                    if (m.calls) {
+                        html += '<table style="border-collapse:collapse;margin-top:.5em"><tr><th ' + left + '>By part</th><th ' + cell + '></th></tr>' +
+                            parts.map(function (p) { return '<tr><td ' + left + '>' + p[0] + '</td><td ' + cell + '>' + usd(m.parts[p[1]]) + '</td></tr>'; }).join('') +
+                            '<tr><th ' + left + '>By task</th><th ' + cell + '></th></tr>' +
+                            tasks.map(function (t) { return '<tr><td ' + left + '>' + esc(taskNames[t] || t) + '</td><td ' + cell + '>' + usd(c.monthByTask[t]) + '</td></tr>'; }).join('') +
+                            '<tr><th ' + left + '>By model</th><th ' + cell + '></th></tr>' +
+                            c.monthByModel.map(function (x) {
+                                return '<tr><td ' + left + '>' + esc(x.name || x.model) + ' (' + x.calls + ' calls)</td><td ' + cell + '>' + (x.priced ? usd(x.total) : 'price unknown' + (x.total > 0 ? ' (web search ' + usd(x.total) + ')' : '')) + '</td></tr>';
+                            }).join('') + '</table>';
+                    }
+                    var lastRuns = ['generate', 'renewal'].map(function (t) { return c.lastRun[t]; }).filter(Boolean);
+                    html += '<p style="margin:1.5em 0 .3em"><b>Last run</b> of each task:</p>' + runTable(lastRuns, true);
+                    if (c.recentRuns.length > lastRuns.length) {
+                        html += '<details style="margin-top:.5em"><summary>Recent runs</summary>' + runTable(c.recentRuns, true) + '</details>';
+                    }
+                    html += '<p style="margin:1.5em 0 .3em"><b>Most expensive titles</b> this month:</p>' + titleTable(c.topTitlesMonth);
+                    if (c.topTitles.length) {
+                        html += '<details style="margin-top:.5em"><summary>Most expensive titles since ' + (c.since ? new Date(c.since).toLocaleDateString() : 'the start') + '</summary>' + titleTable(c.topTitles) + '</details>';
+                    }
+                    if (c.topTitles.some(function (t) { return t.someUnpriced; })) {
+                        html += '<p>* Some calls for this title used a model without a known price.</p>';
+                    }
+                    html += '<p style="margin-top:1.5em">Prices: ' + (c.pricesFrom === 'online' ? 'prices.json from the plugin repository' : 'built into this version') +
+                        (c.pricesUpdated ? ', updated ' + esc(c.pricesUpdated) : '') + (c.priceOverrides ? ', with your own prices on top' : '') +
+                        '. Batches ' + Math.round(c.batchDiscount * 100) + '% off tokens; web search ' + usd(c.webSearchPer1000) + ' per 1,000 searches. ' +
+                        'Batch results count in the run that collects them.</p>';
+                    box.innerHTML = html;
+                }).catch(function (e) { box.textContent = 'Could not load costs (' + e.message + ').'; });
+            }
+
+            function onOff(v) { return v ? 'On' : 'Off'; }
+
+            function loadSummary() {
+                var box = page.querySelector('#MediaInsightsSummary');
+                Promise.all([
+                    ApiClient.getPluginConfiguration(pluginId),
+                    get('MediaInsights/web/config').catch(function () { return {}; })
+                ]).then(function (res) {
+                    var c = res[0], web = res[1];
+                    var kinds = [c.EnableMovies ? 'films' : null, c.EnableSeries ? 'series' : null].filter(Boolean).join(' and ') || 'nothing';
+                    var plot = !c.FetchPlots ? 'Off' :
+                        (c.OmdbApiKey ? 'From OMDb, written by Claude when missing' : 'Written by Claude (no OMDb key)');
+                    var overview = { off: 'Not written, Jellyfin\'s overview kept', short: 'Short plot written into Jellyfin\'s overview', long: 'Long plot written into Jellyfin\'s overview' }[c.OverviewMode] || esc(c.OverviewMode);
+                    var titleRules = [];
+                    if (c.OriginalTitleForOwnLanguages) titleRules.push('original title as main title in its own language');
+                    if (c.LocalizedTitleAsMain) titleRules.push('localized title as main title');
+                    var webUi = !c.ShowInWebUi ? 'Off' : (web.fileTransformation === false ? 'On, but File Transformation is missing' : 'On');
+                    var rows = [
+                        ['Claude', esc(c.Model) + ', ' + esc(c.Effort) + ' effort' + (c.ApiKey ? '' : ' (API key from the server environment)')],
+                        ['Writes for', kinds + ', ' + c.TitlesPerRun + ' titles per run'],
+                        ['Batch API', onOff(c.UseBatchApi)],
+                        ['Monthly cost cap', c.MonthlyCostCapUsd > 0 ? '$' + c.MonthlyCostCapUsd : 'Off'],
+                        ['Rewrite older texts', onOff(c.UpgradeOldTexts)],
+                        ['Languages', 'English' + (c.Languages ? ', ' + esc(c.Languages) : '')],
+                        ['Titles', titleRules.length ? titleRules.join('; ') : 'English title as main title'],
+                        ['Localized taglines', c.TmdbApiKey ? 'From TMDb' : 'Off (no TMDb key)'],
+                        ['Plots', plot],
+                        ['Overview', overview],
+                        ['Trivia from Wikipedia', onOff(c.FetchWikipediaTrivia) + (c.FetchWikipediaTrivia ? ', at most ' + c.TriviaMaxWords + ' words each' : '')],
+                        ['Awards from Wikidata', onOff(c.FetchWikidataAwards)],
+                        ['Hidden gem limit', c.HiddenGemMaxVotes > 0 ? (c.OmdbApiKey ? 'Under ' + c.HiddenGemMaxVotes + ' IMDb votes' : 'Under ' + c.HiddenGemMaxVotes + ' IMDb votes, but no OMDb key') : 'Off'],
+                        ['Little-known titles retried after', c.RetryUnknownDays + ' days'],
+                        ['Written to .nfo files', onOff(c.WriteToNfo)],
+                        ['Shown in the web UI', webUi],
+                        ['Renewal check', !c.EnableRenewalCheck ? 'Off' : 'On, ' + esc(c.RenewalModel) + ' for the web step, at most ' + c.RenewalWebChecksPerRun + ' series searched on the web per run' + (c.TmdbApiKey ? '' : ' (no TMDb key: web only)')],
+                        ['"Not yet confirmed" hidden after', c.HideNotConfirmedMonths > 0 ? c.HideNotConfirmedMonths + ' months' : 'Never'],
+                        ['Revival watch', onOff(c.RevivalWatch) + (c.RevivalWatch && !c.TmdbApiKey ? ', but no TMDb key' : '')]
+                    ];
+                    box.innerHTML = '<table style="border-collapse:collapse">' +
+                        rows.map(function (r) { return '<tr><td ' + left + '>' + r[0] + '</td><td ' + left + '>' + r[1] + '</td></tr>'; }).join('') + '</table>';
+                }).catch(function (e) { box.textContent = 'Could not load the settings (' + e.message + ').'; });
+            }
+
+            // Live status of the two tasks, polled every few seconds while a task runs.
+            var statusTimer = null, wasRunning = null;
+
+            function clock(d) {
+                if (!d) return '–';
+                var t = new Date(d), now = new Date();
+                var time = t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                return t.toDateString() === now.toDateString() ? time : t.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ' + time;
+            }
+
+            function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+
+            function of(t, what) {
+                return t.total ? ', ' + t.done + ' of ' + t.total + (what ? ' ' + what : '') : '';
+            }
+
+            function cur(t) { return t.current ? ' (' + esc(t.current) + ')' : ''; }
+
+            function bar(pct) {
+                return '<div style="height:.35em;margin:.3em 0 .2em;background:rgba(128,128,128,.3);border-radius:.2em;overflow:hidden;max-width:30em">' +
+                    '<div style="height:100%;width:' + Math.round(pct || 0) + '%;background:#00a4dc"></div></div>';
+            }
+
+            function costNote(r) {
+                if (!r.cost && !r.unpricedCalls) return '';
+                return ', est. ' + usd(r.cost) + (r.unpricedCalls ? ' (+' + plural(r.unpricedCalls, 'call', 'calls') + ', price unknown)' : '');
+            }
+
+            function endNote(r) {
+                return r.status && r.status !== 'done' ? ' (' + esc((statusNames[r.status] || r.status).toLowerCase()) + ')' : '';
+            }
+
+            function generateLine(t, pending) {
+                var c = t.counts || {};
+                if (t.running) {
+                    var left = (c.failed || 0) + (c.skipped || 0);
+                    var line;
+                    switch (t.phase) {
+                        case 'selecting': line = 'Running: picking titles'; break;
+                        case 'lookups': line = 'Running: looking up plots and titles for written titles' + of(t) + cur(t); break;
+                        case 'gathering': line = 'Running: gathering sources' + of(t) + cur(t); break;
+                        case 'batch':
+                            line = 'Waiting for batch' + (t.batchStage === 'extract' ? ' (trivia step)' : '') + ': ' +
+                                plural(t.batchRequests || 0, 'request', 'requests') + ' sent ' + clock(t.batchSent) + ', ' + (t.batchDone || 0) + ' done so far';
+                            break;
+                        case 'saving':
+                            line = 'Writing results: ' + ((c.written || 0) + (c.filled || 0)) + ' of ' + t.total + ' saved' +
+                                (left ? ', ' + left + ' left for next run' : '') + cur(t);
+                            break;
+                        case 'writing': line = 'Running: writing' + of(t) + cur(t) + (left ? ', ' + left + ' left for next run' : ''); break;
+                        case 'filling': line = 'Running: filling in and translating' + of(t) + cur(t); break;
+                        case 'overview': line = 'Running: updating Jellyfin overviews'; break;
+                        default: line = 'Running';
+                    }
+                    return line + bar(t.percent);
+                }
+                var html;
+                var r = t.lastRun;
+                if (r) {
+                    var parts = [plural(r.written, 'written', 'written')];
+                    if (r.filled) parts.push(r.filled + ' filled in or translated');
+                    if (r.skipped) parts.push(r.skipped + ' skipped (no sources)');
+                    if (r.failed) parts.push(r.failed + ' failed (retried next run)');
+                    html = 'Last run finished ' + clock(r.finished) + endNote(r) + ': ' + parts.join(', ') + costNote(r);
+                } else {
+                    html = 'No run recorded yet.';
+                }
+                if (pending && pending.sent) {
+                    html += '<br>A batch' + (pending.requests ? ' of ' + plural(pending.requests, 'request', 'requests') : '') + ' sent ' + clock(pending.sent) +
+                        ' is still with Claude; the next run collects it.';
+                } else if (pending) {
+                    html += '<br>' + plural(pending.titles + pending.fills, 'prepared title waits', 'prepared titles wait') + ' to be sent as a batch on the next run.';
+                }
+                return html;
+            }
+
+            function renewalLine(t) {
+                var c = t.counts || {};
+                if (t.running) {
+                    var line = t.phase === 'revivals' ? 'Checking renewal status: watching ' + plural(c.ended || t.total, 'ended series', 'ended series') + ' for revivals' +
+                            (t.total ? ', ' + t.done + ' of ' + t.total + ' looked up on TMDB' + cur(t) : '')
+                        : t.phase === 'revivalNews' ? 'Checking renewal status: searching the news for revivals of ' + plural(c.ended || 0, 'ended series', 'ended series')
+                        : t.phase === 'screening' ? 'Checking renewal status: looking up ' + t.done + ' of ' + plural(t.total, 'series', 'series') + ' to find the active ones' + cur(t)
+                        : 'Checking renewal status: ' + t.done + ' of ' + t.total + ' active series checked' + cur(t) +
+                            (c.webPlanned ? ' · ' + (c.webSearches || 0) + ' of ' + plural(c.webPlanned, 'web check', 'web checks') : '');
+                    return line + bar(t.percent);
+                }
+                var r = t.lastRun;
+                if (!r) return 'No run recorded yet.';
+                return 'Last renewal check finished ' + clock(r.finished) + endNote(r) + ': ' +
+                    (r.series ? r.checked + ' of ' + plural(r.series, 'series', 'series') + ' active' : plural(r.checked, 'series', 'series')) + ', ' +
+                    plural(r.webSearches, 'web check', 'web checks') + (r.failed ? ', ' + r.failed + ' failed' : '') +
+                    (r.ended != null ? '; ' + plural(r.ended, 'ended series', 'ended series') + ' watched for revivals' +
+                        (r.revivalLookups ? ' (' + r.revivalLookups + ' looked up by title)' : '') +
+                        (r.revivals ? ', ' + plural(r.revivals, 'revival', 'revivals') + ' found' : '') +
+                        (r.nextRevivalSearch ? ', next title and news search ' + clock(r.nextRevivalSearch) : '') : '') + costNote(r);
+            }
+
+            function loadStatus() {
+                var box = page.querySelector('#MediaInsightsStatus');
+                clearTimeout(statusTimer);
+                if (!page.isConnected || page.classList.contains('hide')) return; // left the page
+                get('MediaInsights/Status').then(function (s) {
+                    var running = s.generate.running || s.renewal.running;
+                    box.innerHTML = '<div><b>Generate media insights.</b> ' + generateLine(s.generate, s.pendingBatch) + '</div>' +
+                        '<div style="margin-top:.5em"><b>Renewal check.</b> ' + renewalLine(s.renewal) + '</div>';
+                    if (wasRunning && !running) {
+                        // A run just ended: its texts and costs are in.
+                        loadStats();
+                        loadCosts();
+                    }
+                    wasRunning = running;
+                    statusTimer = setTimeout(loadStatus, running ? 3000 : 15000);
+                }).catch(function (e) {
+                    box.textContent = 'Could not load the status (' + e.message + ').';
+                    statusTimer = setTimeout(loadStatus, 15000);
+                });
+            }
+
+            page.addEventListener('pageshow', function () {
+                wasRunning = null;
+                loadStatus();
+                loadStats();
+                loadCosts();
+                loadSummary();
+            });
+
+            function stopStatus() {
+                clearTimeout(statusTimer);
+                statusTimer = null;
+            }
+
+            page.addEventListener('pagehide', stopStatus);
+            page.addEventListener('viewhide', stopStatus);
+        })();
+    </script>
     <script type="text/javascript">
         (function () {
             var pluginId = '6f0c3a1e-8d2b-4b7a-9c55-2e4f1d7a9b31';
@@ -219,7 +637,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                 'BoostHiddenDetail', 'BoostTheme', 'BoostOnScreen', 'BoostCraft', 'BoostProduction',
                 'BoostFranchise', 'BoostOffScreen', 'TriviaProminentBoost'];
             var checks = ['EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'ShowInWebUi', 'TranslateUi', 'UpgradeOldTexts', 'UseBatchApi', 'FetchPlots', 'OriginalTitleForOwnLanguages', 'LocalizedTitleAsMain', 'EnableRenewalCheck', 'RevivalWatch', 'FetchPrices'];
-            var page = document.querySelector('#MediaInsightsConfigPage');
+            var page = document.querySelector('#MediaInsightsPage');
 
             page.addEventListener('pageshow', function () {
                 Dashboard.showLoadingMsg();

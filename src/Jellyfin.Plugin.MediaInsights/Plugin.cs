@@ -33,22 +33,13 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     public IEnumerable<PluginPageInfo> GetPages()
     {
-        // Jellyfin's Plugins page opens the first page that is in the dashboard menu, so the
-        // settings page is listed there too, and first, to keep "Settings" on the settings.
+        // One page with Overview and Settings tabs: the dashboard menu and the Settings button
+        // on the Plugins page both open it (the button lands on the Settings tab).
         yield return new PluginPageInfo
         {
             Name = Name,
-            DisplayName = "Media Insights settings",
-            EmbeddedResourcePath = GetType().Namespace + ".Configuration.configPage.html",
-            EnableInMainMenu = true,
-            MenuIcon = "settings",
-        };
-
-        yield return new PluginPageInfo
-        {
-            Name = "MediaInsightsOverview",
             DisplayName = "Media Insights",
-            EmbeddedResourcePath = GetType().Namespace + ".Configuration.overviewPage.html",
+            EmbeddedResourcePath = GetType().Namespace + ".Configuration.configPage.html",
             EnableInMainMenu = true,
             MenuIcon = "insights",
         };
