@@ -403,7 +403,7 @@ completing finished items: plots, translations and names), 40 % while a batch is
 Claude, 40-90 % saving or writing titles, 90-100 % translations and fills. A step
 with nothing to do hands its share to the next. **Check renewal status** moves
 one series at a time. The plugin's dashboard page has a status box at the top that
-follows the same steps every few seconds (for example "Step 2 of 2, generating text:
+follows the same steps every few seconds (for example "Step 2 of 2, generating reviews, trivia and translations:
 27 prompts sent to Claude as one batch at 16:30, 18 answered so far") and, between runs, sums up the last run with
 its estimated cost. `POST .../Generate` always answers right away.
 

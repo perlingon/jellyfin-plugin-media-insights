@@ -566,7 +566,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                             // "Step 1 of 2, selecting relevant trivia: 27 prompts sent to Claude as one batch at 21:53, 0 answered so far"
                             var resumed = t.batchSent && t.started && new Date(t.batchSent) < new Date(t.started);
                             line = (resumed ? 'Resuming step ' : 'Step ') + (t.batchNumber || 1) + ' of ' + (t.batchCount || 1) + ', ' +
-                                (t.batchStage === 'extract' ? 'selecting relevant trivia' : 'generating text') + ': ' +
+                                (t.batchStage === 'extract' ? 'selecting relevant trivia' : 'generating reviews, trivia and translations') + ': ' +
                                 plural(t.batchRequests || 0, 'prompt', 'prompts') + ' sent to Claude as one batch at ' + sentWhen(t.batchSent) + ', ' +
                                 (t.batchDone || 0) + ' answered so far' + (t.batchDone ? '' : ' (can take a few hours)');
                             break;
