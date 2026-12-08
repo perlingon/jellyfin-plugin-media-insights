@@ -57,15 +57,25 @@ async function scenario(name, answers, test) {
     }, async (tab, seen) => {
         const line = tab.locator('.mi-renewal');
         check(await line.count() === 1, 'renewal line shown once');
-        check((await line.textContent()) === renewal.line + ' (Example News)', 'renewal line text with its source');
-        const link = tab.locator('.mi-renewal .mi-renewalSource a');
+        check((await line.textContent()) === renewal.line, 'renewal line text');
+        const label = tab.locator('.mi-renewalSection p.mi-source');
+        check(await label.count() === 1 && (await label.textContent()) === 'Source: Example News', 'source label under the line, like the other source labels');
+        const same = await tab.evaluate(() => {
+            const a = getComputedStyle(document.querySelector('.mi-renewalSection .mi-source'));
+            const b = document.querySelector('.mediaInsights .mi-source');
+            if (!b) return true;
+            const c = getComputedStyle(b);
+            return a.fontSize === c.fontSize && a.opacity === c.opacity;
+        });
+        check(same, 'source label styled like the AI summary and Wikipedia labels');
+        const link = tab.locator('.mi-renewalSection .mi-source a');
         check(await link.count() === 1 && (await link.getAttribute('href')) === renewal.source && (await link.getAttribute('target')) === '_blank', 'web source linked, opens in a new tab');
         const placed = await tab.evaluate(() => {
             const l = document.querySelector('.mi-renewal');
             const box = l && l.parentElement;
             const group = document.querySelector('.itemDetailsGroup');
             return !!box && box.matches('div.detailSectionContent.mi-renewalSection') && box.style.minHeight === '0px'
-                && box.children.length === 1 && box.nextElementSibling === group;
+                && box.children[0] === l && box.nextElementSibling === group;
         });
         check(placed, 'renewal line in div.detailSectionContent (min-height 0) right before .itemDetailsGroup');
         check(await tab.locator('.mediaInsights').count() === 1, 'insights block shown');
@@ -85,7 +95,7 @@ async function scenario(name, answers, test) {
         ['/MediaInsights/Items/' + id + '/Renewal']: tmdbRenewal,
         ['/MediaInsights/Items/' + id]: insights,
     }, async (tab) => {
-        check((await tab.locator('.mi-renewal').textContent()) === tmdbRenewal.line && await tab.locator('.mi-renewalSource').count() === 0, 'no source shown for TMDB results');
+        check((await tab.locator('.mi-renewal').textContent()) === tmdbRenewal.line && await tab.locator('.mi-renewalSection .mi-source').count() === 0, 'no source shown for TMDB results');
     });
 
     await scenario('hidden status (no line)', {

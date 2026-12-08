@@ -433,18 +433,22 @@ public class RenewalChecker
             status.ProductionStage = old.ProductionStage;
             status.ProductionYear = old.ProductionYear;
             status.ProductionSource = old.ProductionSource;
+            status.FilmingStart = old.FilmingStart;
         }
 
         if (status.State is RenewalStatus.Renewed or RenewalStatus.FinalSeason && status.Season is { } next)
         {
-            // Only a year announced: give it the usual month. Nothing announced: estimate.
+            // Only a year announced: give it the usual month. Nothing announced: estimate, from the
+            // start of filming when a source gives it, else from earlier seasons' premieres.
             if (RenewalRules.PremiereLevel(status.Premiere) == 1
-                && RenewalRules.Estimate(premieres, next, now, int.Parse(status.Premiere!, CultureInfo.InvariantCulture)) is { } inYear)
+                && (RenewalRules.EstimateFromFilming(status.FilmingStart, now, int.Parse(status.Premiere!, CultureInfo.InvariantCulture))
+                    ?? RenewalRules.Estimate(premieres, next, now, int.Parse(status.Premiere!, CultureInfo.InvariantCulture))) is { } inYear)
             {
                 status.Premiere = inYear;
                 status.PremiereLevel = "estimated";
             }
-            else if (status.Premiere is null && RenewalRules.Estimate(premieres, next, now) is { } guess)
+            else if (status.Premiere is null
+                && (RenewalRules.EstimateFromFilming(status.FilmingStart, now) ?? RenewalRules.Estimate(premieres, next, now)) is { } guess)
             {
                 status.Premiere = guess;
                 status.PremiereLevel = "estimated";

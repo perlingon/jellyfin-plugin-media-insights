@@ -125,9 +125,8 @@
         '.mediaInsights .mi-consensus{font-size:1.05em;line-height:1.5}' +
         '.mediaInsights .mi-line{margin:.3em 0}' +
         '.mediaInsights .mi-trivia{margin:0;padding-left:1.2em}.mediaInsights .mi-trivia li{margin:.3em 0}' +
-        '.mediaInsights .mi-source{font-size:.8em;opacity:.6;margin-top:.8em}' +
-        '.mi-renewal{margin:.7em 0;font-weight:500}' +
-        '.mi-renewalSource{font-size:.8em;font-weight:normal;opacity:.7}.mi-renewalSource a{color:inherit}';
+        '.mediaInsights .mi-source,.mi-renewalSection .mi-source{font-size:.8em;opacity:.6;margin-top:.8em}' +
+        '.mi-renewal{margin:.7em 0;font-weight:500}.mi-renewalSection .mi-source{margin:-.4em 0 .7em}';
     document.head.appendChild(style);
 
     function place(page, block) {
@@ -178,25 +177,26 @@
             line.className = 'mi-renewal';
             if (status.lineLanguage) line.setAttribute('lang', status.lineLanguage);
             line.textContent = status.line;
-            // Where a web result was found, as a small linked "(Publisher)". TMDB results get none.
+            section.appendChild(line);
+            // Where a web result was found, as a small "Source: Publisher" label styled like the
+            // other source labels. TMDB results get none.
             if (status.sourceKind !== 'tmdb' && /^https?:\/\//.test(status.source || '')) {
                 var name = status.sourceName;
                 if (!name) { try { name = new URL(status.source).hostname.replace(/^www\./, ''); } catch (e) { name = null; } }
                 if (name) {
-                    var src = document.createElement('span');
-                    src.className = 'mi-renewalSource';
+                    var src = document.createElement('p');
+                    src.className = 'mi-source';
+                    if (status.lineLanguage) src.setAttribute('lang', status.lineLanguage);
                     var a = document.createElement('a');
                     a.href = status.source;
                     a.target = '_blank';
                     a.rel = 'noopener';
                     a.textContent = name;
-                    src.appendChild(document.createTextNode(' ('));
+                    src.appendChild(document.createTextNode((status.sourceLabel || 'Source') + ': '));
                     src.appendChild(a);
-                    src.appendChild(document.createTextNode(')'));
-                    line.appendChild(src);
+                    section.appendChild(src);
                 }
             }
-            section.appendChild(line);
             group.parentNode.insertBefore(section, group);
             log('renewal shown', id);
         });

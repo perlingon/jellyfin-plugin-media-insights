@@ -103,6 +103,7 @@ something to show.
   "productionStage": "filming",
   "productionYear": 2027,
   "productionSource": "https://example.com/...",
+  "filmingStart": "2027-03",
   "source": "https://example.com/...",
   "sourceName": "Example News",
   "sourceKind": "web",
@@ -170,6 +171,15 @@ of one site are one source), and an undated network, studio or trade report
 counts when a dated report from another site backs it. When these rules change,
 stored results are decided again from the sources the last search found,
 without searching.
+
+Estimated premieres and production periods are written as early, mid or late in
+a year ("Final season confirmed · Filmed mid 2026 · Estimated early 2027");
+months and days appear only when a source announces them ("Premieres March
+2027"). When a source says when filming started (or reports that filming has
+begun), the premiere is estimated about 8 months later; otherwise from earlier
+seasons' premieres. "Filming 2026" becomes "Filmed mid 2026" about 3 months after
+filming started. The words come from the same per-language wording as the rest
+of the line.
 
 With the revival watch on, ended series are watched too: TMDB changes daily,
 and weekly new TMDB entries with the same title plus one news search, matched

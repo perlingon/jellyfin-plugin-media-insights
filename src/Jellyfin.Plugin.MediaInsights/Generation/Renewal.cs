@@ -62,6 +62,11 @@ public class RenewalStatus
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? ProductionYear { get; set; }
 
+    /// <summary>The month filming started ("2026-06"), from a source's filming date or the date of a report that filming began.</summary>
+    [JsonPropertyName("filmingStart")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FilmingStart { get; set; }
+
     [JsonPropertyName("productionSource")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ProductionSource { get; set; }
@@ -126,6 +131,7 @@ public class RenewalStatus
         && other.Production == Production
         && other.ProductionStage == ProductionStage
         && other.ProductionYear == ProductionYear
+        && other.FilmingStart == FilmingStart
         && other.RevivalTitle == RevivalTitle
         && other.RevivalYear == RevivalYear;
 
@@ -184,6 +190,11 @@ public class RenewalStatus
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, string>? Lines { get; set; }
 
+    /// <summary>In an API answer: "Source" in the line's language, for a source label under the line.</summary>
+    [JsonPropertyName("sourceLabel")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SourceLabel { get; set; }
+
     /// <summary>In an API answer: the line to show, or null when nothing should be shown.</summary>
     [JsonPropertyName("line")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -237,7 +248,7 @@ public class RenewalStatus
         }
 
         // Structured production status in any language; an older free-text one only in English.
-        if ((RenewalText.Production(ProductionStage, ProductionYear, lang) ?? (lang == "en" ? Production : null)) is { Length: > 0 } p)
+        if ((RenewalText.Production(ProductionStage, ProductionYear, lang, FilmingStart, DateTime.UtcNow) ?? (lang == "en" ? Production : null)) is { Length: > 0 } p)
         {
             parts.Add(p);
         }
@@ -255,6 +266,7 @@ public class RenewalStatus
     {
         LineLanguage = RenewalText.Resolve(wanted);
         Line = BuildLine(LineLanguage);
+        SourceLabel = UiTexts.Get(LineLanguage).Source;
         Lines = new[] { "en" }.Concat(languages).Select(RenewalText.Resolve).Distinct().ToDictionary(l => l, l => BuildLine(l));
         return this;
     }
@@ -364,6 +376,11 @@ public class RenewalSource
 
     [JsonPropertyName("productionYear")]
     public int? ProductionYear { get; set; }
+
+    /// <summary>When that stage started, as the source gives it ("2026-06" or "2026-06-23").</summary>
+    [JsonPropertyName("productionDate")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ProductionDate { get; set; }
 
     /// <summary>The production status in English, e.g. "Filming 2027".</summary>
     [JsonIgnore]
@@ -609,6 +626,8 @@ public static class RenewalRules
             status.ProductionSource = production.Url;
         }
 
+        status.FilmingStart = FilmingStart(all);
+
         return status;
     }
 
@@ -639,6 +658,55 @@ public static class RenewalRules
         }
 
         return DateTime.TryParseExact(p, "yyyy", inv, DateTimeStyles.None, out _) ? 1 : 0;
+    }
+
+    /// <summary>Typical months from the start of filming to the premiere of a scripted season.</summary>
+    public const int FilmingToPremiereMonths = 8;
+
+    /// <summary>Typical months a season films for; after that "Filming" becomes "Filmed".</summary>
+    public const int FilmingMonths = 3;
+
+    /// <summary>
+    /// The month filming started: the earliest filming date a source gives, else the date of the
+    /// earliest report that the season is filming.
+    /// </summary>
+    public static string? FilmingStart(IEnumerable<RenewalSource> sources)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        DateTime? Parse(string? v) =>
+            DateTime.TryParseExact(v, "yyyy-MM-dd", inv, DateTimeStyles.None, out var d) ? d
+            : DateTime.TryParseExact(v, "yyyy-MM", inv, DateTimeStyles.None, out var m) ? m
+            : null;
+        var starts = sources
+            .Where(s => s.ProductionStage is "filming" or "wrapped" or "post_production")
+            .Select(s => Parse(s.ProductionDate) ?? (s.ProductionStage == "filming" ? Parse(s.Date) : null))
+            .Where(d => d is not null)
+            .Select(d => d!.Value)
+            .ToList();
+        return starts.Count == 0 ? null : starts.Min().ToString("yyyy-MM", inv);
+    }
+
+    /// <summary>A premiere estimate from the start of filming ("2027-02"), never before next month.</summary>
+    public static string? EstimateFromFilming(string? filmingStart, DateTime now, int? announcedYear = null)
+    {
+        if (!DateTime.TryParseExact(filmingStart, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start))
+        {
+            return null;
+        }
+
+        var guess = start.AddMonths(FilmingToPremiereMonths);
+        var next = new DateTime(now.Year, now.Month, 1).AddMonths(1);
+        if (guess < next)
+        {
+            guess = next;
+        }
+
+        if (announcedYear is { } y && guess.Year != y)
+        {
+            return null;
+        }
+
+        return guess.ToString("yyyy-MM", CultureInfo.InvariantCulture);
     }
 
     /// <summary>

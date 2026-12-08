@@ -32,6 +32,7 @@ var uiTexts = new Dictionary<string, UiText>
         t.DayFormat = "{d} {month} {y}"; t.MonthFormat = "{month} {y}";
         t.SeasonConfirmed = "Säsong {0} bekräftad"; t.FinalSeasonConfirmed = "Sista säsongen bekräftad";
         t.Estimated = "Beräknad premiär {0}"; t.FilmingYear = "Inspelning {0}";
+        t.Filmed = "Inspelad {0}"; t.EarlyYear = "början av {0}"; t.MidYear = "mitten av {0}"; t.LateYear = "slutet av {0}";
     }),
     ["de"] = Wording(t =>
     {
@@ -418,8 +419,8 @@ Check(RenewalRules.FromWeb(new[] { Src("trade", "renewed", 9, premiere: "2027-05
 
 // Lines and visibility.
 var est = new RenewalStatus { State = "finalSeason", Season = 4, Production = "Filming 2027", Premiere = "2028-06", PremiereLevel = "estimated" };
-Check(est.BuildLine() == "Final season confirmed · Filming 2027 · Estimated June 2028", "line: " + est.BuildLine());
-Check(new RenewalStatus { State = "renewed", Season = 4, Production = "Filming 2027", Premiere = "2028-06", PremiereLevel = "estimated" }.BuildLine() == "Season 4 confirmed · Filming 2027 · Estimated June 2028", "line: renewed with estimate");
+Check(est.BuildLine() == "Final season confirmed · Filming 2027 · Estimated mid 2028", "line: " + est.BuildLine());
+Check(new RenewalStatus { State = "renewed", Season = 4, Production = "Filming 2027", Premiere = "2028-06", PremiereLevel = "estimated" }.BuildLine() == "Season 4 confirmed · Filming 2027 · Estimated mid 2028", "line: renewed with estimate");
 Check(new RenewalStatus { State = "revival", RevivalTitle = "Example Show", RevivalYear = 2027, Premiere = "2027-10-12", PremiereLevel = "exact" }.BuildLine() == "Revival confirmed · Example Show (2027) · Premieres 12 Oct 2027", "line: revival");
 var nc = new RenewalStatus { State = "notConfirmed", Season = 9, LastAired = new DateTime(2026, 6, 25) };
 Check(nc.BuildLine() == "Season 9 not yet confirmed" && nc.IsVisible(now, 6), "not yet confirmed shown within 6 months");
@@ -470,8 +471,25 @@ var labelled = new List<RenewalSource> { new() { Url = "https://www.bbc.co.uk/me
 RenewalPrompts.Classify(labelled);
 Check(labelled.Select(l => l.Kind).SequenceEqual(new[] { "network", "trade", "other", "other" }), "sources classified by site");
 var sv = new RenewalStatus { State = "finalSeason", Season = 4, ProductionStage = "filming", ProductionYear = 2027, Premiere = "2028-06", PremiereLevel = "estimated" };
-Check(sv.BuildLine("sv-SE") == "Sista säsongen bekräftad · Inspelning 2027 · Beräknad premiär juni 2028", "Swedish line: " + sv.BuildLine("sv-SE"));
-Check(sv.BuildLine("en") == "Final season confirmed · Filming 2027 · Estimated June 2028", "English line from structured production");
+Check(sv.BuildLine("sv-SE") == "Sista säsongen bekräftad · Inspelning 2027 · Beräknad premiär mitten av 2028", "Swedish line: " + sv.BuildLine("sv-SE"));
+Check(sv.BuildLine("en") == "Final season confirmed · Filming 2027 · Estimated mid 2028", "English line from structured production");
+// Filming start: estimate and wording.
+var filmingSources = new[]
+{
+    new RenewalSource { Url = "https://studio.example/a", Kind = "production", Says = "final_season", Season = 3, Date = "2026-07-13", ProductionStage = "filming", ProductionYear = 2026 },
+    new RenewalSource { Url = "https://news.example/b", Kind = "trade", Says = "final_season", Season = 3, Date = "2026-06-26", ProductionStage = "filming" },
+};
+Check(RenewalRules.FilmingStart(filmingSources) == "2026-06", "filming start from the earliest filming report: " + RenewalRules.FilmingStart(filmingSources));
+Check(RenewalRules.FilmingStart(new[] { new RenewalSource { Url = "https://x.example", ProductionStage = "filming", ProductionDate = "2026-05-18", Date = "2026-07-01" } }) == "2026-05", "a stated filming date wins over the report date");
+Check(RenewalRules.EstimateFromFilming("2026-06", new DateTime(2026, 12, 8)) == "2027-02", "premiere about 8 months after filming starts");
+Check(RenewalRules.EstimateFromFilming("2025-01", new DateTime(2026, 12, 8)) == "2027-01", "an estimate is never in the past");
+Check(RenewalRules.EstimateFromFilming("2026-06", new DateTime(2026, 12, 8), 2028) is null, "a filming estimate outside the announced year is dropped");
+var filmedDone = new RenewalStatus { State = "finalSeason", Season = 3, ProductionStage = "filming", ProductionYear = 2026, FilmingStart = "2026-06", Premiere = "2027-02", PremiereLevel = "estimated" };
+Check(filmedDone.BuildLine() == "Final season confirmed · Filmed mid 2026 · Estimated early 2027", "line after filming: " + filmedDone.BuildLine());
+Check(filmedDone.BuildLine("sv") == "Sista säsongen bekräftad · Inspelad mitten av 2026 · Beräknad premiär början av 2027", "Swedish line after filming: " + filmedDone.BuildLine("sv"));
+var filmingNow = new RenewalStatus { State = "renewed", Season = 5, ProductionStage = "filming", ProductionYear = 2026, FilmingStart = DateTime.UtcNow.ToString("yyyy-MM"), Premiere = "2027-03", PremiereLevel = "window" };
+Check(filmingNow.BuildLine() == "Season 5 confirmed · Filming 2026 · Premieres March 2027", "line while filming, announced month: " + filmingNow.BuildLine());
+Check(new RenewalStatus { State = "renewed", Season = 5, Premiere = "2027-11", PremiereLevel = "estimated" }.BuildLine() == "Season 5 confirmed · Estimated late 2027", "late in the year");
 Check(new RenewalStatus { State = "renewed", Season = 13, Premiere = "2027-03-04", PremiereLevel = "exact" }.BuildLine("de") == "Staffel 13 bestätigt · Start am 4. März 2027", "German line");
 Check(new RenewalStatus { State = "cancelled", Season = 2 }.BuildLine("nb") == "Kansellert etter sesong 2" && new RenewalStatus { State = "cancelled", Season = 2 }.BuildLine("no") == "Kansellert etter sesong 2", "Norwegian line");
 Check(new RenewalStatus { State = "renewed", Season = 2 }.BuildLine("ja") == "Season 2 confirmed", "unknown language falls back to English");

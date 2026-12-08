@@ -39,10 +39,11 @@ public static class RenewalPrompts
                 premiere = new { type = "string", description = "YYYY-MM-DD, YYYY-MM or YYYY when the source announces one, else empty." },
                 production_stage = new { type = "string", @enum = new[] { "", "in_development", "writing", "filming", "post_production", "wrapped" }, description = "Production stage the source states for that season, else empty." },
                 production_year = new { type = "integer", description = "The year the source gives for that stage (e.g. filming in 2027); 0 when none." },
+                production_date = new { type = "string", description = "When that stage started, as YYYY-MM or YYYY-MM-DD, only when the source states it (e.g. filming began in June 2026), else empty." },
             },
         required = withTitle
             ? new[] { "title", "url", "publisher", "date", "kind", "says", "premiere" }
-            : new[] { "url", "publisher", "date", "kind", "says", "season", "special", "premiere", "production_stage", "production_year" },
+            : new[] { "url", "publisher", "date", "kind", "says", "season", "special", "premiere", "production_stage", "production_year", "production_date" },
         additionalProperties = false,
     };
 
@@ -171,6 +172,7 @@ public static class RenewalPrompts
                 Premiere = Str(e, "premiere"),
                 ProductionStage = Str(e, "production_stage"),
                 ProductionYear = e.TryGetProperty("production_year", out var py) && py.ValueKind == JsonValueKind.Number && py.GetInt32() > 1900 ? py.GetInt32() : null,
+                ProductionDate = Str(e, "production_date"),
             })
             .ToList();
     }
