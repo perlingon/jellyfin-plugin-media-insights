@@ -153,6 +153,29 @@ var wjson = System.Text.Json.JsonSerializer.Serialize(ClaudeWriter.WriteRequest(
 Check(wjson.Contains("translations") && wjson.Contains("Swedish") && wjson.Contains("German"), "write request asks for translations");
 var tjson = System.Text.Json.JsonSerializer.Serialize(ClaudeWriter.TranslateRequest(tri, new[] { "de" }, tcfg).ToBatchParams());
 Check(tjson.Contains("German") && !tjson.Contains("web_search") && tjson.Contains("Long."), "translate-only request");
+// "Cancelled too soon": the writer learns how a series ended from the renewal check's TMDB pass.
+var cancelledShow = new TmdbShow { Status = "Canceled", Type = "Scripted", LastAirDate = new DateTime(2024, 6, 1) };
+cancelledShow.Seasons.Add((1, new DateTime(2023, 1, 1), 10));
+cancelledShow.Seasons.Add((2, new DateTime(2024, 4, 1), 10));
+var cancelledEnd = SeriesEnd.From(cancelledShow, DateTime.UtcNow)!;
+Check(cancelledEnd.Cancelled && cancelledEnd.WorthTagCheck && cancelledEnd.Describe().StartsWith("Cancelled after 2 seasons") && cancelledEnd.Describe().Contains("2024-06"), "TMDB cancellation noted for the tag");
+Check(SeriesEnd.From(new TmdbShow { Status = "Returning Series" }, DateTime.UtcNow) is null
+    && !SeriesEnd.From(new TmdbShow { Status = "Ended", Type = "Miniseries" }, DateTime.UtcNow)!.WorthTagCheck
+    && SeriesEnd.From(new TmdbShow { Status = "Ended" }, DateTime.UtcNow)!.Describe().Contains("doesn't say whether it was cancelled"), "running series get no note, miniseries no tag check");
+var swJson = JsonSerializer.Serialize(ClaudeWriter.WriteRequest(new TitleFacts { Type = "series", Title = "Example Show", SeriesStatus = cancelledEnd.Describe() }, new List<TriviaItem>(), null, cfg).ToBatchParams());
+Check(swJson.Contains("series_status") && swJson.Contains("Cancelled after 2 seasons"), "write request tells how the series ended");
+var untagged = new Insights { Title = "Example Show", Consensus = "Long.", Translations = new() { ["sv"] = new InsightsText { Consensus = "Lång." } } };
+var tagJob = new FillJob { CheckEndTag = true, SeriesStatus = cancelledEnd.Describe(), Languages = new() { "de" } };
+var tagJson = JsonSerializer.Serialize(ClaudeWriter.FillRequest(untagged, tagJob, null, tcfg).ToBatchParams());
+Check(tagJob.NeedsClaude && tagJson.Contains("end_tag") && tagJson.Contains("Cancelled too soon") && tagJson.Contains("end_tag_translations")
+    && tagJson.Contains("web_search") && tagJson.Contains("\"system\"") && ClaudeWriter.EndTagLanguages(untagged, tagJob).SequenceEqual(new[] { "de", "sv" }), "tag check asks for the tag in every language");
+Check(!JsonSerializer.Serialize(ClaudeWriter.FillRequest(untagged, new FillJob { Languages = new() { "de" } }, null, tcfg).ToBatchParams()).Contains("end_tag"), "other fills don't ask for the tag");
+var endDir = Directory.CreateTempSubdirectory();
+var endStore = new RenewalStore(endDir.FullName, NullLogger<RenewalStore>.Instance);
+var endId = Guid.NewGuid();
+endStore.WriteEnds(new() { [endId.ToString("N")] = cancelledEnd });
+Check(endStore.ReadEnd(endId)?.Status == "Canceled" && endStore.ReadEnd(Guid.NewGuid()) is null, "end notes stored per series");
+Check(!JsonSerializer.Serialize(new Insights()).Contains("endTagChecked") && JsonSerializer.Deserialize<Insights>("{\"endTagChecked\":true}")!.EndTagChecked, "tag check flag stored only when set");
 var st = new InsightsStats();
 st.Add(false, null);
 st.Add(false, new Insights { Skip = "negative" });

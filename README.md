@@ -196,6 +196,12 @@ seasons' premieres. "Filming 2026" becomes "Filmed mid 2026" about 3 months afte
 filming started. The words come from the same per-language wording as the rest
 of the line.
 
+The renewal run also notes which series TMDB lists as cancelled or ended, however
+long ago (`series-end.json` in the renewal folder). The writer gets that as
+`series_status` when it picks the `Cancelled too soon` tag. Series written
+earlier without a tag get one tag-only check in the fill pass once such a note
+exists (miniseries excluded); other tags and texts stay as they are.
+
 With the revival watch on, ended series are watched too: TMDB changes daily,
 and weekly new TMDB entries with the same title plus one news search, matched
 to the library in code.

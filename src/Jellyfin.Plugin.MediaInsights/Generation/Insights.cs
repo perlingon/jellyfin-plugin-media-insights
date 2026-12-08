@@ -15,7 +15,10 @@ public class Insights
     public static int CurrentVersion(bool isSeries) => isSeries ? SeriesFormatVersion : FormatVersion;
 
     /// <summary>The tags Claude may set; apps can show them as a headline.</summary>
-    public static readonly string[] Labels = { "A modern classic", "Aged like fine wine", "A cult classic", "A mind-bender", "A hidden gem", "Cancelled too soon" };
+    public static readonly string[] Labels = { "A modern classic", "Aged like fine wine", "A cult classic", "A mind-bender", "A hidden gem", CancelledTooSoon };
+
+    /// <summary>The series tag that depends on how the series ended.</summary>
+    public const string CancelledTooSoon = "Cancelled too soon";
 
     /// <summary>First letter upper case, e.g. for the mood line.</summary>
     public static string? Capitalize(string? text) =>
@@ -105,6 +108,14 @@ public class Insights
     /// </summary>
     [JsonPropertyName("skip")]
     public string? Skip { get; set; }
+
+    /// <summary>
+    /// For a series: the "Cancelled too soon" tag was decided knowing how the series ended
+    /// (TMDB Canceled or Ended), so it isn't checked again.
+    /// </summary>
+    [JsonPropertyName("endTagChecked")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EndTagChecked { get; set; }
 
     /// <summary>IMDb votes (from OMDb) when the texts were written; how widely seen the title is.</summary>
     [JsonPropertyName("imdbVotes")]

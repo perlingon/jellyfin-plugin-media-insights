@@ -26,6 +26,9 @@ public class TitleFacts
     public IReadOnlyList<string> Director { get; set; } = Array.Empty<string>();
 
     public IReadOnlyList<string> Cast { get; set; } = Array.Empty<string>();
+
+    /// <summary>For a series: whether it still runs, or how it ended (see <see cref="SeriesEnd"/>).</summary>
+    public string? SeriesStatus { get; set; }
 }
 
 /// <summary>What a title written earlier still lacks. Kept on disk while a batch runs.</summary>
@@ -44,7 +47,16 @@ public class FillJob
     /// <summary>Languages that have the other texts but lack the plot.</summary>
     public List<string> PlotLanguages { get; set; } = new();
 
-    public bool NeedsClaude => WritePlot || Languages.Count > 0 || PlotLanguages.Count > 0;
+    /// <summary>
+    /// A series that ended (per TMDB) was written without a tag and before its ending was
+    /// known: Claude decides once whether "Cancelled too soon" fits.
+    /// </summary>
+    public bool CheckEndTag { get; set; }
+
+    /// <summary>How the series ended, for <see cref="CheckEndTag"/>.</summary>
+    public string? SeriesStatus { get; set; }
+
+    public bool NeedsClaude => WritePlot || Languages.Count > 0 || PlotLanguages.Count > 0 || CheckEndTag;
 }
 
 /// <summary>What Claude returned for a <see cref="FillJob"/>.</summary>
@@ -55,6 +67,12 @@ public class FillResult
     public string? PlotLong { get; set; }
 
     public Dictionary<string, InsightsText> Translations { get; set; } = new();
+
+    /// <summary>For <see cref="FillJob.CheckEndTag"/>: the tag, or null when it doesn't fit.</summary>
+    public string? EndTag { get; set; }
+
+    /// <summary>The tag as a headline in each language, keyed by language code.</summary>
+    public Dictionary<string, string> EndTagTranslations { get; set; } = new();
 }
 
 /// <summary>One Claude request, sendable directly or as part of a batch.</summary>
@@ -482,6 +500,16 @@ public class ClaudeWriter
             parts.Add($"Translate only the plot (plot_short and plot_long) into {LanguageNames(job.PlotLanguages)}, naturally and idiomatically.");
         }
 
+        var tagLanguages = EndTagLanguages(english, job);
+        if (job.CheckEndTag)
+        {
+            source["series_status"] = job.SeriesStatus;
+            parts.Add("This series has ended (see series_status), and its texts were written before that was known. "
+                + "Decide only whether the `Cancelled too soon` tag fits, following the Label section of the brief: set end_tag to it, or to an empty string when it doesn't fit. "
+                + "Check with web search whether it was cancelled and how that was received, unless you know it well. Don't change the other texts."
+                + (tagLanguages.Count > 0 ? $" Give the tag as a short headline in {LanguageNames(tagLanguages)} under end_tag_translations (empty strings when end_tag is empty)." : string.Empty));
+        }
+
         var properties = new Dictionary<string, object>();
         if (job.WritePlot)
         {
@@ -494,6 +522,22 @@ public class ClaudeWriter
             properties["translations"] = TranslationsSchema(job.Languages, plots, job.PlotLanguages);
         }
 
+        if (job.CheckEndTag)
+        {
+            properties["end_tag"] = new { type = "string", @enum = new[] { string.Empty, Insights.CancelledTooSoon } };
+            if (tagLanguages.Count > 0)
+            {
+                properties["end_tag_translations"] = new
+                {
+                    type = "object",
+                    properties = tagLanguages.ToDictionary(l => l, _ => (object)new { type = "string" }),
+                    required = tagLanguages.ToArray(),
+                    additionalProperties = false,
+                };
+            }
+        }
+
+        var writes = job.WritePlot || job.CheckEndTag;
         var prompt = $"These texts appear on a media app's detail page for the {(english.Title is null ? "title" : $"title \"{english.Title}\"")}. "
             + string.Join(' ', parts)
             + (job.WritePlot ? " Translate the plot you write." : string.Empty)
@@ -501,13 +545,13 @@ public class ClaudeWriter
         return new ClaudeRequest
         {
             Model = cfg.Model,
-            System = job.WritePlot ? Brief.Value : null,
-            Part = job.WritePlot ? "write" : "translate",
+            System = writes ? Brief.Value : null,
+            Part = writes ? "write" : "translate",
             Messages = [new UserMessageParam { Content = prompt }],
-            WebSearch = job.WritePlot,
+            WebSearch = writes,
             Output = new OutputConfig
             {
-                Effort = job.WritePlot ? ParseEffort(cfg.Effort) : Effort.Low,
+                Effort = writes ? ParseEffort(cfg.Effort) : Effort.Low,
                 Format = new JsonOutputFormat
                 {
                     Schema = Schema(new
@@ -521,6 +565,12 @@ public class ClaudeWriter
             },
         };
     }
+
+    /// <summary>Languages the "Cancelled too soon" tag is needed in: those already translated and those being added.</summary>
+    internal static List<string> EndTagLanguages(Insights english, FillJob job) =>
+        job.CheckEndTag
+            ? (english.Translations?.Keys ?? Enumerable.Empty<string>()).Concat(job.Languages).Distinct().OrderBy(l => l, StringComparer.Ordinal).ToList()
+            : new();
 
     /// <summary>Read a <see cref="FillRequest"/> reply.</summary>
     public static FillResult ParseFill(Message resp)
@@ -540,6 +590,12 @@ public class ClaudeWriter
             PlotShort = Str("plot_short"),
             PlotLong = Str("plot_long"),
             Translations = ParseTranslations(root) ?? new(),
+            EndTag = Insights.CurrentLabel(Str("end_tag")) == Insights.CancelledTooSoon ? Insights.CancelledTooSoon : null,
+            EndTagTranslations = root.TryGetProperty("end_tag_translations", out var et) && et.ValueKind == JsonValueKind.Object
+                ? et.EnumerateObject()
+                    .Where(p => p.Value.ValueKind == JsonValueKind.String && p.Value.GetString() is { Length: > 0 })
+                    .ToDictionary(p => p.Name, p => p.Value.GetString()!.Trim())
+                : new(),
         };
     }
 
@@ -592,6 +648,7 @@ public class ClaudeWriter
             ["ids"] = facts.Ids,
             ["director"] = facts.Director,
             ["cast"] = facts.Cast,
+            ["series_status"] = facts.SeriesStatus,
             ["trivia_candidates"] = trivia.Select(t => new Dictionary<string, object?>
             {
                 ["text"] = t.Text,

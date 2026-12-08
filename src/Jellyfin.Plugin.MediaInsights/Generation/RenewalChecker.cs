@@ -195,6 +195,11 @@ public class RenewalChecker
 
         var eligible = new List<Prepared>();
         var state = _store.ReadState();
+
+        // How TMDB says each series ended, kept for the "Cancelled too soon" tag. A failed lookup
+        // keeps the earlier note; series gone from the library drop out.
+        var inLibrary = series.Select(s => s.Id.ToString("N")).ToHashSet();
+        var ends = _store.ReadEnds().Where(e => inLibrary.Contains(e.Key)).ToDictionary(e => e.Key, e => e.Value);
         var writeStatus = cfg.WriteSeriesStatus;
         status.Phase("screening", 0, 25, series.Count);
         status.Count(c => c.Series = series.Count);
@@ -204,7 +209,7 @@ public class RenewalChecker
             status.Working(show.Name);
             try
             {
-                var (prepared, endedShow, result) = await PrepareAsync(show, cfg, now, ct).ConfigureAwait(false);
+                var (prepared, endedShow, result) = await PrepareAsync(show, cfg, now, ends, ct).ConfigureAwait(false);
                 if (prepared is not null)
                 {
                     eligible.Add(prepared);
@@ -235,6 +240,7 @@ public class RenewalChecker
             status.Step();
         }
 
+        _store.WriteEnds(ends);
         var webPlanned = Math.Min(webLeft, eligible.Count(p => p.WebDue));
         var webLimit = webLeft;
         status.Count(c => { c.WebPlanned = webPlanned; c.WebLimit = webLimit; });
@@ -347,7 +353,7 @@ public class RenewalChecker
     /// handled at once. Returns the series' data when it is eligible and still needs a decision.
     /// </summary>
     private async Task<(Prepared? Eligible, (TmdbShow? Tmdb, DateTime? LastAired)? Ended, RenewalStatus? Result)> PrepareAsync(
-        Series series, PluginConfiguration cfg, DateTime now, CancellationToken ct)
+        Series series, PluginConfiguration cfg, DateTime now, Dictionary<string, SeriesEnd> ends, CancellationToken ct)
     {
         var old = _store.Read(series.Id);
         var (library, upcoming) = LibrarySeasons(series, now);
@@ -355,6 +361,18 @@ public class RenewalChecker
         if (!string.IsNullOrWhiteSpace(cfg.TmdbApiKey) && series.GetProviderId(MetadataProvider.Tmdb) is { Length: > 0 } tmdbId)
         {
             tmdb = await _sources.TmdbShowAsync(tmdbId, cfg.TmdbApiKey, ct).ConfigureAwait(false);
+            if (tmdb is not null)
+            {
+                var key = series.Id.ToString("N");
+                if (SeriesEnd.From(tmdb, now) is { } end)
+                {
+                    ends[key] = end;
+                }
+                else
+                {
+                    ends.Remove(key);
+                }
+            }
         }
 
         var (lastSeason, lastAired) = RenewalRules.LastAired(tmdb, library, now);

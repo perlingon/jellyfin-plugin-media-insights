@@ -16,6 +16,7 @@ public class InsightsGenerator
     private readonly InsightsStore _store;
     private readonly Sources _sources;
     private readonly ClaudeWriter _writer;
+    private readonly RenewalStore _renewal;
     private readonly ILogger<InsightsGenerator> _logger;
 
     public InsightsGenerator(
@@ -23,8 +24,10 @@ public class InsightsGenerator
         InsightsStore store,
         Sources sources,
         ClaudeWriter writer,
+        RenewalStore renewal,
         ILogger<InsightsGenerator> logger)
     {
+        _renewal = renewal;
         _libraryManager = libraryManager;
         _store = store;
         _sources = sources;
@@ -91,8 +94,19 @@ public class InsightsGenerator
             || wanted.Any(l => existing.TitlesChecked is null || !existing.TitlesChecked.Contains(l))
             || (wanted.Count > 0 && existing.OriginalLanguages is null)
             || TaglineLanguages(item, existing, cfg).Count > 0
-            || NeedsVotes(item, existing, cfg);
+            || NeedsVotes(item, existing, cfg)
+            || EndTagCheck(item, existing) is not null;
     }
+
+    /// <summary>
+    /// A series that TMDB says ended (noted by the renewal check), written without a tag before
+    /// that was known: returns how it ended, so Claude decides once on "Cancelled too soon".
+    /// </summary>
+    private SeriesEnd? EndTagCheck(BaseItem item, Insights existing) =>
+        item is Series && existing.Skip is null && existing.Label is null && !existing.EndTagChecked
+        && _renewal.ReadEnd(item.Id) is { WorthTagCheck: true } end
+            ? end
+            : null;
 
     /// <summary>A hidden gem written before the vote limit: its IMDb votes are looked up once.</summary>
     private static bool NeedsVotes(BaseItem item, Insights existing, PluginConfiguration cfg) =>
@@ -211,6 +225,12 @@ public class InsightsGenerator
             WritePlot = cfg.FetchPlots && existing.PlotSource is null,
             Languages = wanted.Where(l => existing.Translations is null || !existing.Translations.ContainsKey(l)).ToList(),
         };
+        if (EndTagCheck(item, existing) is { } end)
+        {
+            job.CheckEndTag = true;
+            job.SeriesStatus = end.Describe();
+        }
+
         if (cfg.FetchPlots)
         {
             job.PlotLanguages = wanted
@@ -336,6 +356,19 @@ public class InsightsGenerator
             }
         }
 
+        if (job.CheckEndTag)
+        {
+            existing.EndTagChecked = true;
+            if (result.EndTag is { } tag && existing.Label is null && existing.Skip is null)
+            {
+                existing.Label = tag;
+                foreach (var (lang, t) in existing.Translations)
+                {
+                    t.Label = result.EndTagTranslations.GetValueOrDefault(lang) ?? t.Label;
+                }
+            }
+        }
+
         if (existing.Translations.Count == 0)
         {
             existing.Translations = null;
@@ -343,10 +376,11 @@ public class InsightsGenerator
 
         _store.Write(item, existing, Config.WriteToNfo);
         _logger.LogInformation(
-            "{Name}: filled in{Plot}{Languages}",
+            "{Name}: filled in{Plot}{Languages}{Tag}",
             job.Name,
             job.WritePlot ? (existing.PlotSource == "ai" ? " the plot" : " (no plot found)") : string.Empty,
-            job.Languages.Count + job.PlotLanguages.Count > 0 ? " " + string.Join(", ", job.Languages.Concat(job.PlotLanguages).Distinct()) : string.Empty);
+            job.Languages.Count + job.PlotLanguages.Count > 0 ? " " + string.Join(", ", job.Languages.Concat(job.PlotLanguages).Distinct()) : string.Empty,
+            job.CheckEndTag ? (result.EndTag is null ? "; ending checked, no tag" : "; tagged " + result.EndTag) : string.Empty);
         await SyncOverviewAsync(item, existing, ct).ConfigureAwait(false);
     }
 
@@ -600,6 +634,14 @@ public class InsightsGenerator
             Director = p.Directors,
             Cast = p.Cast.Take(15).ToList(),
         };
+        if (item is Series series)
+        {
+            // How the series ended, as the renewal check's TMDB pass noted it (else the library's status).
+            var end = _renewal.ReadEnd(series.Id);
+            p.Facts.SeriesStatus = SeriesEnd.Describe(end, series);
+            p.EndTagChecked = end is not null;
+        }
+
         return p;
     }
 
@@ -636,6 +678,7 @@ public class InsightsGenerator
 
         result.TriviaSource = result.Trivia.Count > 0 && p.Raw is { Count: > 0 } ? p.ArticleUrl : null;
         result.Version = Insights.CurrentVersion(item is Series);
+        result.EndTagChecked = p.EndTagChecked;
         if (result.Skip == "negative")
         {
             // Poorly reviewed: no verdict at all, only the plot and trivia.
@@ -748,6 +791,9 @@ public class PreparedTitle
 
     /// <summary>Languages looked up on TMDb; null when not looked up.</summary>
     public List<string>? TaglinesChecked { get; set; }
+
+    /// <summary>A series written knowing how it ended (TMDB), so its tag needs no later check.</summary>
+    public bool EndTagChecked { get; set; }
 
     /// <summary>Trivia candidates drawn from <see cref="Sections"/>, once extracted.</summary>
     public List<TriviaItem>? Raw { get; set; }
