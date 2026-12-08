@@ -200,12 +200,14 @@ public class RenewalChecker
             var sameTarget = old is not null && old.Season == (old.State == RenewalStatus.Cancelled ? last : last + 1);
             var due = old?.WebChecked is not { } wc
                 || !sameTarget
+                || (old.SourceKind == "web" && old.Rules < RenewalStatus.CurrentRules)
                 || wc.AddDays(Math.Max(1, old.State == RenewalStatus.NotConfirmed ? cfg.RenewalRecheckDays : cfg.RenewalRecheckDays * 2)) <= now
                 || (old.SourceKind == "tmdb"); // TMDB said renewed before and no longer does: ask the web
             if (due && mayUseWeb)
             {
                 status = await WebAsync(series, last + 1, lastAired, cfg, now, ct).ConfigureAwait(false);
                 status.WebChecked = now;
+                status.Rules = RenewalStatus.CurrentRules;
                 status.Model = cfg.RenewalModel;
                 usedWeb = true;
             }
@@ -267,13 +269,15 @@ public class RenewalChecker
         resp = await _writer.ContinuePausedAsync(request, resp, cfg, ct).ConfigureAwait(false);
         var sources = RenewalPrompts.ParseCheck(resp);
         var status = RenewalRules.FromWeb(sources, nextSeason, now, lastAired);
+        status.WebSources = sources;
         _logger.LogInformation(
-            "Media Insights: {Name} season {Season}: {State} ({Count} sources, {Counted} from network or trade press)",
+            "Media Insights: {Name} season {Season}: {State} ({Count} sources, {Counted} from network or trade press, {Dated} of them dated)",
             series.Name,
             nextSeason,
             status.State,
             sources.Count,
-            sources.Count(s => s.Kind is "network" or "trade"));
+            sources.Count(s => s.Kind is "network" or "trade"),
+            sources.Count(s => s.Kind is "network" or "trade" && TmdbShow.Date(s.Date) is not null));
         return status;
     }
 

@@ -62,7 +62,11 @@ public static class RenewalPrompts
             + $"is ending, or was cancelled after season {nextSeason - 1}"
             + (lastAired is { } d ? $" (its latest episode aired {d:yyyy-MM-dd})" : string.Empty) + ". "
             + "Make sure each source is about this series and not another version or a remake with the same name. "
-            + "List up to 6 relevant sources, newest first, and for each report only what that source itself says: "
+            + $"Search more than once, e.g. for \"{title} season {nextSeason}\" (or \"series {nextSeason}\" for British shows), "
+            + $"\"{title} renewed\" and \"{title} cancelled\". Prefer the broadcaster's own press releases and trade press over "
+            + "fan sites, explainers and Wikipedia; when Wikipedia or an aggregator mentions a renewal or cancellation, find and "
+            + "list the original press release or trade article it is based on. "
+            + "List up to 8 relevant sources, newest first, and for each report only what that source itself says: "
             + "kind is \"network\" for the channel or streamer's own press site or account, \"trade\" for trade press "
             + "(Deadline, Variety, The Hollywood Reporter, TVLine, Broadcast, Chortle, Mediaweek, TV Tonight and the like), "
             + "\"other\" for everything else (fan sites, explainers, aggregators). "
@@ -144,7 +148,126 @@ public static class RenewalPrompts
             .ToList();
     }
 
-    public static List<RenewalSource> ParseCheck(Message resp) => Text(resp) is { } t ? ParseCheck(t) : new();
+    public static List<RenewalSource> ParseCheck(Message resp)
+    {
+        var sources = Text(resp) is { } t ? ParseCheck(t) : new();
+        FillDates(sources, PageAges(resp));
+        Classify(sources);
+        return sources;
+    }
+
+    // Broadcasters' and streamers' own press sites, and trade press. The model's own label
+    // is kept unless the site is on one of these lists, which win.
+    private static readonly string[] NetworkSites =
+    {
+        "bbc.co.uk", "bbc.com", "channel4.com", "itv.com", "itvx.com", "sky.com", "skygroup.sky", "channel5.com", "paramount.co.uk",
+        "press.hulu.com", "apple.com", "netflix.com", "about.netflix.com", "aboutamazon.com", "press.amazonstudios.com",
+        "nbcuniversal.com", "nbcumv.com", "paramountpressexpress.com", "cbspressexpress.com", "cbs.com", "nbc.com", "fox.com",
+        "foxflash.com", "abc.com", "dgepress.com", "fxnetworks.com", "fxpress.com", "hbo.com", "max.com", "press.wbd.com", "wbd.com",
+        "amcnetworks.com", "pbs.org", "pressroom.pbs.org", "showtime.com", "starz.com", "peacocktv.com", "disneyplus.com",
+        "abc.net.au", "sbs.com.au", "stan.com.au", "binge.com.au", "foxtel.com.au", "cbc.ca", "crave.ca", "rte.ie", "svt.se", "dr.dk", "nrk.no",
+    };
+
+    private static readonly string[] TradeSites =
+    {
+        "deadline.com", "variety.com", "hollywoodreporter.com", "tvline.com", "thewrap.com", "indiewire.com", "vulture.com",
+        "broadcastnow.co.uk", "chortle.co.uk", "comedy.co.uk", "radiotimes.com", "televisual.com", "c21media.net", "tbivision.com",
+        "realscreen.com", "rte.ie", "mediaweek.com.au", "tvtonight.com.au", "tvblackbox.com.au", "tvcentral.com.au", "if.com.au",
+        "mediaspy.org", "ew.com", "tvinsider.com", "tvguide.com", "screendaily.com", "playbackonline.ca", "kidscreen.com",
+        "rollingstone.com", "nme.com", "guardian.co.uk", "theguardian.com", "programminginsider.com", "cynopsis.com",
+    };
+
+    internal static string Host(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host.ToLowerInvariant().Replace("www.", string.Empty, StringComparison.Ordinal) : string.Empty;
+
+    private static bool OnSite(string host, string site) => host == site || host.EndsWith("." + site, StringComparison.Ordinal);
+
+    internal static void Classify(List<RenewalSource> sources)
+    {
+        foreach (var s in sources)
+        {
+            var host = Host(s.Url);
+            if (NetworkSites.Any(site => OnSite(host, site)))
+            {
+                s.Kind = "network";
+            }
+            else if (TradeSites.Any(site => OnSite(host, site)))
+            {
+                s.Kind = "trade";
+            }
+        }
+    }
+
+    /// <summary>
+    /// The model often leaves the publication date empty; the web search results carry the
+    /// page's date (page_age), so fill it in from there by URL.
+    /// </summary>
+    internal static void FillDates(List<RenewalSource> sources, Dictionary<string, string> pageAges)
+    {
+        foreach (var s in sources.Where(s => TmdbShow.Date(s.Date) is null))
+        {
+            if (pageAges.TryGetValue(NormalizeUrl(s.Url), out var age) && ParsePageAge(age) is { } d)
+            {
+                s.Date = d.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+    }
+
+    internal static string NormalizeUrl(string url) =>
+        url.Trim().Split('#')[0].Split('?')[0].TrimEnd('/').Replace("://www.", "://", StringComparison.OrdinalIgnoreCase).ToLowerInvariant();
+
+    /// <summary>"May 12, 2026", "2026-05-12" or an ISO time; relative ages ("3 days ago") are not used.</summary>
+    internal static DateTime? ParsePageAge(string? age)
+    {
+        if (string.IsNullOrWhiteSpace(age))
+        {
+            return null;
+        }
+
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        return DateTime.TryParse(age.Trim(), inv, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var d) ? d.Date : null;
+    }
+
+    /// <summary>url → page_age from every web search result in the reply.</summary>
+    internal static Dictionary<string, string> PageAges(Message resp)
+    {
+        var ages = new Dictionary<string, string>();
+        try
+        {
+            Walk(System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(resp.Content)), ages);
+        }
+        catch (JsonException)
+        {
+        }
+
+        return ages;
+    }
+
+    internal static void Walk(System.Text.Json.Nodes.JsonNode? node, Dictionary<string, string> ages)
+    {
+        switch (node)
+        {
+            case System.Text.Json.Nodes.JsonObject o:
+                if (o["url"]?.GetValueKind() == JsonValueKind.String && o["page_age"]?.GetValueKind() == JsonValueKind.String)
+                {
+                    ages.TryAdd(NormalizeUrl(o["url"]!.GetValue<string>()), o["page_age"]!.GetValue<string>());
+                }
+
+                foreach (var (_, child) in o)
+                {
+                    Walk(child, ages);
+                }
+
+                break;
+            case System.Text.Json.Nodes.JsonArray a:
+                foreach (var child in a)
+                {
+                    Walk(child, ages);
+                }
+
+                break;
+        }
+    }
 
     /// <summary>The revivals from a <see cref="RevivalNewsRequest"/> reply: original title and the source.</summary>
     public static List<(string Title, RenewalSource Source)> ParseRevivals(string json)
