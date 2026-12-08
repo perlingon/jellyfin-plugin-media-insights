@@ -431,7 +431,7 @@ public class InsightsGenerator
         return existing is not null
             && ((existing.Skip is null && existing.Version < Insights.CurrentVersion(item is Series))
                 // Poorly reviewed titles skipped before they got a plot and trivia.
-                || (existing.Skip == "negative" && existing.PlotSource is null));
+                || (existing.Skip is "negative" or "unknown" && existing.PlotSource is null));
     }
 
     /// <summary>Generate and store insights for one title, right away.</summary>
@@ -641,8 +641,14 @@ public class InsightsGenerator
             // Poorly reviewed: no verdict at all, only the plot and trivia.
             result.ClearVerdict();
         }
+        else if (result.Skip == "unknown")
+        {
+            // Reception too thinly covered to sum up: no verdict, but the facts
+            // (plot, trivia, awards) are still kept.
+            result.ClearVerdict(keepAwards: true);
+        }
 
-        if (result.Skip is null or "negative")
+        if (result.Skip is null or "negative" or "unknown")
         {
             if (p.OmdbShort is not null || p.OmdbLong is not null)
             {
@@ -657,9 +663,9 @@ public class InsightsGenerator
                 result.PlotSource = result.PlotShort is null ? "none" : "ai";
             }
 
-            if (result.Skip == "negative")
+            if (result.Skip is "negative" or "unknown")
             {
-                // Marks a poorly reviewed title as written with plot and trivia.
+                // Marks a skipped title as written with plot and trivia.
                 result.PlotSource ??= "none";
             }
 
