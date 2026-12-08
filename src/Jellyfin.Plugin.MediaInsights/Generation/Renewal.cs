@@ -465,6 +465,10 @@ public static class RenewalRules
         return (ts, date);
     }
 
+    /// <summary>"https://www.themoviedb.org/tv/1" and season 5 → ".../tv/1/season/5".</summary>
+    public static string? TmdbSeasonUrl(string? showUrl, int? season) =>
+        showUrl is { Length: > 0 } && season is > 0 ? $"{showUrl.TrimEnd('/')}/season/{season}" : showUrl;
+
     /// <summary>The last season with aired episodes in the library, or 0.</summary>
     public static int LibraryLastSeason(IReadOnlyList<(int Number, DateTime? Premiere, DateTime? LastEpisode)> library, DateTime now) =>
         library.Where(s => s.Number > 0 && s.LastEpisode is { } d && d <= now).Select(s => s.Number).DefaultIfEmpty(0).Max();

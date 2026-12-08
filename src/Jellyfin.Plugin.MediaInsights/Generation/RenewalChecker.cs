@@ -427,7 +427,8 @@ public class RenewalChecker
         RenewalStatus? fromTmdb = tmdb is null ? null : RenewalRules.FromTmdb(tmdb, now, RenewalRules.LibraryLastSeason(library, now));
         if (fromTmdb is not null)
         {
-            fromTmdb.Source = TmdbUrl(series);
+            // A renewal links to TMDB's page of that season, not the show's.
+            fromTmdb.Source = RenewalRules.TmdbSeasonUrl(TmdbUrl(series), fromTmdb.Season);
         }
 
         // A multi-season order also covers the season after the one that just aired.

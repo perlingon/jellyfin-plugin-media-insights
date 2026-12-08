@@ -435,6 +435,7 @@ var lastAired = new DateTime(2026, 8, 9);
 var web = RenewalRules.FromWeb(new[] { Src("trade", "final_season", 4, premiere: "2028", production: "Filming 2027"), Src("other", "renewed", 4) }, 4, now, lastAired);
 Check(web is { State: "finalSeason", Season: 4, Production: "Filming 2027", Premiere: "2028", PremiereLevel: "window" }, "web: final season with production status and a year");
 Check(web.SourceName == "trade" && web.Source!.Contains("trade"), "web: source kept");
+Check(RenewalRules.TmdbSeasonUrl("https://www.themoviedb.org/tv/1", 5) == "https://www.themoviedb.org/tv/1/season/5" && RenewalRules.TmdbSeasonUrl("https://www.themoviedb.org/tv/1", null) == "https://www.themoviedb.org/tv/1", "TMDB renewals link to the season page");
 // TMDB behind the library: seasons 1 and 2 on TMDB (2 undated), the library has aired 1 to 3.
 var lagging = new TmdbShow { Status = "Returning Series", LastSeason = 1, LastAirDate = new DateTime(2019, 9, 25), Seasons = new() { (1, new DateTime(2019, 8, 1), 8), (2, null, 0) } };
 var lib = new List<(int Number, DateTime? Premiere, DateTime? LastEpisode)> { (1, new DateTime(2019, 8, 1), new DateTime(2019, 9, 25)), (2, new DateTime(2022, 3, 1), new DateTime(2022, 4, 5)), (3, new DateTime(2025, 3, 1), new DateTime(2025, 4, 5)) };
