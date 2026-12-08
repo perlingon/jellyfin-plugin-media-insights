@@ -93,8 +93,8 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Days between web checks of a series that is not yet confirmed (twice that once renewed).</summary>
     public int RenewalRecheckDays { get; set; } = 14;
 
-    /// <summary>Most web searches per run of the renewal task.</summary>
-    public int RenewalWebChecksPerRun { get; set; } = 10;
+    /// <summary>Most series checked on the web per run of the renewal task (one Claude call each, up to 5 searches).</summary>
+    public int RenewalWebChecksPerRun { get; set; } = 25;
 
     /// <summary>Watch ended series for revivals (TMDB changes daily, a news search weekly).</summary>
     public bool RevivalWatch { get; set; }
