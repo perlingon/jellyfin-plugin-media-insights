@@ -179,23 +179,29 @@
             line.textContent = status.line;
             section.appendChild(line);
             // Where the result was found (the web page, or TMDB), as a small "Source: Publisher"
-            // label styled like the other source labels.
-            if (/^https?:\/\//.test(status.source || '')) {
-                var name = status.sourceName;
-                if (!name) { try { name = new URL(status.source).hostname.replace(/^www\./, ''); } catch (e) { name = null; } }
-                if (name) {
-                    var src = document.createElement('p');
-                    src.className = 'mi-source';
-                    if (status.lineLanguage) src.setAttribute('lang', status.lineLanguage);
-                    var a = document.createElement('a');
-                    a.href = status.source;
-                    a.target = '_blank';
-                    a.rel = 'noopener';
-                    a.textContent = name;
-                    src.appendChild(document.createTextNode((status.sourceLabel || 'Source') + ': '));
+            // label styled like the other source labels; "Sources: TMDB, Publisher" when a web
+            // search added details to TMDB's renewal.
+            function link(url, name) {
+                if (!/^https?:\/\//.test(url || '')) return null;
+                if (!name) { try { name = new URL(url).hostname.replace(/^www\./, ''); } catch (e) { return null; } }
+                var a = document.createElement('a');
+                a.href = url;
+                a.target = '_blank';
+                a.rel = 'noopener';
+                a.textContent = name;
+                return a;
+            }
+            var links = [link(status.source, status.sourceName), link(status.detailsSource, status.detailsSourceName)].filter(Boolean);
+            if (links.length) {
+                var src = document.createElement('p');
+                src.className = 'mi-source';
+                if (status.lineLanguage) src.setAttribute('lang', status.lineLanguage);
+                src.appendChild(document.createTextNode((links.length > 1 ? (status.sourcesLabel || 'Sources') : (status.sourceLabel || 'Source')) + ': '));
+                links.forEach(function (a, n) {
+                    if (n) src.appendChild(document.createTextNode(', '));
                     src.appendChild(a);
-                    section.appendChild(src);
-                }
+                });
+                section.appendChild(src);
             }
             group.parentNode.insertBefore(section, group);
             log('renewal shown', id);
