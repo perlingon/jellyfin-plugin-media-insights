@@ -1,3 +1,4 @@
+using MediaBrowser.Model.Entities;
 using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -659,6 +660,20 @@ public static class RenewalRules
 
         return DateTime.TryParseExact(p, "yyyy", inv, DateTimeStyles.None, out _) ? 1 : 0;
     }
+
+    /// <summary>
+    /// The Jellyfin series status a renewal result stands for: Continuing for a confirmed
+    /// season or revival, Ended for a cancellation or a series TMDB lists as ended, and null
+    /// (leave Jellyfin's own) for "not yet confirmed" or no result.
+    /// </summary>
+    public static SeriesStatus? SeriesStatusFor(RenewalStatus? status, bool clearlyEnded) =>
+        clearlyEnded && status?.State != RenewalStatus.Revival ? SeriesStatus.Ended
+        : status?.State switch
+        {
+            RenewalStatus.Renewed or RenewalStatus.FinalSeason or RenewalStatus.Revival => SeriesStatus.Continuing,
+            RenewalStatus.Cancelled => SeriesStatus.Ended,
+            _ => null,
+        };
 
     /// <summary>Typical months from the start of filming to the premiere of a scripted season.</summary>
     public const int FilmingToPremiereMonths = 8;
