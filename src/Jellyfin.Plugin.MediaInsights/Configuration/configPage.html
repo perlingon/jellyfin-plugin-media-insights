@@ -574,6 +574,17 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                 return html;
             }
 
+            // "; 3 series statuses changed (2 to Ended, 1 to Continuing)", only when something changed.
+            function statusNote(r) {
+                var to = (r.statusToEnded || 0) + (r.statusToContinuing || 0);
+                var parts = [];
+                if (r.statusToEnded) parts.push(r.statusToEnded + ' to Ended');
+                if (r.statusToContinuing) parts.push(r.statusToContinuing + ' to Continuing');
+                var note = to ? '; ' + plural(to, 'series status changed', 'series statuses changed') + ' (' + parts.join(', ') + ')' : '';
+                if (r.statusRestored) note += (note ? ', ' : '; ') + plural(r.statusRestored, 'status', 'statuses') + ' put back';
+                return note;
+            }
+
             function renewalLine(t) {
                 var c = t.counts || {};
                 if (t.running) {
@@ -593,7 +604,8 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     (r.ended != null ? '; ' + plural(r.ended, 'ended series', 'ended series') + ' watched for revivals' +
                         (r.revivalLookups ? ' (' + r.revivalLookups + ' looked up by title)' : '') +
                         (r.revivals ? ', ' + plural(r.revivals, 'revival', 'revivals') + ' found' : '') +
-                        (r.nextRevivalSearch ? ', next title and news search ' + clock(r.nextRevivalSearch) : '') : '') + costNote(r);
+                        (r.nextRevivalSearch ? ', next title and news search ' + clock(r.nextRevivalSearch) : '') : '') +
+                    statusNote(r) + costNote(r);
             }
 
             function loadStatus() {

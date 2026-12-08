@@ -53,6 +53,15 @@ public class RunSummary
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public DateTime? NextRevivalSearch { get; set; }
 
+    /// <summary>Renewal: Jellyfin series statuses set to Ended this run.</summary>
+    public int StatusToEnded { get; set; }
+
+    /// <summary>Renewal: Jellyfin series statuses set to Continuing this run.</summary>
+    public int StatusToContinuing { get; set; }
+
+    /// <summary>Renewal: Jellyfin series statuses put back to their original this run.</summary>
+    public int StatusRestored { get; set; }
+
     /// <summary>True when the run sent a batch and stopped before collecting it.</summary>
     public bool BatchLeft { get; set; }
 

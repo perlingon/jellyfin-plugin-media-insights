@@ -151,7 +151,7 @@ public class RenewalChecker
             var off = _store.ReadState();
             if (off.OriginalSeriesStatus.Count > 0)
             {
-                await SyncSeriesStatusAsync(new List<Series>(), new HashSet<Guid>(), off, cfg, ct).ConfigureAwait(false);
+                await SyncSeriesStatusAsync(new List<Series>(), new HashSet<Guid>(), off, cfg, ct, status).ConfigureAwait(false);
                 _store.WriteState(off);
             }
 
@@ -275,7 +275,7 @@ public class RenewalChecker
             }
         }
 
-        await SyncSeriesStatusAsync(series, ended.Select(e => e.Series.Id).ToHashSet(), state, cfg, ct).ConfigureAwait(false);
+        await SyncSeriesStatusAsync(series, ended.Select(e => e.Series.Id).ToHashSet(), state, cfg, ct, status).ConfigureAwait(false);
         state.LastRun = now;
         _store.WriteState(state);
         status.Report(100);
@@ -476,7 +476,7 @@ public class RenewalChecker
     /// Jellyfin has no lock for this field: a normal metadata refresh keeps it, a full replace
     /// overwrites it until the next run writes it again.
     /// </summary>
-    private async Task SyncSeriesStatusAsync(List<Series> series, HashSet<Guid> clearlyEnded, RenewalState state, PluginConfiguration cfg, CancellationToken ct)
+    private async Task SyncSeriesStatusAsync(List<Series> series, HashSet<Guid> clearlyEnded, RenewalState state, PluginConfiguration cfg, CancellationToken ct, RunProgress? progress = null)
     {
         var write = cfg.WriteSeriesStatus && cfg.EnableRenewalCheck;
         var changed = 0;
@@ -498,11 +498,13 @@ public class RenewalChecker
                 state.OriginalSeriesStatus.TryAdd(key, show.Status?.ToString() ?? string.Empty);
                 show.Status = t;
                 changed++;
+                progress?.Count(c => { if (t == SeriesStatus.Ended) { c.StatusToEnded++; } else { c.StatusToContinuing++; } });
             }
             else if (state.OriginalSeriesStatus.Remove(key, out var original))
             {
                 show.Status = Enum.TryParse<SeriesStatus>(original, out var o) ? o : null;
                 restored++;
+                progress?.Count(c => c.StatusRestored++);
             }
             else
             {
@@ -523,6 +525,7 @@ public class RenewalChecker
                     show.Status = Enum.TryParse<SeriesStatus>(original, out var o) ? o : null;
                     await _libraryManager.UpdateItemAsync(show, show.GetParent(), ItemUpdateType.MetadataEdit, ct).ConfigureAwait(false);
                     restored++;
+                    progress?.Count(c => c.StatusRestored++);
                 }
             }
         }
