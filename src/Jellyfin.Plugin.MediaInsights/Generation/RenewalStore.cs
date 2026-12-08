@@ -1,0 +1,92 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using MediaBrowser.Common.Configuration;
+using Microsoft.Extensions.Logging;
+
+namespace Jellyfin.Plugin.MediaInsights.Generation;
+
+/// <summary>When the revival watch last looked at TMDB changes and the news.</summary>
+public class RenewalState
+{
+    [JsonPropertyName("lastChanges")]
+    public DateTime? LastChanges { get; set; }
+
+    [JsonPropertyName("lastRevivalSearch")]
+    public DateTime? LastRevivalSearch { get; set; }
+
+    [JsonPropertyName("lastRun")]
+    public DateTime? LastRun { get; set; }
+}
+
+/// <summary>
+/// Renewal statuses, one JSON file per series in the plugin's data folder. Kept out of the
+/// .nfo files: the status changes often and isn't metadata about the work itself.
+/// </summary>
+public class RenewalStore
+{
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private readonly string _dir;
+    private readonly ILogger<RenewalStore> _logger;
+
+    public RenewalStore(IApplicationPaths paths, ILogger<RenewalStore> logger)
+        : this(Path.Combine(paths.PluginConfigurationsPath, "MediaInsights", "renewal"), logger)
+    {
+    }
+
+    internal RenewalStore(string dir, ILogger<RenewalStore> logger)
+    {
+        _dir = dir;
+        _logger = logger;
+    }
+
+    private string PathFor(Guid itemId) => Path.Combine(_dir, itemId.ToString("N") + ".json");
+
+    private string StatePath => Path.Combine(_dir, "state.json");
+
+    public RenewalStatus? Read(Guid itemId) => ReadFile<RenewalStatus>(PathFor(itemId));
+
+    public void Write(Guid itemId, RenewalStatus status)
+    {
+        status.Line = null; // computed when served
+        WriteFile(PathFor(itemId), status);
+    }
+
+    public void Delete(Guid itemId)
+    {
+        var p = PathFor(itemId);
+        if (File.Exists(p))
+        {
+            File.Delete(p);
+        }
+    }
+
+    public RenewalState ReadState() => ReadFile<RenewalState>(StatePath) ?? new RenewalState();
+
+    public void WriteState(RenewalState state) => WriteFile(StatePath, state);
+
+    private T? ReadFile<T>(string path)
+        where T : class
+    {
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<T>(File.ReadAllText(path));
+        }
+        catch (Exception e) when (e is JsonException or IOException)
+        {
+            _logger.LogWarning(e, "Unreadable renewal file {Path}", path);
+            return null;
+        }
+    }
+
+    private void WriteFile<T>(string path, T value)
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(value, JsonOptions));
+        File.Move(path + ".tmp", path, true);
+    }
+}

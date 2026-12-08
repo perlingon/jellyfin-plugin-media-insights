@@ -18,9 +18,13 @@ public class InsightsController : ControllerBase
     private readonly IUserManager _userManager;
     private readonly InsightsStore _store;
     private readonly InsightsGenerator _generator;
+    private readonly RenewalChecker _renewal;
+    private readonly RenewalStore _renewalStore;
 
-    public InsightsController(ILibraryManager libraryManager, IUserManager userManager, InsightsStore store, InsightsGenerator generator)
+    public InsightsController(ILibraryManager libraryManager, IUserManager userManager, InsightsStore store, InsightsGenerator generator, RenewalChecker renewal, RenewalStore renewalStore)
     {
+        _renewal = renewal;
+        _renewalStore = renewalStore;
         _libraryManager = libraryManager;
         _userManager = userManager;
         _store = store;
@@ -47,7 +51,13 @@ public class InsightsController : ControllerBase
         foreach (var item in items)
         {
             stats.Add(item is MediaBrowser.Controller.Entities.TV.Series, _store.Read(item));
+            if (item is MediaBrowser.Controller.Entities.TV.Series && _renewalStore.Read(item.Id) is { } renewal)
+            {
+                stats.Renewal.Add(renewal, Plugin.Instance?.Configuration.HideNotConfirmedMonths ?? 6);
+            }
         }
+
+        stats.Renewal.LastRun = _renewalStore.ReadState().LastRun;
 
         return Content(JsonSerializer.Serialize(stats), MediaTypeNames.Application.Json);
     }
@@ -99,7 +109,50 @@ public class InsightsController : ControllerBase
         }
 
         var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
-        return Json(data.Localized(wanted, cfg.OriginalTitleForOwnLanguages ? Insights.ParseLanguages(cfg.Languages) : null, cfg.LocalizedTitleAsMain));
+        var answer = data.Localized(wanted, cfg.OriginalTitleForOwnLanguages ? Insights.ParseLanguages(cfg.Languages) : null, cfg.LocalizedTitleAsMain);
+        if (item is MediaBrowser.Controller.Entities.TV.Series)
+        {
+            answer.Renewal = _renewal.Visible(item);
+        }
+
+        return Json(answer);
+    }
+
+    /// <summary>
+    /// The renewal status of a series (or of an episode's or season's series), with "line" to
+    /// show and where it was found. "line" is left out when nothing should be shown now.
+    /// </summary>
+    /// <response code="200">The status.</response>
+    /// <response code="404">Unknown item, not a series, or no status.</response>
+    [HttpGet("Items/{itemId}/Renewal")]
+    [Authorize]
+    [ProducesResponseType(typeof(RenewalStatus), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult GetRenewal([FromRoute] Guid itemId)
+    {
+        var item = _libraryManager.GetItemById(itemId);
+        if (item is MediaBrowser.Controller.Entities.TV.Episode ep)
+        {
+            item = ep.Series;
+        }
+        else if (item is MediaBrowser.Controller.Entities.TV.Season season)
+        {
+            item = season.Series;
+        }
+
+        if (item is not MediaBrowser.Controller.Entities.TV.Series || !CanSee(item) || _renewalStore.Read(item.Id) is not { } status)
+        {
+            return NotFound();
+        }
+
+        var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
+        status.Line = status.IsVisible(DateTime.UtcNow, cfg.HideNotConfirmedMonths) ? status.BuildLine() : null;
+        return new ContentResult
+        {
+            Content = JsonSerializer.Serialize(status),
+            ContentType = MediaTypeNames.Application.Json,
+            StatusCode = StatusCodes.Status200OK,
+        };
     }
 
     /// <summary>Generate (or regenerate) the insights for a film or series now. Administrators only.</summary>

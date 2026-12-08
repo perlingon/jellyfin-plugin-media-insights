@@ -1,0 +1,560 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+
+namespace Jellyfin.Plugin.MediaInsights.Generation;
+
+/// <summary>
+/// Whether a series comes back: renewed (with a premiere date when known),
+/// final season, cancelled, not yet confirmed, or revived after it ended.
+/// Every result keeps where it was found.
+/// </summary>
+public class RenewalStatus
+{
+    public const string Renewed = "renewed";
+    public const string FinalSeason = "finalSeason";
+    public const string Cancelled = "cancelled";
+    public const string NotConfirmed = "notConfirmed";
+    public const string Revival = "revival";
+
+    /// <summary>renewed, finalSeason, cancelled, notConfirmed or revival.</summary>
+    [JsonPropertyName("state")]
+    public string State { get; set; } = NotConfirmed;
+
+    /// <summary>The season the status is about: the next one, or for a cancellation the last one.</summary>
+    [JsonPropertyName("season")]
+    public int? Season { get; set; }
+
+    /// <summary>"2027-01-12", "2027-06" or "2027".</summary>
+    [JsonPropertyName("premiere")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Premiere { get; set; }
+
+    /// <summary>exact (a day), window (a month or year announced) or estimated (from earlier seasons); null when none.</summary>
+    [JsonPropertyName("premiereLevel")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PremiereLevel { get; set; }
+
+    /// <summary>Where the premiere date or window was found (a URL, or a TMDB field); null for an estimate.</summary>
+    [JsonPropertyName("premiereSource")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PremiereSource { get; set; }
+
+    /// <summary>Production status as a sourced fact, e.g. "Filming 2027".</summary>
+    [JsonPropertyName("production")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Production { get; set; }
+
+    [JsonPropertyName("productionSource")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ProductionSource { get; set; }
+
+    /// <summary>
+    /// For TMDB results, the field that decided it: next_episode_to_air, seasons or status.
+    /// </summary>
+    [JsonPropertyName("sourceField")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SourceField { get; set; }
+
+    /// <summary>Where the status was found: the article's URL, or the series' TMDB page.</summary>
+    [JsonPropertyName("source")]
+    public string? Source { get; set; }
+
+    /// <summary>Who published the source, e.g. "Deadline" or "TMDB".</summary>
+    [JsonPropertyName("sourceName")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SourceName { get; set; }
+
+    /// <summary>tmdb or web.</summary>
+    [JsonPropertyName("sourceKind")]
+    public string? SourceKind { get; set; }
+
+    /// <summary>Publication date of the web source.</summary>
+    [JsonPropertyName("sourceDate")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SourceDate { get; set; }
+
+    /// <summary>Air date of the last aired episode (the latest finale), used to hide "not yet confirmed".</summary>
+    [JsonPropertyName("lastAired")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? LastAired { get; set; }
+
+    /// <summary>A season is airing right now (its finale is still ahead).</summary>
+    [JsonPropertyName("airing")]
+    public bool Airing { get; set; }
+
+    /// <summary>For a revival under a new title or TMDB entry: its title and first year.</summary>
+    [JsonPropertyName("revivalTitle")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RevivalTitle { get; set; }
+
+    [JsonPropertyName("revivalYear")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? RevivalYear { get; set; }
+
+    /// <summary>
+    /// When the status last changed in a way a viewer would notice (state, season, premiere
+    /// date or how exact it is, production status, revival title). Apps can flag news with it.
+    /// </summary>
+    [JsonPropertyName("changed")]
+    public DateTime Changed { get; set; }
+
+    /// <summary>Whether <paramref name="other"/> tells a viewer the same thing.</summary>
+    public bool SameNews(RenewalStatus? other) =>
+        other is not null
+        && other.State == State
+        && other.Season == Season
+        && other.Premiere == Premiere
+        && other.PremiereLevel == PremiereLevel
+        && other.Production == Production
+        && other.RevivalTitle == RevivalTitle
+        && other.RevivalYear == RevivalYear;
+
+    /// <summary>When the series was last checked (TMDB, or the web when TMDB didn't decide).</summary>
+    [JsonPropertyName("checked")]
+    public DateTime Checked { get; set; }
+
+    /// <summary>When the web was last searched (null: never).</summary>
+    [JsonPropertyName("webChecked")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? WebChecked { get; set; }
+
+    [JsonPropertyName("model")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Model { get; set; }
+
+    /// <summary>The series' title, so stored files are easy to tell apart.</summary>
+    [JsonPropertyName("title")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Title { get; set; }
+
+    /// <summary>In an API answer: the line to show, or null when nothing should be shown.</summary>
+    [JsonPropertyName("line")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Line { get; set; }
+
+    /// <summary>Whether this status should be shown at <paramref name="now"/>.</summary>
+    public bool IsVisible(DateTime now, int hideNotConfirmedMonths)
+    {
+        if (State != NotConfirmed)
+        {
+            return true;
+        }
+
+        // While a season is airing, "not yet confirmed" is noise; after the finale it
+        // shows for a while, then goes away (checks keep running in the background).
+        if (Airing || LastAired is not { } last)
+        {
+            return false;
+        }
+
+        return hideNotConfirmedMonths <= 0 || last.AddMonths(hideNotConfirmedMonths) > now;
+    }
+
+    /// <summary>"Season 4 confirmed · Filming 2027 · Estimated June 2028" and the like.</summary>
+    public string BuildLine()
+    {
+        var parts = new List<string>();
+        switch (State)
+        {
+            case Renewed:
+                parts.Add(Season is { } s ? $"Season {s} confirmed" : "New season confirmed");
+                break;
+            case FinalSeason:
+                parts.Add("Final season confirmed");
+                break;
+            case Cancelled:
+                return Season is { } c ? $"Cancelled after season {c}" : "Cancelled";
+            case Revival:
+                parts.Add("Revival confirmed");
+                if (RevivalTitle is { Length: > 0 } rt)
+                {
+                    parts.Add(RevivalYear is { } ry ? $"{rt} ({ry})" : rt);
+                }
+
+                break;
+            default:
+                return Season is { } n ? $"Season {n} not yet confirmed" : "Next season not yet confirmed";
+        }
+
+        if (Production is { Length: > 0 } p)
+        {
+            parts.Add(p);
+        }
+
+        if (FormatPremiere(Premiere, PremiereLevel) is { } when)
+        {
+            parts.Add(when);
+        }
+
+        return string.Join(" · ", parts);
+    }
+
+    internal static string? FormatPremiere(string? premiere, string? level)
+    {
+        if (string.IsNullOrEmpty(premiere))
+        {
+            return null;
+        }
+
+        var inv = CultureInfo.InvariantCulture;
+        string text;
+        if (DateTime.TryParseExact(premiere, "yyyy-MM-dd", inv, DateTimeStyles.None, out var day))
+        {
+            text = day.ToString("d MMM yyyy", inv);
+        }
+        else if (DateTime.TryParseExact(premiere, "yyyy-MM", inv, DateTimeStyles.None, out var month))
+        {
+            text = month.ToString("MMMM yyyy", inv);
+        }
+        else
+        {
+            text = premiere;
+        }
+
+        return level == "estimated" ? "Estimated " + text : "Premieres " + text;
+    }
+}
+
+/// <summary>What TMDB says about a series (tv/{id}).</summary>
+public class TmdbShow
+{
+    public string? Status { get; set; }
+
+    public string? Type { get; set; }
+
+    public string? Name { get; set; }
+
+    public int? LastSeason { get; set; }
+
+    public DateTime? LastAirDate { get; set; }
+
+    public int? NextSeason { get; set; }
+
+    public int? NextEpisode { get; set; }
+
+    public DateTime? NextAirDate { get; set; }
+
+    /// <summary>Regular seasons (no specials): number, premiere date when TMDB has one, episode count.</summary>
+    public List<(int Number, DateTime? AirDate, int Episodes)> Seasons { get; set; } = new();
+
+    public static TmdbShow Parse(JsonNode data)
+    {
+        var show = new TmdbShow
+        {
+            Status = data["status"]?.ToString(),
+            Type = data["type"]?.ToString(),
+            Name = data["name"]?.ToString(),
+        };
+        if (data["last_episode_to_air"] is JsonObject last)
+        {
+            show.LastSeason = Int(last["season_number"]);
+            show.LastAirDate = Date(last["air_date"]);
+        }
+
+        if (data["next_episode_to_air"] is JsonObject next)
+        {
+            show.NextSeason = Int(next["season_number"]);
+            show.NextEpisode = Int(next["episode_number"]);
+            show.NextAirDate = Date(next["air_date"]);
+        }
+
+        foreach (var s in data["seasons"]?.AsArray() ?? new JsonArray())
+        {
+            if (s is null || Int(s["season_number"]) is not { } n || n <= 0)
+            {
+                continue; // specials (season 0) never count
+            }
+
+            show.Seasons.Add((n, Date(s["air_date"]), Int(s["episode_count"]) ?? 0));
+        }
+
+        return show;
+    }
+
+    private static int? Int(JsonNode? n) => n is JsonValue v && v.TryGetValue<int>(out var i) ? i : null;
+
+    internal static DateTime? Date(JsonNode? n) =>
+        DateTime.TryParseExact(n?.ToString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+
+    /// <summary>TMDB says the show is over (Ended or Canceled), or it is a miniseries.</summary>
+    public bool ClearlyEnded => Status is "Ended" or "Canceled" || Type == "Miniseries";
+}
+
+/// <summary>One web source as Claude reported it.</summary>
+public class RenewalSource
+{
+    public string Url { get; set; } = string.Empty;
+
+    public string? Publisher { get; set; }
+
+    /// <summary>yyyy-MM-dd; sources without a date don't count.</summary>
+    public string? Date { get; set; }
+
+    /// <summary>network (the channel or streamer itself), trade (Deadline, Variety, THR, TVLine, Broadcast...) or other.</summary>
+    public string Kind { get; set; } = "other";
+
+    /// <summary>renewed, final_season, cancelled or not_confirmed.</summary>
+    public string Says { get; set; } = "not_confirmed";
+
+    /// <summary>The season number the source names.</summary>
+    public int? Season { get; set; }
+
+    /// <summary>Is a special (Christmas special, film) rather than a season.</summary>
+    public bool Special { get; set; }
+
+    /// <summary>"2027-01-12", "2027-06" or "2027".</summary>
+    public string? Premiere { get; set; }
+
+    public string? Production { get; set; }
+}
+
+/// <summary>The rules that decide a renewal status; no I/O, so they can be checked on their own.</summary>
+public static class RenewalRules
+{
+    /// <summary>Last aired season and its date, from TMDB or else the library.</summary>
+    public static (int? Season, DateTime? Date) LastAired(TmdbShow? tmdb, IReadOnlyList<(int Number, DateTime? Premiere, DateTime? LastEpisode)> library, DateTime now)
+    {
+        if (tmdb?.LastSeason is { } ts)
+        {
+            return (ts, tmdb.LastAirDate);
+        }
+
+        var aired = library.Where(s => s.Number > 0 && s.LastEpisode is { } d && d <= now).OrderBy(s => s.Number).LastOrDefault();
+        if (aired.Number > 0)
+        {
+            return (aired.Number, aired.LastEpisode);
+        }
+
+        return (null, null);
+    }
+
+    /// <summary>
+    /// Whether to check a series at all: not clearly ended, and either still running
+    /// (Jellyfin "Continuing") or last aired within <paramref name="qualifyMonths"/>.
+    /// </summary>
+    public static bool Qualifies(bool jellyfinEnded, bool jellyfinContinuing, TmdbShow? tmdb, DateTime? lastAired, DateTime now, int qualifyMonths)
+    {
+        if (jellyfinEnded || (tmdb?.ClearlyEnded ?? false))
+        {
+            return false;
+        }
+
+        return jellyfinContinuing || (lastAired is { } d && d.AddMonths(Math.Max(1, qualifyMonths)) >= now);
+    }
+
+    /// <summary>
+    /// The TMDB step: a next episode in a NEW season, or a regular season after the last
+    /// aired one, means renewed. An upcoming episode of the current season (a finale)
+    /// does not. Returns null when TMDB doesn't decide.
+    /// </summary>
+    public static RenewalStatus? FromTmdb(TmdbShow tmdb, DateTime now)
+    {
+        var last = tmdb.LastSeason ?? 0;
+        if (last <= 0)
+        {
+            return null; // nothing aired yet: not a renewal question
+        }
+
+        if (tmdb.NextSeason is { } ns && ns > last && ns > 0)
+        {
+            var status = new RenewalStatus { State = RenewalStatus.Renewed, Season = ns, SourceKind = "tmdb", SourceName = "TMDB", SourceField = "next_episode_to_air" };
+            if (tmdb.NextAirDate is { } d && (tmdb.NextEpisode ?? 1) == 1)
+            {
+                status.Premiere = d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                status.PremiereLevel = "exact";
+                status.PremiereSource = "TMDB next_episode_to_air.air_date";
+            }
+
+            return status;
+        }
+
+        var future = tmdb.Seasons.Where(s => s.Number > last).OrderBy(s => s.Number).FirstOrDefault();
+        if (future.Number > 0)
+        {
+            var status = new RenewalStatus { State = RenewalStatus.Renewed, Season = future.Number, SourceKind = "tmdb", SourceName = "TMDB", SourceField = "seasons" };
+            if (future.AirDate is { } d && d > now)
+            {
+                status.Premiere = d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                status.PremiereLevel = "exact";
+                status.PremiereSource = "TMDB seasons.air_date";
+            }
+
+            return status;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The web step's rules, applied in code to what Claude found: only dated sources from
+    /// the network or the trade press count; a renewal or final season counts only when the
+    /// source names the next season number; specials never count; renewed against
+    /// cancelled means not yet confirmed.
+    /// </summary>
+    public static RenewalStatus FromWeb(IReadOnlyList<RenewalSource> sources, int nextSeason, DateTime now, DateTime? lastAired)
+    {
+        var lastSeason = nextSeason - 1;
+        var oldest = (lastAired ?? now).AddYears(-2);
+        var counted = sources
+            .Where(s => s.Kind is "network" or "trade" && !s.Special && s.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+            .Select(s => (Source: s, Date: TmdbShow.Date(s.Date)))
+            .Where(s => s.Date is { } d && d <= now.AddDays(1) && d >= oldest)
+            .ToList();
+
+        var yes = counted.Where(s => s.Source.Says is "renewed" or "final_season" && s.Source.Season == nextSeason).ToList();
+        var no = counted.Where(s => s.Source.Says == "cancelled" && (s.Source.Season is null || s.Source.Season == lastSeason || s.Source.Season == nextSeason)).ToList();
+
+        // Not a conflict but a sequence: a pickup elsewhere well after a cancellation (Community
+        // on Yahoo), or a cancellation well after a renewal. Only overlapping reports conflict.
+        if (yes.Count > 0 && no.Count > 0)
+        {
+            var gap = TimeSpan.FromDays(7);
+            if (yes.Min(y => y.Date!.Value) > no.Max(n => n.Date!.Value) + gap)
+            {
+                no.Clear();
+            }
+            else if (no.Min(n => n.Date!.Value) > yes.Max(y => y.Date!.Value) + gap)
+            {
+                yes.Clear();
+            }
+        }
+        if ((yes.Count == 0 && no.Count == 0) || (yes.Count > 0 && no.Count > 0))
+        {
+            return new RenewalStatus { State = RenewalStatus.NotConfirmed, Season = nextSeason, SourceKind = "web", Source = Best(counted.Select(c => c.Source).ToList())?.Url, SourceName = Best(counted.Select(c => c.Source).ToList())?.Publisher };
+        }
+
+        if (no.Count > 0)
+        {
+            var src = Best(no.Select(n => n.Source).ToList())!;
+            return new RenewalStatus { State = RenewalStatus.Cancelled, Season = lastSeason > 0 ? lastSeason : null, SourceKind = "web", Source = src.Url, SourceName = src.Publisher, SourceDate = src.Date };
+        }
+
+        var all = yes.Select(y => y.Source).ToList();
+        var main = Best(all)!;
+        var status = new RenewalStatus
+        {
+            State = all.Any(s => s.Says == "final_season") ? RenewalStatus.FinalSeason : RenewalStatus.Renewed,
+            Season = nextSeason,
+            SourceKind = "web",
+            Source = main.Url,
+            SourceName = main.Publisher,
+            SourceDate = main.Date,
+        };
+
+        // The most precise premiere any counted source gives; ties go to the newest source.
+        var premiere = all
+            .Where(s => PremiereLevel(s.Premiere) > 0)
+            .OrderByDescending(s => PremiereLevel(s.Premiere))
+            .ThenByDescending(s => s.Date, StringComparer.Ordinal)
+            .FirstOrDefault();
+        if (premiere is not null)
+        {
+            status.Premiere = premiere.Premiere;
+            status.PremiereLevel = PremiereLevel(premiere.Premiere) == 3 ? "exact" : "window";
+            status.PremiereSource = premiere.Url;
+        }
+
+        var production = all.Where(s => s.Production is { Length: > 0 }).OrderByDescending(s => s.Date, StringComparer.Ordinal).FirstOrDefault();
+        if (production is not null)
+        {
+            status.Production = production.Production!.Trim();
+            status.ProductionSource = production.Url;
+        }
+
+        return status;
+    }
+
+    /// <summary>Network over trade press, then newest.</summary>
+    private static RenewalSource? Best(List<RenewalSource> sources) =>
+        sources
+            .OrderByDescending(s => s.Kind == "network")
+            .ThenByDescending(s => s.Date, StringComparer.Ordinal)
+            .FirstOrDefault();
+
+    /// <summary>3 for a day, 2 for a month, 1 for a year, 0 for nothing usable.</summary>
+    internal static int PremiereLevel(string? p)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        if (string.IsNullOrWhiteSpace(p))
+        {
+            return 0;
+        }
+
+        if (DateTime.TryParseExact(p, "yyyy-MM-dd", inv, DateTimeStyles.None, out _))
+        {
+            return 3;
+        }
+
+        if (DateTime.TryParseExact(p, "yyyy-MM", inv, DateTimeStyles.None, out _))
+        {
+            return 2;
+        }
+
+        return DateTime.TryParseExact(p, "yyyy", inv, DateTimeStyles.None, out _) ? 1 : 0;
+    }
+
+    /// <summary>
+    /// Estimate the premiere month of <paramref name="season"/> from earlier premieres: shows
+    /// with several seasons a year come back in the same slot a year later (Taskmaster: spring
+    /// and autumn), the rest keep their rhythm in whole years (House of the Dragon every two
+    /// years in June). With only a year announced, that year keeps the usual month.
+    /// Returns "yyyy-MM", or null with fewer than two dated seasons.
+    /// </summary>
+    public static string? Estimate(IReadOnlyList<(int Number, DateTime Premiere)> premieres, int season, DateTime now, int? announcedYear = null)
+    {
+        var dated = premieres.Where(p => p.Number > 0 && p.Number < season).OrderBy(p => p.Number).ToList();
+        if (dated.Count < 2 && announcedYear is null)
+        {
+            return null;
+        }
+
+        DateTime guess;
+        if (dated.Count == 0)
+        {
+            return null;
+        }
+
+        var last = dated[^1];
+        if (dated.Count >= 2)
+        {
+            var recent = dated.Skip(Math.Max(0, dated.Count - 5)).ToList();
+            var gaps = recent.Zip(recent.Skip(1), (a, b) => Months(a.Premiere, b.Premiere) / (double)Math.Max(1, b.Number - a.Number)).OrderBy(g => g).ToList();
+            var median = gaps[gaps.Count / 2];
+            if (median < 9)
+            {
+                // Several seasons a year: the slot of the season a year before.
+                var perYear = Math.Max(1, (int)Math.Round(12 / Math.Max(1, median)));
+                var slot = dated.LastOrDefault(p => p.Number == season - perYear);
+                guess = slot.Number > 0
+                    ? slot.Premiere.AddMonths(12)
+                    : last.Premiere.AddMonths((int)Math.Round(median) * (season - last.Number));
+            }
+            else
+            {
+                var years = Math.Max(1, (int)Math.Round(median / 12));
+                guess = last.Premiere.AddYears(years * (season - last.Number));
+            }
+        }
+        else
+        {
+            guess = last.Premiere;
+        }
+
+        if (announcedYear is { } y)
+        {
+            guess = new DateTime(y, guess.Month, 1);
+        }
+        else
+        {
+            while (guess < now)
+            {
+                guess = guess.AddYears(1);
+            }
+        }
+
+        return guess.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    }
+
+    private static int Months(DateTime a, DateTime b) => ((b.Year - a.Year) * 12) + b.Month - a.Month;
+}

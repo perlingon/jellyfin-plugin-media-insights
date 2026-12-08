@@ -261,6 +261,85 @@ var small = new Insights { Label = "A hidden gem", ImdbVotes = 8000 };
 Check(gem.ApplyHiddenGemLimit(25000) && gem.Label is null && gem.Translations["sv"].Label is null && !small.ApplyHiddenGemLimit(25000) && small.Label == "A hidden gem", "hidden gem dropped over the vote limit");
 Check(Sources.ParseVotes("1,234,567") == 1234567 && Sources.ParseVotes("N/A") is null, "OMDb votes parsed");
 
+
+// Renewal check: TMDB step, web rules, estimates, lines
+var now = new DateTime(2026, 12, 8, 12, 0, 0, DateTimeKind.Utc);
+TmdbShow Tmdb(string j) => TmdbShow.Parse(System.Text.Json.Nodes.JsonNode.Parse(j)!);
+
+// Finding Your Roots: next episode opens a new season -> renewed with the date.
+var fyr = Tmdb("""{"status":"Returning Series","type":"Documentary","last_episode_to_air":{"season_number":12,"air_date":"2026-03-10"},"next_episode_to_air":{"season_number":13,"episode_number":1,"air_date":"2027-01-12"},"seasons":[{"season_number":0,"air_date":"2012-01-01","episode_count":3},{"season_number":12,"air_date":"2026-01-06","episode_count":10},{"season_number":13,"air_date":"2027-01-12","episode_count":1}]}""");
+var fyrStatus = RenewalRules.FromTmdb(fyr, now);
+Check(fyrStatus is { State: "renewed", Season: 13, Premiere: "2027-01-12", PremiereLevel: "exact" }, "TMDB: next episode in a new season is a renewal");
+Check(fyrStatus!.BuildLine() == "Season 13 confirmed · Premieres 12 Jan 2027", "line with an exact date: " + fyrStatus.BuildLine());
+
+// The Amazing Race: next episode is this season's finale -> TMDB doesn't decide.
+var tar = Tmdb("""{"status":"Returning Series","type":"Reality","last_episode_to_air":{"season_number":39,"air_date":"2026-12-02"},"next_episode_to_air":{"season_number":39,"episode_number":12,"air_date":"2026-12-09"},"seasons":[{"season_number":38,"air_date":"2025-09-25","episode_count":12},{"season_number":39,"air_date":"2026-09-30","episode_count":12}]}""");
+Check(RenewalRules.FromTmdb(tar, now) is null, "TMDB: a finale in the current season is not a renewal");
+
+// A special in season 0 never counts.
+var specialShow = Tmdb("""{"status":"Returning Series","last_episode_to_air":{"season_number":2,"air_date":"2025-05-31"},"next_episode_to_air":{"season_number":0,"episode_number":5,"air_date":"2026-12-25"},"seasons":[{"season_number":0,"episode_count":5},{"season_number":2,"air_date":"2025-04-12","episode_count":8}]}""");
+Check(RenewalRules.FromTmdb(specialShow, now) is null, "TMDB: a special is not a renewal");
+
+// Taskmaster: series 23 listed without a date -> renewed, estimated from the spring slot.
+var tm = Tmdb("""{"status":"Returning Series","last_episode_to_air":{"season_number":22,"air_date":"2026-11-05"},"seasons":[{"season_number":19,"air_date":"2025-05-01","episode_count":10},{"season_number":20,"air_date":"2025-09-11","episode_count":10},{"season_number":21,"air_date":"2026-04-09","episode_count":10},{"season_number":22,"air_date":"2026-09-03","episode_count":10},{"season_number":23,"episode_count":10}]}""");
+var tmStatus = RenewalRules.FromTmdb(tm, now);
+Check(tmStatus is { State: "renewed", Season: 23, Premiere: null }, "TMDB: a listed future season is a renewal");
+var tmPremieres = tm.Seasons.Where(x => x.AirDate is not null).Select(x => (x.Number, x.AirDate!.Value)).ToList();
+Check(RenewalRules.Estimate(tmPremieres, 23, now) == "2027-04", "estimate, two seasons a year: " + RenewalRules.Estimate(tmPremieres, 23, now));
+
+// House of the Dragon: every two years in June; the web says 2028.
+var hotd = new List<(int, DateTime)> { (1, new DateTime(2022, 8, 21)), (2, new DateTime(2024, 6, 16)), (3, new DateTime(2026, 6, 21)) };
+Check(RenewalRules.Estimate(hotd, 4, now) == "2028-06", "estimate, every two years: " + RenewalRules.Estimate(hotd, 4, now));
+Check(RenewalRules.Estimate(hotd, 4, now, 2028) == "2028-06", "estimate inside an announced year");
+Check(RenewalRules.Estimate(hotd.Take(1).ToList(), 2, now) is null, "no estimate from one season");
+
+// Web rules.
+RenewalSource Src(string kind, string says, int? season, string? date = "2026-08-11", string? premiere = null, string? production = null, bool special = false) =>
+    new() { Url = "https://example.org/" + kind + says + season, Publisher = kind, Kind = kind, Says = says, Season = season, Date = date, Premiere = premiere, Production = production, Special = special };
+var lastAired = new DateTime(2026, 8, 9);
+var web = RenewalRules.FromWeb(new[] { Src("trade", "final_season", 4, premiere: "2028", production: "Filming 2027"), Src("other", "renewed", 4) }, 4, now, lastAired);
+Check(web is { State: "finalSeason", Season: 4, Production: "Filming 2027", Premiere: "2028", PremiereLevel: "window" }, "web: final season with production status and a year");
+Check(web.SourceName == "trade" && web.Source!.Contains("trade"), "web: source kept");
+Check(RenewalRules.FromWeb(new[] { Src("other", "renewed", 40, "2026-01-22") }, 40, now, now).State == "notConfirmed", "web: aggregator alone doesn't count");
+Check(RenewalRules.FromWeb(new[] { Src("trade", "renewed", 39, "2026-01-22") }, 40, now, now).State == "notConfirmed", "web: must name the next season");
+Check(RenewalRules.FromWeb(new[] { Src("trade", "renewed", 40, null) }, 40, now, now).State == "notConfirmed", "web: undated source doesn't count");
+Check(RenewalRules.FromWeb(new[] { Src("network", "renewed", 16, special: true) }, 16, now, now).State == "notConfirmed", "web: a special is not a season");
+Check(RenewalRules.FromWeb(new[] { Src("trade", "renewed", 3), Src("trade", "cancelled", 2) }, 3, now, now).State == "notConfirmed", "web: conflict means not yet confirmed");
+Check(RenewalRules.FromWeb(new[] { Src("trade", "cancelled", 5, "2014-05-09"), Src("trade", "renewed", 6, "2014-06-30") }, 6, new DateTime(2014, 7, 5), new DateTime(2014, 4, 17)).State == "renewed", "web: a pickup after a cancellation is a renewal");
+Check(RenewalRules.FromWeb(new[] { Src("trade", "renewed", 3, "2025-08-26"), Src("trade", "cancelled", 3, "2026-08-14") }, 3, now, now).State == "cancelled", "web: a cancellation after a renewal wins");
+var cancelledWeb = RenewalRules.FromWeb(new[] { Src("network", "cancelled", 2) }, 3, now, now);
+Check(cancelledWeb.State == "cancelled" && cancelledWeb.BuildLine() == "Cancelled after season 2", "web: cancelled line");
+Check(RenewalRules.FromWeb(new[] { Src("trade", "renewed", 9, premiere: "2027-05"), Src("network", "renewed", 9, premiere: "2027-05-21") }, 9, now, now).Premiere == "2027-05-21", "web: most precise premiere wins");
+
+// Lines and visibility.
+var est = new RenewalStatus { State = "finalSeason", Season = 4, Production = "Filming 2027", Premiere = "2028-06", PremiereLevel = "estimated" };
+Check(est.BuildLine() == "Final season confirmed · Filming 2027 · Estimated June 2028", "line: " + est.BuildLine());
+Check(new RenewalStatus { State = "renewed", Season = 4, Production = "Filming 2027", Premiere = "2028-06", PremiereLevel = "estimated" }.BuildLine() == "Season 4 confirmed · Filming 2027 · Estimated June 2028", "line: renewed with estimate");
+Check(new RenewalStatus { State = "revival", RevivalTitle = "Frasier", RevivalYear = 2023, Premiere = "2023-10-12", PremiereLevel = "exact" }.BuildLine() == "Revival confirmed · Frasier (2023) · Premieres 12 Oct 2023", "line: revival");
+var nc = new RenewalStatus { State = "notConfirmed", Season = 9, LastAired = new DateTime(2026, 6, 25) };
+Check(nc.BuildLine() == "Season 9 not yet confirmed" && nc.IsVisible(now, 6), "not yet confirmed shown within 6 months");
+Check(!nc.IsVisible(new DateTime(2027, 1, 1), 6) && nc.IsVisible(new DateTime(2027, 1, 1), 0), "hidden after 6 months; 0 never hides");
+Check(!new RenewalStatus { State = "notConfirmed", Season = 40, LastAired = now, Airing = true }.IsVisible(now, 6), "hidden while a season airs");
+Check(est.SameNews(new RenewalStatus { State = "finalSeason", Season = 4, Production = "Filming 2027", Premiere = "2028-06", PremiereLevel = "estimated", Checked = now })
+    && !est.SameNews(new RenewalStatus { State = "finalSeason", Season = 4, Production = "Filming 2027", Premiere = "2028-06-18", PremiereLevel = "exact" }), "changed only on news");
+
+// Qualification: clearly ended shows are not checked.
+Check(!RenewalRules.Qualifies(false, true, Tmdb("""{"status":"Ended"}"""), now, now, 12), "TMDB Ended skipped");
+Check(!RenewalRules.Qualifies(false, true, Tmdb("""{"status":"Returning Series","type":"Miniseries"}"""), now, now, 12), "miniseries skipped");
+Check(!RenewalRules.Qualifies(true, false, null, now, now, 12), "Jellyfin Ended skipped");
+Check(RenewalRules.Qualifies(false, false, null, new DateTime(2026, 6, 25), now, 12) && !RenewalRules.Qualifies(false, false, null, new DateTime(2025, 6, 25), now, 12), "recent last episode qualifies");
+
+// Parsing Claude's reply.
+var parsed = RenewalPrompts.ParseCheck("""{"sources":[{"url":"https://deadline.com/x","publisher":"Deadline","date":"2026-05-12","kind":"trade","says":"renewed","season":4,"special":false,"premiere":"","production":"Filming 2027"}]}""");
+Check(parsed.Count == 1 && parsed[0].Season == 4 && parsed[0].Premiere is null && parsed[0].Production == "Filming 2027", "renewal reply parsed");
+var renewalDir = Directory.CreateTempSubdirectory();
+var renewalStore = new RenewalStore(renewalDir.FullName, NullLogger<RenewalStore>.Instance);
+var someId = Guid.NewGuid();
+renewalStore.Write(someId, est);
+Check(renewalStore.Read(someId)?.BuildLine() == est.BuildLine(), "renewal store round trip");
+var renewalJson = JsonSerializer.Serialize(new Insights { Renewal = est });
+Check(renewalJson.Contains("\"renewal\":{") && renewalJson.Contains("\"premiereLevel\":\"estimated\""), "renewal in the API answer");
+
 return failures;
 
 class FakePaths : MediaBrowser.Common.Configuration.IApplicationPaths

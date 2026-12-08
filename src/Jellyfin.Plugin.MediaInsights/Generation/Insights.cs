@@ -239,6 +239,11 @@ public class Insights
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Language { get; set; }
 
+    /// <summary>In an API answer for a series: its renewal status, when there is one to show. Never stored here.</summary>
+    [JsonPropertyName("renewal")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RenewalStatus? Renewal { get; set; }
+
     /// <summary>In an API answer: every language the texts exist in.</summary>
     [JsonPropertyName("languages")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

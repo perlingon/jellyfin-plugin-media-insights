@@ -85,11 +85,74 @@ Spanish, Italian and Portuguese; English for other languages). Before 1.4.0.3
 heads-up or awards by design, but the plot and trivia are given) or
 `"unknown"` (too little known; all text fields empty).
 
+### `GET /MediaInsights/Items/{itemId}/Renewal`
+
+Whether a series comes back, from the "Check renewal status" scheduled task
+(an episode or season gives its series). The same object is also returned as
+`renewal` in `GET /MediaInsights/Items/{itemId}` for series, when there is
+something to show.
+
+```json
+{
+  "state": "finalSeason",
+  "season": 4,
+  "premiere": "2028-06",
+  "premiereLevel": "estimated",
+  "production": "Filming 2027",
+  "productionSource": "https://gulfnews.com/...",
+  "source": "https://gulfnews.com/...",
+  "sourceName": "Gulf News",
+  "sourceKind": "web",
+  "sourceDate": "2026-08-10",
+  "lastAired": "2026-08-09T00:00:00",
+  "airing": false,
+  "changed": "2026-12-08T05:00:12Z",
+  "checked": "2026-12-08T05:00:12Z",
+  "line": "Final season confirmed · Filming 2027 · Estimated June 2028"
+}
+```
+
+- `state`: `renewed`, `finalSeason`, `cancelled`, `notConfirmed` or `revival`.
+  There is no "rumored" state: rumours, cast or creator statements and
+  conflicting reports are `notConfirmed`.
+- `premiereLevel`: `exact` (a day), `window` (an announced month or year),
+  `estimated` (from earlier seasons' premieres, e.g. two years after the last
+  one in the same month; a year-only announcement gets the usual month), or
+  absent.
+- `source`, `sourceName`, `sourceDate`, `sourceKind` (`tmdb` or `web`) and,
+  for TMDB, `sourceField` (`next_episode_to_air`, `seasons` or `status`) say
+  where the status was found; `premiereSource` and `productionSource` where the
+  date and production status were found. Show them however suits the app; the
+  `line` has no source in it.
+- `changed` moves only when something a viewer would notice changes (state,
+  season, premiere date or its precision, production status, revival title);
+  apps can use it to flag news. `checked` is the last check.
+- `line` is left out when nothing should be shown: "not yet confirmed" is
+  hidden while a season is airing and a set number of months after the finale
+  (default 6). Lines: "Season 13 confirmed · Premieres 12 Jan 2027", "Season 9
+  not yet confirmed", "Cancelled after season 2", "Revival confirmed · Frasier
+  (2023) · Premieres 12 Oct 2023".
+
+How it decides: series still running, or with an episode in the last 12
+months, are read on TMDB (needs the TMDb key). Ended series, cancelled ones
+and miniseries are not checked for new seasons. A next episode in a *new*
+season, or a regular season listed after the last aired one, means renewed (an
+upcoming finale of the current season doesn't count; specials never count).
+Otherwise a web search on a small model (Haiku by default) lists the sources
+and what each says, and the plugin decides by fixed rules: only dated network
+or trade-press sources count, they must name the next season number, specials
+don't count, and renewed against cancelled means not yet confirmed.
+
+With the revival watch on, ended series are watched too: TMDB changes daily,
+and weekly new TMDB entries with the same title plus one news search, matched
+to the library in code.
+
 ### `GET /MediaInsights/Stats` (administrators)
 
 Counts of films and series in the library, written, skipped (poorly reviewed or
 too little known), waiting and written by an older version, plus how many titles
-carry each tag. Shown on the plugin's settings page.
+carry each tag, and how many series have each renewal status (with "not yet
+confirmed" split into shown and hidden). Shown on the plugin's dashboard page.
 
 ### `POST /MediaInsights/Items/{itemId}/Generate`
 

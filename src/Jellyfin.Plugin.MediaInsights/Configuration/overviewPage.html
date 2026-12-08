@@ -64,6 +64,18 @@
                                 return '<tr><td style="padding:.2em 1.5em .2em 0">' + r[0] + '</td>' + langs.map(function (l) { return '<td ' + cell + '>' + s.languages[l][r[1]] + '</td>'; }).join('') + '</tr>';
                             }).join('') + '</table>';
                     }
+                    var r = s.renewal;
+                    if (r) {
+                        var rrows = [['Renewed', r.renewed], ['Final season', r.finalSeason], ['Cancelled', r.cancelled],
+                            ['Revival', r.revival], ['Not yet confirmed (shown)', r.notConfirmed],
+                            ['Not yet confirmed (hidden: airing, or finale long ago)', r.notConfirmedHidden],
+                            ['  with an estimated premiere', r.estimated]];
+                        html += '<p style="margin:1.5em 0 .3em">Renewal status of series:</p><table style="border-collapse:collapse">' +
+                            rrows.map(function (x) { return '<tr><td style="padding:.2em 1.5em .2em 0;white-space:pre">' + x[0] + '</td><td ' + cell + '>' + x[1] + '</td></tr>'; }).join('') + '</table>';
+                        if (r.lastRun) {
+                            html += '<p>Last renewal check: ' + new Date(r.lastRun).toLocaleString() + '</p>';
+                        }
+                    }
                     if (s.lastGenerated) {
                         html += '<p>Last written: ' + new Date(s.lastGenerated).toLocaleString() + '</p>';
                     }
@@ -103,7 +115,10 @@
                         ['Hidden gem limit', c.HiddenGemMaxVotes > 0 ? (c.OmdbApiKey ? 'Under ' + c.HiddenGemMaxVotes + ' IMDb votes' : 'Under ' + c.HiddenGemMaxVotes + ' IMDb votes, but no OMDb key') : 'Off'],
                         ['Little-known titles retried after', c.RetryUnknownDays + ' days'],
                         ['Written to .nfo files', onOff(c.WriteToNfo)],
-                        ['Shown in the web UI', webUi]
+                        ['Shown in the web UI', webUi],
+                        ['Renewal check', !c.EnableRenewalCheck ? 'Off' : 'On, ' + esc(c.RenewalModel) + ' for the web step, at most ' + c.RenewalWebChecksPerRun + ' searches per run' + (c.TmdbApiKey ? '' : ' (no TMDb key: web only)')],
+                        ['"Not yet confirmed" hidden after', c.HideNotConfirmedMonths > 0 ? c.HideNotConfirmedMonths + ' months' : 'Never'],
+                        ['Revival watch', onOff(c.RevivalWatch) + (c.RevivalWatch && !c.TmdbApiKey ? ', but no TMDb key' : '')]
                     ];
                     box.innerHTML = '<table style="border-collapse:collapse">' +
                         rows.map(function (r) { return '<tr><td ' + left + '>' + r[0] + '</td><td ' + left + '>' + r[1] + '</td></tr>'; }).join('') + '</table>';
