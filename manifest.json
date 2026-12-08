@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/perlingon/jellyfin-plugin-media-insights/main/assets/thumb.png",
     "versions": [
       {
+        "version": "1.8.9.3",
+        "changelog": "Clearer status wording for both tasks (#31)",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.8.9.3/MediaInsights_1.8.9.3_jellyfin-12.zip",
+        "checksum": "bc5035b446e1496a0d180129fed27a98",
+        "timestamp": "2026-12-08T21:14:29Z"
+      },
+      {
         "version": "1.8.9.2",
         "changelog": "Fit the renewal search plan to the search cap (#30)",
         "targetAbi": "12.0.0.0",
