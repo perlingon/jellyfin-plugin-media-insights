@@ -17,6 +17,13 @@ public class RenewalStatus
     public const string NotConfirmed = "notConfirmed";
     public const string Revival = "revival";
 
+    /// <summary>Raised when the web rules change, so earlier web results are searched again.</summary>
+    public const int CurrentRules = 2;
+
+    /// <summary>The rules version of the last web search.</summary>
+    [JsonPropertyName("rules")]
+    public int Rules { get; set; }
+
     /// <summary>renewed, finalSeason, cancelled, notConfirmed or revival.</summary>
     [JsonPropertyName("state")]
     public string State { get; set; } = NotConfirmed;
@@ -109,6 +116,14 @@ public class RenewalStatus
         && other.Production == Production
         && other.RevivalTitle == RevivalTitle
         && other.RevivalYear == RevivalYear;
+
+    /// <summary>
+    /// What the last web search found, every source with what it said, including the ones
+    /// the rules didn't count, so a result can be checked by hand.
+    /// </summary>
+    [JsonPropertyName("webSources")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<RenewalSource>? WebSources { get; set; }
 
     /// <summary>When the series was last checked (TMDB, or the web when TMDB didn't decide).</summary>
     [JsonPropertyName("checked")]
@@ -284,28 +299,37 @@ public class TmdbShow
 /// <summary>One web source as Claude reported it.</summary>
 public class RenewalSource
 {
+    [JsonPropertyName("url")]
     public string Url { get; set; } = string.Empty;
 
+    [JsonPropertyName("publisher")]
     public string? Publisher { get; set; }
 
     /// <summary>yyyy-MM-dd; sources without a date don't count.</summary>
+    [JsonPropertyName("date")]
     public string? Date { get; set; }
 
     /// <summary>network (the channel or streamer itself), trade (Deadline, Variety, THR, TVLine, Broadcast...) or other.</summary>
+    [JsonPropertyName("kind")]
     public string Kind { get; set; } = "other";
 
     /// <summary>renewed, final_season, cancelled or not_confirmed.</summary>
+    [JsonPropertyName("says")]
     public string Says { get; set; } = "not_confirmed";
 
     /// <summary>The season number the source names.</summary>
+    [JsonPropertyName("season")]
     public int? Season { get; set; }
 
     /// <summary>Is a special (Christmas special, film) rather than a season.</summary>
+    [JsonPropertyName("special")]
     public bool Special { get; set; }
 
     /// <summary>"2027-01-12", "2027-06" or "2027".</summary>
+    [JsonPropertyName("premiere")]
     public string? Premiere { get; set; }
 
+    [JsonPropertyName("production")]
     public string? Production { get; set; }
 }
 

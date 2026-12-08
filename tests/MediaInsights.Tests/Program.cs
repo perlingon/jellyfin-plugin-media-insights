@@ -332,6 +332,17 @@ Check(RenewalRules.Qualifies(false, false, null, new DateTime(2026, 6, 25), now,
 // Parsing Claude's reply.
 var parsed = RenewalPrompts.ParseCheck("""{"sources":[{"url":"https://deadline.com/x","publisher":"Deadline","date":"2026-05-12","kind":"trade","says":"renewed","season":4,"special":false,"premiere":"","production":"Filming 2027"}]}""");
 Check(parsed.Count == 1 && parsed[0].Season == 4 && parsed[0].Premiere is null && parsed[0].Production == "Filming 2027", "renewal reply parsed");
+var undated = new List<RenewalSource> { new() { Url = "https://www.deadline.com/2026/05/aibu-series-3/?utm=x", Kind = "trade", Says = "final_season", Season = 3 } };
+RenewalPrompts.FillDates(undated, new Dictionary<string, string> { [RenewalPrompts.NormalizeUrl("https://deadline.com/2026/05/aibu-series-3")] = "May 12, 2026" });
+Check(undated[0].Date == "2026-05-12", "missing date filled from the search result's page_age: " + undated[0].Date);
+Check(RenewalPrompts.ParsePageAge("3 days ago") is null && RenewalPrompts.ParsePageAge("2026-05-12T08:00:00Z") == new DateTime(2026, 5, 12), "page_age parsing");
+var ages = new Dictionary<string, string>();
+RenewalPrompts.Walk(System.Text.Json.Nodes.JsonNode.Parse("""[{"type":"web_search_tool_result","content":[{"type":"web_search_result","url":"https://bbc.co.uk/x","page_age":"May 12, 2026"}]}]"""), ages);
+Check(ages.TryGetValue("https://bbc.co.uk/x", out var age1) && age1 == "May 12, 2026", "page_age found in the reply");
+Check(RenewalRules.FromWeb(undated, 3, now, new DateTime(2025, 11, 1)).State == "finalSeason", "dated by page_age counts");
+var labelled = new List<RenewalSource> { new() { Url = "https://www.bbc.co.uk/mediacentre/2026/aibu", Kind = "other" }, new() { Url = "https://deadline.com/x", Kind = "other" }, new() { Url = "https://en.wikipedia.org/wiki/X", Kind = "other" }, new() { Url = "https://notdeadline.com/x", Kind = "other" } };
+RenewalPrompts.Classify(labelled);
+Check(labelled.Select(l => l.Kind).SequenceEqual(new[] { "network", "trade", "other", "other" }), "sources classified by site");
 var renewalDir = Directory.CreateTempSubdirectory();
 var renewalStore = new RenewalStore(renewalDir.FullName, NullLogger<RenewalStore>.Instance);
 var someId = Guid.NewGuid();
