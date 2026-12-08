@@ -112,7 +112,7 @@ public class InsightsController : ControllerBase
     /// Get the insights for a film or series. For an episode or season, the
     /// series' insights are returned.
     /// </summary>
-    /// <response code="200">The insights. "skip" is set when there are no texts for this title; with "negative" (poorly reviewed) only the plot and trivia are given.</response>
+    /// <response code="200">The insights. "skip" is set when there are no texts for this title; with "negative" (poorly reviewed) only the plot and trivia are given, with "unknown" (too little coverage) the plot, trivia and awards.</response>
     /// <response code="404">Unknown item, or no insights written yet.</response>
     [HttpGet("Items/{itemId}")]
     [Authorize]
