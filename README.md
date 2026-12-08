@@ -30,7 +30,13 @@ low. Claude may also write none, if no candidate is good enough.
 
 - A scheduled task, **Generate media insights** (daily at 04:00 by default),
   takes the newest films and series that have no insights yet, up to *Titles
-  per run* each time.
+  per run* each time. **Check renewal status** runs before it (03:00 by default),
+  so the writer knows which series were cancelled. While the renewal check has
+  never run, each generate run starts with a quick TMDB-only renewal pass (no web
+  searches).
+- The Overview tab has a **Run** button for each task, and on a new install a
+  **Run now** button that runs the full renewal check and then writes the first
+  titles, with progress in the status box.
 - The texts are stored in a `<mediainsights>` block in the title's `.nfo`
   file (Jellyfin keeps unknown elements when it rewrites an nfo) and as a JSON
   copy in the plugin's configuration folder.
@@ -196,7 +202,10 @@ months and days appear only when a source announces them ("Premieres March
 beats an estimate. When a source says when filming started (or reports that filming has
 begun), the premiere is estimated about 8 months later; otherwise from earlier
 seasons' premieres. "Filming 2026" becomes "Filmed mid 2026" about 3 months after
-filming started. The words come from the same per-language wording as the rest
+filming started. Filming that is over reads "Filmed": a filming year that has
+passed ("Filming 2025" read in 2026 becomes "Filmed 2025"), or a source saying
+filming wrapped, with the wrap date when given ("Filmed late 2025"). A wrap date
+also moves the premiere estimate to about 5 months after it. The words come from the same per-language wording as the rest
 of the line.
 
 The renewal run also notes which series TMDB lists as cancelled or ended, however
@@ -256,6 +265,12 @@ run's summary (`lastRun`: finished, status, written, filled, skipped, failed, ch
 web searches and estimated cost). `pendingBatch` describes a batch left with Claude
 for the next run.
 
+### `POST /MediaInsights/Run/{task}` and `POST /MediaInsights/RunNow` (administrators)
+
+`Run/generate` or `Run/renewal` starts that scheduled task now. `RunNow` runs the full
+renewal check and then "Generate media insights", as one generate run. Both answer 204,
+or 409 while the task is already running.
+
 ### `POST /MediaInsights/Items/{itemId}/Generate`
 
 Administrators only. Writes (or rewrites) the insights for one title now and
@@ -284,7 +299,7 @@ New versions then show up as updates in Jellyfin.
 3. Restart Jellyfin.
 4. Dashboard → Plugins → Media Insights: enter a Claude API key from
    console.anthropic.com.
-5. Run the scheduled task once, or wait for the nightly run.
+5. Press **Run now** on the Overview tab, or wait for the nightly runs.
 
 ## Translations
 

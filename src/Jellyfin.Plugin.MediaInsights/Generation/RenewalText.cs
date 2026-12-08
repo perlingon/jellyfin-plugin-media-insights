@@ -210,13 +210,28 @@ public static class RenewalText
     /// The production part of the line: "Filmed mid 2026" once filming that started in a known
     /// month should be over, else "Filming 2026" and the like.
     /// </summary>
-    public static string? Production(string? stage, int? year, string lang, string? filmingStart, DateTime now)
+    public static string? Production(string? stage, int? year, string lang, string? filmingStart, DateTime now, string? filmingEnd = null)
     {
+        var inv = CultureInfo.InvariantCulture;
+        var p = UiTexts.Get(lang);
+        var done = stage is "wrapped" or "post_production";
         if (stage is "filming" or "wrapped" or "post_production"
-            && DateTime.TryParseExact(filmingStart, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start)
-            && (stage != "filming" || start.AddMonths(RenewalRules.FilmingMonths) <= now))
+            && DateTime.TryParseExact(filmingStart, "yyyy-MM", inv, DateTimeStyles.None, out var start)
+            && (done || start.AddMonths(RenewalRules.FilmingMonths) <= now))
         {
-            return string.Format(CultureInfo.InvariantCulture, UiTexts.Get(lang).Filmed, PartOfYear(start, lang));
+            return string.Format(inv, p.Filmed, PartOfYear(start, lang));
+        }
+
+        // Filming known to be over: when it wrapped, else the year it was filmed.
+        if (done && DateTime.TryParseExact(filmingEnd, "yyyy-MM", inv, DateTimeStyles.None, out var end))
+        {
+            return string.Format(inv, p.Filmed, PartOfYear(end, lang));
+        }
+
+        // "Filming 2025" read in 2026: that year is over, so it was filmed then.
+        if (year is { } y && (done || (stage == "filming" && y < now.Year)))
+        {
+            return string.Format(inv, p.Filmed, y.ToString(inv));
         }
 
         return Production(stage, year, lang);

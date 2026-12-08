@@ -19,7 +19,7 @@ public class RenewalStatus
     public const string Revival = "revival";
 
     /// <summary>Raised when the web rules change, so earlier web results are searched again.</summary>
-    public const int CurrentRules = 8; // 8: announced parts of a year ("midseason 2027" = early 2027) (1.8.5.1); 7: dates from URLs, orders "through season N" (1.8.4.1); 4: the whole answer is read after web searches (1.7.1.0); 5: studios count, corroborated sources (1.7.7.0); 6: multi-season orders (1.8.4.0)
+    public const int CurrentRules = 9; // 9: filming end, furthest production stage (1.8.5.2); 8: announced parts of a year ("midseason 2027" = early 2027) (1.8.5.1); 7: dates from URLs, orders "through season N" (1.8.4.1); 4: the whole answer is read after web searches (1.7.1.0); 5: studios count, corroborated sources (1.7.7.0); 6: multi-season orders (1.8.4.0)
 
     /// <summary>"Not yet confirmed" results decided under older rules than this are searched again (the old search could not see multi-season orders).</summary>
     public const int ResearchNotConfirmedBelow = 6;
@@ -94,6 +94,11 @@ public class RenewalStatus
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? FilmingStart { get; set; }
 
+    /// <summary>The month filming wrapped ("2026-09"), from a source's wrap or post-production date.</summary>
+    [JsonPropertyName("filmingEnd")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FilmingEnd { get; set; }
+
     [JsonPropertyName("productionSource")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ProductionSource { get; set; }
@@ -161,6 +166,7 @@ public class RenewalStatus
         && other.ProductionStage == ProductionStage
         && other.ProductionYear == ProductionYear
         && other.FilmingStart == FilmingStart
+        && other.FilmingEnd == FilmingEnd
         && other.RevivalTitle == RevivalTitle
         && other.RevivalYear == RevivalYear;
 
@@ -282,7 +288,7 @@ public class RenewalStatus
         var confirmed = parts.Count;
 
         // Structured production status in any language; an older free-text one only in English.
-        if ((RenewalText.Production(ProductionStage, ProductionYear, lang, FilmingStart, DateTime.UtcNow) ?? (lang == "en" ? Production : null)) is { Length: > 0 } p)
+        if ((RenewalText.Production(ProductionStage, ProductionYear, lang, FilmingStart, DateTime.UtcNow, FilmingEnd) ?? (lang == "en" ? Production : null)) is { Length: > 0 } p)
         {
             parts.Add(p);
         }
@@ -458,6 +464,10 @@ public static class RenewalRules
 
         return (ts, date);
     }
+
+    /// <summary>"https://www.themoviedb.org/tv/1" and season 5 → ".../tv/1/season/5".</summary>
+    public static string? TmdbSeasonUrl(string? showUrl, int? season) =>
+        showUrl is { Length: > 0 } && season is > 0 ? $"{showUrl.TrimEnd('/')}/season/{season}" : showUrl;
 
     /// <summary>The last season with aired episodes in the library, or 0.</summary>
     public static int LibraryLastSeason(IReadOnlyList<(int Number, DateTime? Premiere, DateTime? LastEpisode)> library, DateTime now) =>
@@ -681,7 +691,11 @@ public static class RenewalRules
             status.PremiereSource = premiere.Url;
         }
 
-        var production = all.Where(s => s.Production is { Length: > 0 }).OrderByDescending(s => s.Date, StringComparer.Ordinal).FirstOrDefault();
+        // The furthest stage any counted source reports (a wrap beats an older "filming"), then the newest.
+        var production = all.Where(s => s.Production is { Length: > 0 })
+            .OrderByDescending(s => StageRank(s.ProductionStage))
+            .ThenByDescending(s => s.Date, StringComparer.Ordinal)
+            .FirstOrDefault();
         if (production is not null)
         {
             status.Production = production.Production;
@@ -691,6 +705,7 @@ public static class RenewalRules
         }
 
         status.FilmingStart = FilmingStart(all);
+        status.FilmingEnd = FilmingEnd(all);
 
         return status;
     }
@@ -824,6 +839,7 @@ public static class RenewalRules
         copy.ProductionYear = null;
         copy.ProductionSource = null;
         copy.FilmingStart = null;
+        copy.FilmingEnd = null;
         return copy;
     }
 
@@ -840,28 +856,65 @@ public static class RenewalRules
     public static string? FilmingStart(IEnumerable<RenewalSource> sources)
     {
         var inv = CultureInfo.InvariantCulture;
-        DateTime? Parse(string? v) =>
-            DateTime.TryParseExact(v, "yyyy-MM-dd", inv, DateTimeStyles.None, out var d) ? d
-            : DateTime.TryParseExact(v, "yyyy-MM", inv, DateTimeStyles.None, out var m) ? m
-            : null;
         var starts = sources
-            .Where(s => s.ProductionStage is "filming" or "wrapped" or "post_production")
-            .Select(s => Parse(s.ProductionDate) ?? (s.ProductionStage == "filming" ? Parse(s.Date) : null))
+            .Where(s => s.ProductionStage is "filming")
+            .Select(s => ParseMonth(s.ProductionDate) ?? ParseMonth(s.Date))
             .Where(d => d is not null)
             .Select(d => d!.Value)
             .ToList();
         return starts.Count == 0 ? null : starts.Min().ToString("yyyy-MM", inv);
     }
 
-    /// <summary>A premiere estimate from the start of filming ("2027-02"), never before next month.</summary>
-    public static string? EstimateFromFilming(string? filmingStart, DateTime now, int? announcedYear = null)
+    private static DateTime? ParseMonth(string? v) =>
+        DateTime.TryParseExact(v, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d
+        : DateTime.TryParseExact(v, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var m) ? m
+        : null;
+
+    /// <summary>How far along a production stage is, for picking the furthest one reported.</summary>
+    internal static int StageRank(string? stage) => stage switch
     {
-        if (!DateTime.TryParseExact(filmingStart, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start))
+        "in_development" => 1,
+        "writing" => 2,
+        "filming" => 3,
+        "wrapped" or "post_production" => 4,
+        _ => 0,
+    };
+
+    /// <summary>
+    /// The month filming wrapped: the latest wrap or post-production date a source gives, else the
+    /// date of the earliest report that filming has wrapped.
+    /// </summary>
+    public static string? FilmingEnd(IEnumerable<RenewalSource> sources)
+    {
+        var wrapped = sources.Where(s => s.ProductionStage is "wrapped" or "post_production").ToList();
+        var end = wrapped.Select(s => ParseMonth(s.ProductionDate)).Where(d => d is not null).Max()
+            ?? wrapped.Select(s => ParseMonth(s.Date)).Where(d => d is not null).Min();
+        return end?.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Typical months from the end of filming to the premiere.</summary>
+    public const int WrapToPremiereMonths = 5;
+
+    /// <summary>
+    /// A premiere estimate from the end of filming when known, else from its start ("2027-02"),
+    /// never before next month.
+    /// </summary>
+    public static string? EstimateFromFilming(string? filmingStart, DateTime now, int? announcedYear = null, string? filmingEnd = null)
+    {
+        DateTime guess;
+        if (DateTime.TryParseExact(filmingEnd, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var end))
+        {
+            guess = end.AddMonths(WrapToPremiereMonths);
+        }
+        else if (DateTime.TryParseExact(filmingStart, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start))
+        {
+            guess = start.AddMonths(FilmingToPremiereMonths);
+        }
+        else
         {
             return null;
         }
 
-        var guess = start.AddMonths(FilmingToPremiereMonths);
         var next = new DateTime(now.Year, now.Month, 1).AddMonths(1);
         if (guess < next)
         {

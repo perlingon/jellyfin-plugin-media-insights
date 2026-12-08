@@ -2,6 +2,8 @@ using System.Net.Mime;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Jellyfin.Plugin.MediaInsights.Generation;
+using Jellyfin.Plugin.MediaInsights.ScheduledTasks;
+using ITaskManager = MediaBrowser.Model.Tasks.ITaskManager;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -18,9 +20,11 @@ public class StatusController : ControllerBase
 
     private readonly TaskProgress _tracker;
     private readonly BatchRunner _batch;
+    private readonly ITaskManager _tasks;
 
-    public StatusController(TaskProgress tracker, BatchRunner batch)
+    public StatusController(TaskProgress tracker, BatchRunner batch, ITaskManager tasks)
     {
+        _tasks = tasks;
         _tracker = tracker;
         _batch = batch;
     }
@@ -50,5 +54,56 @@ public class StatusController : ControllerBase
             },
         };
         return Content(JsonSerializer.Serialize(answer, Json), MediaTypeNames.Application.Json);
+    }
+
+    /// <summary>
+    /// "Run now": the renewal check, then "Generate media insights", as one generate run, for a
+    /// new install that doesn't want to wait for the nightly schedule. 409 while either runs.
+    /// </summary>
+    [HttpPost("RunNow")]
+    [Authorize(Policy = "RequiresElevation")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public ActionResult PostRunNow()
+    {
+        var tasks = _tracker.Snapshot();
+        if (tasks.GetValueOrDefault("generate")?.Running == true || tasks.GetValueOrDefault("renewal")?.Running == true)
+        {
+            return Conflict();
+        }
+
+        RunNow.Request();
+        _tasks.QueueIfNotRunning<GenerateInsightsTask>();
+        return NoContent();
+    }
+
+    /// <summary>Starts "Generate media insights" (generate) or "Check renewal status" (renewal) now. 409 while it runs.</summary>
+    [HttpPost("Run/{task}")]
+    [Authorize(Policy = "RequiresElevation")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public ActionResult PostRun([FromRoute] string task)
+    {
+        if (task is not ("generate" or "renewal"))
+        {
+            return NotFound();
+        }
+
+        if (_tracker.Snapshot().GetValueOrDefault(task)?.Running == true)
+        {
+            return Conflict();
+        }
+
+        if (task == "generate")
+        {
+            _tasks.QueueIfNotRunning<GenerateInsightsTask>();
+        }
+        else
+        {
+            _tasks.QueueIfNotRunning<CheckRenewalTask>();
+        }
+
+        return NoContent();
     }
 }

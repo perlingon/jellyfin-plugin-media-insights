@@ -435,6 +435,7 @@ var lastAired = new DateTime(2026, 8, 9);
 var web = RenewalRules.FromWeb(new[] { Src("trade", "final_season", 4, premiere: "2028", production: "Filming 2027"), Src("other", "renewed", 4) }, 4, now, lastAired);
 Check(web is { State: "finalSeason", Season: 4, Production: "Filming 2027", Premiere: "2028", PremiereLevel: "window" }, "web: final season with production status and a year");
 Check(web.SourceName == "trade" && web.Source!.Contains("trade"), "web: source kept");
+Check(RenewalRules.TmdbSeasonUrl("https://www.themoviedb.org/tv/1", 5) == "https://www.themoviedb.org/tv/1/season/5" && RenewalRules.TmdbSeasonUrl("https://www.themoviedb.org/tv/1", null) == "https://www.themoviedb.org/tv/1", "TMDB renewals link to the season page");
 // TMDB behind the library: seasons 1 and 2 on TMDB (2 undated), the library has aired 1 to 3.
 var lagging = new TmdbShow { Status = "Returning Series", LastSeason = 1, LastAirDate = new DateTime(2019, 9, 25), Seasons = new() { (1, new DateTime(2019, 8, 1), 8), (2, null, 0) } };
 var lib = new List<(int Number, DateTime? Premiere, DateTime? LastEpisode)> { (1, new DateTime(2019, 8, 1), new DateTime(2019, 9, 25)), (2, new DateTime(2022, 3, 1), new DateTime(2022, 4, 5)), (3, new DateTime(2025, 3, 1), new DateTime(2025, 4, 5)) };
@@ -584,8 +585,24 @@ Check(RenewalRules.EstimateFromFilming("2026-06", new DateTime(2026, 12, 8), 202
 var filmedDone = new RenewalStatus { State = "finalSeason", Season = 3, ProductionStage = "filming", ProductionYear = 2026, FilmingStart = "2026-06", Premiere = "2027-02", PremiereLevel = "estimated" };
 Check(filmedDone.BuildLine() == "Season 3 confirmed as final · Filmed mid 2026 · Estimated early 2027", "line after filming: " + filmedDone.BuildLine());
 Check(filmedDone.BuildLine("sv") == "Säsong 3 bekräftad som sista · Inspelad mitten av 2026 · Beräknad premiär början av 2027", "Swedish line after filming: " + filmedDone.BuildLine("sv"));
-var filmingNow = new RenewalStatus { State = "renewed", Season = 5, ProductionStage = "filming", ProductionYear = 2026, FilmingStart = DateTime.UtcNow.ToString("yyyy-MM"), Premiere = "2027-03", PremiereLevel = "window" };
-Check(filmingNow.BuildLine() == "Season 5 confirmed · Filming 2026 · Premieres March 2027", "line while filming, announced month: " + filmingNow.BuildLine());
+var filmingNow = new RenewalStatus { State = "renewed", Season = 5, ProductionStage = "filming", ProductionYear = DateTime.UtcNow.Year, FilmingStart = DateTime.UtcNow.ToString("yyyy-MM"), Premiere = "2027-03", PremiereLevel = "window" };
+Check(filmingNow.BuildLine() == $"Season 5 confirmed · Filming {DateTime.UtcNow.Year} · Premieres March 2027", "line while filming, announced month: " + filmingNow.BuildLine());
+// Filming that is over.
+var dec = new DateTime(2026, 12, 8);
+Check(RenewalText.Production("filming", 2025, "en", null, dec) == "Filmed 2025", "a filming year that is over reads Filmed: " + RenewalText.Production("filming", 2025, "en", null, dec));
+Check(RenewalText.Production("filming", 2026, "en", null, dec) == "Filming 2026", "filming this year still reads Filming");
+Check(RenewalText.Production("wrapped", 2026, "en", null, dec) == "Filmed 2026", "a wrap with a year reads Filmed");
+Check(RenewalText.Production("wrapped", null, "en", null, dec, "2026-09") == "Filmed late 2026", "a wrap date gives the part of the year");
+Check(RenewalText.Production("wrapped", null, "en", null, dec) == "Filming wrapped", "a wrap without any date");
+var wrapSources = new[]
+{
+    new RenewalSource { Url = "https://trade.example/a", Kind = "trade", Says = "renewed", Season = 3, Date = "2025-03-02", ProductionStage = "filming", ProductionYear = 2025 },
+    new RenewalSource { Url = "https://studio.example/b", Kind = "production", Says = "renewed", Season = 3, Date = "2025-10-20", ProductionStage = "wrapped", ProductionDate = "2025-10" },
+};
+Check(RenewalRules.FilmingEnd(wrapSources) == "2025-10" && RenewalRules.FilmingStart(wrapSources) == "2025-03", "filming start and end kept apart");
+Check(RenewalRules.EstimateFromFilming("2025-03", new DateTime(2025, 11, 1), null, "2025-10") == "2026-03", "premiere about 5 months after the wrap");
+var wrapped = RenewalRules.FromWeb(wrapSources, 3, new DateTime(2025, 11, 1), new DateTime(2024, 5, 1));
+Check(wrapped.ProductionStage == "wrapped" && wrapped.FilmingEnd == "2025-10", "the furthest stage wins: " + wrapped.ProductionStage);
 Check(new RenewalStatus { State = "finalSeason" }.BuildLine() == "Final season confirmed", "final season without a number");
 Check(new RenewalStatus { State = "renewed", Season = 5, Premiere = "2027-11", PremiereLevel = "estimated" }.BuildLine() == "Season 5 confirmed · Estimated late 2027", "late in the year");
 Check(new RenewalStatus { State = "renewed", Season = 13, Premiere = "2027-03-04", PremiereLevel = "exact" }.BuildLine("de") == "Staffel 13 bestätigt · Start am 4. März 2027", "German line");
