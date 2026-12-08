@@ -175,7 +175,7 @@ public class RenewalChecker
         _store.WriteState(state);
         status.Report(100);
         _logger.LogInformation(
-            "Media Insights: renewal check done: {Eligible} of {Count} series eligible ({Counts}); {Web} web checks, {Waiting} waiting for a later run",
+            "Media Insights: renewal check done: {Active} of {Count} series active ({Counts}); {Web} web checks, {Waiting} waiting for a later run",
             eligible.Count,
             series.Count,
             string.Join(", ", counts.Select(c => $"{c.Key} {c.Value}")),

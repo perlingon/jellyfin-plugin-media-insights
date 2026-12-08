@@ -310,15 +310,15 @@
                 var c = t.counts || {};
                 if (t.running) {
                     var line = t.phase === 'revivals' ? 'Checking renewal status: watching ended series for revivals'
-                        : t.phase === 'screening' ? 'Checking renewal status: looking up ' + t.done + ' of ' + plural(t.total, 'series', 'series') + ' to find the eligible ones' + cur(t)
-                        : 'Checking renewal status: ' + t.done + ' of ' + t.total + ' eligible series checked' + cur(t) +
-                            (c.webPlanned ? ', ' + (c.webSearches || 0) + ' of ' + plural(c.webPlanned, 'web check', 'web checks') : '');
+                        : t.phase === 'screening' ? 'Checking renewal status: looking up ' + t.done + ' of ' + plural(t.total, 'series', 'series') + ' to find the active ones' + cur(t)
+                        : 'Checking renewal status: ' + t.done + ' of ' + t.total + ' active series checked' + cur(t) +
+                            (c.webPlanned ? ' · ' + (c.webSearches || 0) + ' of ' + plural(c.webPlanned, 'web check', 'web checks') : '');
                     return line + bar(t.percent);
                 }
                 var r = t.lastRun;
                 if (!r) return 'No run recorded yet.';
                 return 'Last renewal check finished ' + clock(r.finished) + endNote(r) + ': ' +
-                    (r.series ? r.checked + ' of ' + plural(r.series, 'series', 'series') + ' eligible' : plural(r.checked, 'series', 'series')) + ', ' +
+                    (r.series ? r.checked + ' of ' + plural(r.series, 'series', 'series') + ' active' : plural(r.checked, 'series', 'series')) + ', ' +
                     plural(r.webSearches, 'web check', 'web checks') + (r.failed ? ', ' + r.failed + ' failed' : '') + costNote(r);
             }
 
