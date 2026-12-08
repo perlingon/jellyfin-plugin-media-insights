@@ -52,6 +52,11 @@ Check(UiTexts.Resolve("sv-SE") == "sv" && UiTexts.Resolve("no") == "nb" && UiTex
 Check(ServerLanguages.ToTwoLetter("swe") == "sv" && ServerLanguages.ToTwoLetter("ger") == "de" && ServerLanguages.ToTwoLetter("sv-SE") == "sv"
     && ServerLanguages.ToTwoLetter("nor") == "nb" && ServerLanguages.ToTwoLetter("en_US") == "en" && ServerLanguages.ToTwoLetter("") is null
     && ServerLanguages.ToTwoLetter("zzzz") is null, "server language codes made two-letter");
+Check(RenewalText.ToTokens("dddd, d. MMMM yyyy") == "{d}. {month} {y}" && RenewalText.ToTokens("dddd, MMMM d, yyyy") == "{month} {d}, {y}"
+    && RenewalText.ToTokens("yyyy'年'M'月'd'日'") == "{y}年{m}月{d}日" && RenewalText.ToTokens("MMMM yyyy") == "{month} {y}", "culture date patterns turned into wording tokens");
+Check(UiTextStore.RestorePlaceholders(UiTextStore.ProtectPlaceholders("Season {0} confirmed")) == "Season {0} confirmed" && UiTextStore.RestorePlaceholders("Säsong <x> 0 </x> bekräftad") == "Säsong {0} bekräftad"
+    && UiTextStore.DeepLTarget("pt") == "PT-PT" && UiTextStore.DeepLTarget("sv") == "SV" && UiTextStore.DeepLTarget("en") is null, "DeepL placeholders and language codes");
+Check(UiTextStore.Engine(new PluginConfiguration { ApiKey = "a", DeepLApiKey = "d" }) == "claude" && (Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY") is { Length: > 0 } || UiTextStore.Engine(new PluginConfiguration { DeepLApiKey = "d" }) == "deepl"), "Claude preferred, DeepL without a Claude key");
 var wordingJson = JsonSerializer.Serialize(UiTextStore.WordingRequest("fi", cfg).ToCreateParams());
 Check(wordingJson.Contains("monthNames") && wordingJson.Contains("seasonConfirmed") && wordingJson.Contains("filmingYear"), "wording request asks for every field");
 

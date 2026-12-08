@@ -240,6 +240,10 @@ public class ServerLanguagesAnswer
     [JsonPropertyName("languages")]
     public Dictionary<string, ServerLanguageStats> Languages { get; set; } = new();
 
+    /// <summary>Which service writes missing wording: claude, deepl or none (no key).</summary>
+    [JsonPropertyName("engine")]
+    public string Engine { get; set; } = "none";
+
     /// <summary>The model the wording is written with (the main Model setting).</summary>
     [JsonPropertyName("model")]
     public string? Model { get; set; }

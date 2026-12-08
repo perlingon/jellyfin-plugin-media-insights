@@ -184,6 +184,108 @@ public static class RenewalText
             .Replace("{y}", date.Year.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A date or month written the way the server's culture data writes it in a language
+    /// ("4. März 2027", "juni 2028"), or null when the server has no culture data for it
+    /// (then the wording's own formats and month names are used). English keeps the built-in form.
+    /// </summary>
+    internal static string? CultureDate(string lang, DateTime date, bool withDay)
+    {
+        if (CultureDates(lang) is not { } c)
+        {
+            return null;
+        }
+
+        return Fill(withDay ? c.DayFormat : c.MonthFormat, date, withDay ? c.GenitiveNames : c.MonthNames, c.ShortNames);
+    }
+
+    /// <summary>Formats and month names from the server's culture data, converted to the wording's tokens.</summary>
+    internal sealed record CultureDateParts(string DayFormat, string MonthFormat, string[] MonthNames, string[] GenitiveNames, string[] ShortNames);
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, CultureDateParts?> CultureCache = new();
+
+    internal static CultureDateParts? CultureDates(string lang) => lang == "en" ? null : CultureCache.GetOrAdd(lang, ReadCulture);
+
+    private static CultureDateParts? ReadCulture(string lang)
+    {
+        try
+        {
+            var culture = CultureInfo.CreateSpecificCulture(lang);
+            var f = culture.DateTimeFormat;
+            if (string.IsNullOrEmpty(culture.Name) || f.MonthNames[0] == CultureInfo.InvariantCulture.DateTimeFormat.MonthNames[0])
+            {
+                return null;
+            }
+
+            var day = ToTokens(f.LongDatePattern);
+            var month = ToTokens(f.YearMonthPattern);
+            bool HasMonth(string s) => s.Contains("{m}", StringComparison.Ordinal) || s.Contains("{month}", StringComparison.Ordinal) || s.Contains("{mon}", StringComparison.Ordinal);
+            if (!day.Contains("{d}", StringComparison.Ordinal) || !day.Contains("{y}", StringComparison.Ordinal) || !HasMonth(day)
+                || !month.Contains("{y}", StringComparison.Ordinal) || !HasMonth(month))
+            {
+                return null;
+            }
+
+            var genitive = f.MonthGenitiveNames.Take(12).Select((n, i) => string.IsNullOrEmpty(n) ? f.MonthNames[i] : n).ToArray();
+            var shortNames = f.AbbreviatedMonthGenitiveNames.Take(12).Select((n, i) => (string.IsNullOrEmpty(n) ? f.AbbreviatedMonthNames[i] : n).TrimEnd('.')).ToArray();
+            return new CultureDateParts(day, month, f.MonthNames.Take(12).ToArray(), genitive, shortNames);
+        }
+        catch (Exception e) when (e is CultureNotFoundException or ArgumentException or PlatformNotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>A .NET date pattern ("dddd, d. MMMM yyyy") as wording tokens without the weekday ("{d}. {month} {y}").</summary>
+    internal static string ToTokens(string pattern)
+    {
+        var sb = new System.Text.StringBuilder();
+        for (var i = 0; i < pattern.Length;)
+        {
+            var c = pattern[i];
+            if (c is '\'' or '"')
+            {
+                var end = pattern.IndexOf(c, i + 1);
+                end = end < 0 ? pattern.Length : end;
+                sb.Append(pattern, i + 1, end - i - 1);
+                i = end + 1;
+                continue;
+            }
+
+            if (c == '\\' && i + 1 < pattern.Length)
+            {
+                sb.Append(pattern[i + 1]);
+                i += 2;
+                continue;
+            }
+
+            var run = 1;
+            while (i + run < pattern.Length && pattern[i + run] == c)
+            {
+                run++;
+            }
+
+            sb.Append(c switch
+            {
+                'd' => run <= 2 ? "{d}" : string.Empty,
+                'M' => run >= 4 ? "{month}" : run == 3 ? "{mon}" : "{m}",
+                'y' => "{y}",
+                _ when char.IsLetter(c) => string.Empty,
+                _ => new string(c, run),
+            });
+            i += run;
+        }
+
+        return sb.ToString().Trim(' ', ',', '\u060C');
+    }
+
+    private static string Fill(string format, DateTime date, string[] names, string[] shortNames) => format
+        .Replace("{d}", date.Day.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+        .Replace("{month}", names[date.Month - 1], StringComparison.Ordinal)
+        .Replace("{mon}", shortNames[date.Month - 1], StringComparison.Ordinal)
+        .Replace("{m}", date.Month.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+        .Replace("{y}", date.Year.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+
     internal static string? Premiere(string? premiere, string? level, string lang)
     {
         if (string.IsNullOrEmpty(premiere))
@@ -197,12 +299,12 @@ public static class RenewalText
         string template;
         if (DateTime.TryParseExact(premiere, "yyyy-MM-dd", inv, DateTimeStyles.None, out var day))
         {
-            text = FormatDate(p, p.DayFormat, day);
+            text = CultureDate(lang, day, true) ?? FormatDate(p, p.DayFormat, day);
             template = p.PremieresDay;
         }
         else if (DateTime.TryParseExact(premiere, "yyyy-MM", inv, DateTimeStyles.None, out var month))
         {
-            text = FormatDate(p, p.MonthFormat, month);
+            text = CultureDate(lang, month, false) ?? FormatDate(p, p.MonthFormat, month);
             template = p.PremieresMonth;
         }
         else

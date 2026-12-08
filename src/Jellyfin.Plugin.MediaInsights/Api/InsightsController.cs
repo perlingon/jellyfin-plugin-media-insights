@@ -81,6 +81,7 @@ public class InsightsController : ControllerBase
         {
             Languages = languages,
             Model = cfg.Model,
+            Engine = UiTextStore.Engine(cfg),
             Currency = prices.Currency ?? "USD",
             PerLanguage = perLanguage is { } c ? Math.Round(c, 4) : null,
             Missing = missing,
