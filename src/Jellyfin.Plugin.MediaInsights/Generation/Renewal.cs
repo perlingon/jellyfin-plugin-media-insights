@@ -18,7 +18,7 @@ public class RenewalStatus
     public const string Revival = "revival";
 
     /// <summary>Raised when the web rules change, so earlier web results are searched again.</summary>
-    public const int CurrentRules = 2;
+    public const int CurrentRules = 3;
 
     /// <summary>The rules version of the last web search.</summary>
     [JsonPropertyName("rules")]
@@ -51,6 +51,16 @@ public class RenewalStatus
     [JsonPropertyName("production")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Production { get; set; }
+
+    /// <summary>in_development, writing, filming, post_production or wrapped.</summary>
+    [JsonPropertyName("productionStage")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ProductionStage { get; set; }
+
+    /// <summary>The year the production status is about (e.g. filming in 2027).</summary>
+    [JsonPropertyName("productionYear")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? ProductionYear { get; set; }
 
     [JsonPropertyName("productionSource")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -114,6 +124,8 @@ public class RenewalStatus
         && other.Premiere == Premiere
         && other.PremiereLevel == PremiereLevel
         && other.Production == Production
+        && other.ProductionStage == ProductionStage
+        && other.ProductionYear == ProductionYear
         && other.RevivalTitle == RevivalTitle
         && other.RevivalYear == RevivalYear;
 
@@ -143,6 +155,16 @@ public class RenewalStatus
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Title { get; set; }
 
+    /// <summary>In an API answer: the language of <see cref="Line"/> ("en" when the asked one has no wording).</summary>
+    [JsonPropertyName("lineLanguage")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LineLanguage { get; set; }
+
+    /// <summary>In an API answer: the line in English and every language from the Languages setting.</summary>
+    [JsonPropertyName("lines")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string>? Lines { get; set; }
+
     /// <summary>In an API answer: the line to show, or null when nothing should be shown.</summary>
     [JsonPropertyName("line")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -166,22 +188,25 @@ public class RenewalStatus
         return hideNotConfirmedMonths <= 0 || last.AddMonths(hideNotConfirmedMonths) > now;
     }
 
-    /// <summary>"Season 4 confirmed · Filming 2027 · Estimated June 2028" and the like.</summary>
-    public string BuildLine()
+    /// <summary>"Season 4 confirmed · Filming 2027 · Estimated June 2028" and the like, in <paramref name="language"/>.</summary>
+    public string BuildLine(string? language = "en")
     {
+        var lang = RenewalText.Resolve(language);
+        var t = UiTexts.Get(lang);
+        var inv = CultureInfo.InvariantCulture;
         var parts = new List<string>();
         switch (State)
         {
             case Renewed:
-                parts.Add(Season is { } s ? $"Season {s} confirmed" : "New season confirmed");
+                parts.Add(Season is { } s ? string.Format(inv, t.SeasonConfirmed, s) : t.NewSeasonConfirmed);
                 break;
             case FinalSeason:
-                parts.Add("Final season confirmed");
+                parts.Add(t.FinalSeasonConfirmed);
                 break;
             case Cancelled:
-                return Season is { } c ? $"Cancelled after season {c}" : "Cancelled";
+                return Season is { } c ? string.Format(inv, t.CancelledAfter, c) : t.Cancelled;
             case Revival:
-                parts.Add("Revival confirmed");
+                parts.Add(t.RevivalConfirmed);
                 if (RevivalTitle is { Length: > 0 } rt)
                 {
                     parts.Add(RevivalYear is { } ry ? $"{rt} ({ry})" : rt);
@@ -189,15 +214,16 @@ public class RenewalStatus
 
                 break;
             default:
-                return Season is { } n ? $"Season {n} not yet confirmed" : "Next season not yet confirmed";
+                return Season is { } n ? string.Format(inv, t.NotConfirmed, n) : t.NextNotConfirmed;
         }
 
-        if (Production is { Length: > 0 } p)
+        // Structured production status in any language; an older free-text one only in English.
+        if ((RenewalText.Production(ProductionStage, ProductionYear, lang) ?? (lang == "en" ? Production : null)) is { Length: > 0 } p)
         {
             parts.Add(p);
         }
 
-        if (FormatPremiere(Premiere, PremiereLevel) is { } when)
+        if (RenewalText.Premiere(Premiere, PremiereLevel, lang) is { } when)
         {
             parts.Add(when);
         }
@@ -205,29 +231,13 @@ public class RenewalStatus
         return string.Join(" · ", parts);
     }
 
-    internal static string? FormatPremiere(string? premiere, string? level)
+    /// <summary>Fills <see cref="Line"/>, <see cref="LineLanguage"/> and <see cref="Lines"/> for an API answer.</summary>
+    public RenewalStatus WithLines(string? wanted, IEnumerable<string> languages)
     {
-        if (string.IsNullOrEmpty(premiere))
-        {
-            return null;
-        }
-
-        var inv = CultureInfo.InvariantCulture;
-        string text;
-        if (DateTime.TryParseExact(premiere, "yyyy-MM-dd", inv, DateTimeStyles.None, out var day))
-        {
-            text = day.ToString("d MMM yyyy", inv);
-        }
-        else if (DateTime.TryParseExact(premiere, "yyyy-MM", inv, DateTimeStyles.None, out var month))
-        {
-            text = month.ToString("MMMM yyyy", inv);
-        }
-        else
-        {
-            text = premiere;
-        }
-
-        return level == "estimated" ? "Estimated " + text : "Premieres " + text;
+        LineLanguage = RenewalText.Resolve(wanted);
+        Line = BuildLine(LineLanguage);
+        Lines = new[] { "en" }.Concat(languages).Select(RenewalText.Resolve).Distinct().ToDictionary(l => l, l => BuildLine(l));
+        return this;
     }
 }
 
@@ -329,8 +339,16 @@ public class RenewalSource
     [JsonPropertyName("premiere")]
     public string? Premiere { get; set; }
 
-    [JsonPropertyName("production")]
-    public string? Production { get; set; }
+    /// <summary>in_development, writing, filming, post_production or wrapped; null when the source says nothing.</summary>
+    [JsonPropertyName("productionStage")]
+    public string? ProductionStage { get; set; }
+
+    [JsonPropertyName("productionYear")]
+    public int? ProductionYear { get; set; }
+
+    /// <summary>The production status in English, e.g. "Filming 2027".</summary>
+    [JsonIgnore]
+    public string? Production => RenewalText.Production(ProductionStage, ProductionYear, "en");
 }
 
 /// <summary>The rules that decide a renewal status; no I/O, so they can be checked on their own.</summary>
@@ -482,7 +500,9 @@ public static class RenewalRules
         var production = all.Where(s => s.Production is { Length: > 0 }).OrderByDescending(s => s.Date, StringComparer.Ordinal).FirstOrDefault();
         if (production is not null)
         {
-            status.Production = production.Production!.Trim();
+            status.Production = production.Production;
+            status.ProductionStage = production.ProductionStage;
+            status.ProductionYear = production.ProductionYear;
             status.ProductionSource = production.Url;
         }
 

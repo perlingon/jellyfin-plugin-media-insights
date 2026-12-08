@@ -429,7 +429,7 @@ public class InsightsGenerator
     {
         var existing = _store.Read(item);
         return existing is not null
-            && ((existing.Skip is null && existing.Version < Insights.FormatVersion)
+            && ((existing.Skip is null && existing.Version < Insights.CurrentVersion(item is Series))
                 // Poorly reviewed titles skipped before they got a plot and trivia.
                 || (existing.Skip == "negative" && existing.PlotSource is null));
     }
@@ -614,6 +614,7 @@ public class InsightsGenerator
     public Insights Save(BaseItem item, PreparedTitle p, Insights result, PluginConfiguration cfg)
     {
         result.TriviaSource = result.Trivia.Count > 0 && p.Raw is { Count: > 0 } ? p.ArticleUrl : null;
+        result.Version = Insights.CurrentVersion(item is Series);
         if (result.Skip == "negative")
         {
             // Poorly reviewed: no verdict at all, only the plot and trivia.

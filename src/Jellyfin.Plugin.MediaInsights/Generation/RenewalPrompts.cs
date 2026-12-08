@@ -37,11 +37,12 @@ public static class RenewalPrompts
                 season = new { type = "integer", description = "The season number the source names; 0 when it names none." },
                 special = new { type = "boolean", description = "True when the source is about a special or film rather than a season." },
                 premiere = new { type = "string", description = "YYYY-MM-DD, YYYY-MM or YYYY when the source announces one, else empty." },
-                production = new { type = "string", description = "Production status the source states, e.g. \"Filming 2027\", else empty." },
+                production_stage = new { type = "string", @enum = new[] { "", "in_development", "writing", "filming", "post_production", "wrapped" }, description = "Production stage the source states for that season, else empty." },
+                production_year = new { type = "integer", description = "The year the source gives for that stage (e.g. filming in 2027); 0 when none." },
             },
         required = withTitle
             ? new[] { "title", "url", "publisher", "date", "kind", "says", "premiere" }
-            : new[] { "url", "publisher", "date", "kind", "says", "season", "special", "premiere", "production" },
+            : new[] { "url", "publisher", "date", "kind", "says", "season", "special", "premiere", "production_stage", "production_year" },
         additionalProperties = false,
     };
 
@@ -143,7 +144,8 @@ public static class RenewalPrompts
                 Season = e.TryGetProperty("season", out var s) && s.ValueKind == JsonValueKind.Number && s.GetInt32() > 0 ? s.GetInt32() : null,
                 Special = e.TryGetProperty("special", out var sp) && sp.ValueKind == JsonValueKind.True,
                 Premiere = Str(e, "premiere"),
-                Production = Str(e, "production"),
+                ProductionStage = Str(e, "production_stage"),
+                ProductionYear = e.TryGetProperty("production_year", out var py) && py.ValueKind == JsonValueKind.Number && py.GetInt32() > 1900 ? py.GetInt32() : null,
             })
             .ToList();
     }

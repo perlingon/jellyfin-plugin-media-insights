@@ -21,9 +21,13 @@ public class RenewalChecker
     private readonly RenewalStore _store;
     private readonly ClaudeWriter _writer;
     private readonly ILogger<RenewalChecker> _logger;
+    private readonly ServerLanguages _languages;
+    private readonly UiTextStore _uiText;
 
-    public RenewalChecker(ILibraryManager libraryManager, Sources sources, RenewalStore store, ClaudeWriter writer, ILogger<RenewalChecker> logger)
+    public RenewalChecker(ILibraryManager libraryManager, Sources sources, RenewalStore store, ClaudeWriter writer, ServerLanguages languages, UiTextStore uiText, ILogger<RenewalChecker> logger)
     {
+        _languages = languages;
+        _uiText = uiText;
         _libraryManager = libraryManager;
         _sources = sources;
         _store = store;
@@ -34,7 +38,7 @@ public class RenewalChecker
     private static PluginConfiguration Config => Plugin.Instance?.Configuration ?? new PluginConfiguration();
 
     /// <summary>The stored status with its line, or null when nothing should be shown now.</summary>
-    public RenewalStatus? Visible(BaseItem series)
+    public RenewalStatus? Visible(BaseItem series, string? language)
     {
         var cfg = Config;
         if (!cfg.EnableRenewalCheck || _store.Read(series.Id) is not { } status || !status.IsVisible(DateTime.UtcNow, cfg.HideNotConfirmedMonths))
@@ -42,8 +46,8 @@ public class RenewalChecker
             return null;
         }
 
-        status.Line = status.BuildLine();
-        return status;
+        status.WebSources = null; // diagnostics stay in the stored file and the Renewal endpoint
+        return status.WithLines(language, Insights.ParseLanguages(cfg.Languages));
     }
 
     public async Task RunAsync(IProgress<double> progress, CancellationToken ct)
@@ -53,6 +57,15 @@ public class RenewalChecker
         {
             _logger.LogInformation("Media Insights: the renewal check is turned off");
             return;
+        }
+
+        try
+        {
+            await UiTextStartup.EnsureAllAsync(_languages, _uiText, ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _logger.LogWarning(e, "Media Insights: could not write the fixed wording for the server's languages");
         }
 
         var now = DateTime.UtcNow;
@@ -233,6 +246,8 @@ public class RenewalChecker
         {
             // TMDB decides the status; a production status found on the web earlier still holds.
             status.Production = old.Production;
+            status.ProductionStage = old.ProductionStage;
+            status.ProductionYear = old.ProductionYear;
             status.ProductionSource = old.ProductionSource;
         }
 

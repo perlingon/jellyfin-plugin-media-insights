@@ -18,6 +18,9 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<BatchRunner>();
         serviceCollection.AddSingleton<RenewalStore>();
         serviceCollection.AddSingleton<RenewalChecker>();
+        serviceCollection.AddSingleton<ServerLanguages>();
+        serviceCollection.AddSingleton<UiTextStore>();
+        serviceCollection.AddHostedService<UiTextStartup>();
         serviceCollection.AddHostedService<Web.WebUiInjector>();
         serviceCollection.AddTransient<Microsoft.AspNetCore.Hosting.IStartupFilter, Web.FreshIndexStartupFilter>();
     }

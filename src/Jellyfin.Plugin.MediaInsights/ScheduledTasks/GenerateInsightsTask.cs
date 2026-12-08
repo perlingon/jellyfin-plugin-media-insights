@@ -18,9 +18,13 @@ public class GenerateInsightsTask : IScheduledTask
     private readonly BatchRunner _batch;
     private readonly UsageLog _usage;
     private readonly ILogger<GenerateInsightsTask> _logger;
+    private readonly ServerLanguages _languages;
+    private readonly UiTextStore _uiText;
 
-    public GenerateInsightsTask(ILibraryManager libraryManager, InsightsGenerator generator, InsightsStore store, BatchRunner batch, UsageLog usage, ILogger<GenerateInsightsTask> logger)
+    public GenerateInsightsTask(ILibraryManager libraryManager, InsightsGenerator generator, InsightsStore store, BatchRunner batch, ServerLanguages languages, UiTextStore uiText, UsageLog usage, ILogger<GenerateInsightsTask> logger)
     {
+        _languages = languages;
+        _uiText = uiText;
         _usage = usage;
         _batch = batch;
         _store = store;
@@ -71,6 +75,15 @@ public class GenerateInsightsTask : IScheduledTask
     private async Task RunAsync(IProgress<double> progress, CancellationToken cancellationToken)
     {
         var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
+        try
+        {
+            await UiTextStartup.EnsureAllAsync(_languages, _uiText, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _logger.LogWarning(e, "Media Insights: could not write the fixed wording for the server's languages");
+        }
+
         var kinds = new List<BaseItemKind>();
         if (cfg.EnableMovies)
         {

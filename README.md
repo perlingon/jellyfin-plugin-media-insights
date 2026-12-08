@@ -77,8 +77,7 @@ series' insights are returned. `404` when there are none yet.
 ```
 
 `moodLabel`, `headsupLabel`, `awardsLabel` and `triviaLabel` are fixed headings in the language
-of the texts (English, Swedish, Danish, Norwegian, Finnish, German, Dutch, French,
-Spanish, Italian and Portuguese; English for other languages). Before 1.4.0.3
+of the texts (see "Fixed wording" below; English when a language has none yet). Before 1.4.0.3
 `consensusLabel` was called `label`.
 
 `skip` is `"negative"` (critics disliked it: no consensus, tag, mood,
@@ -99,6 +98,8 @@ something to show.
   "premiere": "2028-06",
   "premiereLevel": "estimated",
   "production": "Filming 2027",
+  "productionStage": "filming",
+  "productionYear": 2027,
   "productionSource": "https://example.com/...",
   "source": "https://example.com/...",
   "sourceName": "Example News",
@@ -108,7 +109,12 @@ something to show.
   "airing": false,
   "changed": "2026-12-08T05:00:12Z",
   "checked": "2026-12-08T05:00:12Z",
-  "line": "Final season confirmed · Filming 2027 · Estimated June 2028"
+  "line": "Sista säsongen bekräftad · Inspelning 2027 · Beräknad premiär juni 2028",
+  "lineLanguage": "sv",
+  "lines": {
+    "en": "Final season confirmed · Filming 2027 · Estimated June 2028",
+    "sv": "Sista säsongen bekräftad · Inspelning 2027 · Beräknad premiär juni 2028"
+  }
 }
 ```
 
@@ -127,6 +133,11 @@ something to show.
 - `changed` moves only when something a viewer would notice changes (state,
   season, premiere date or its precision, production status, revival title);
   apps can use it to flag news. `checked` is the last check.
+- `line` is in the asked language (`?language=`, else Accept-Language, else the
+  library's metadata language). `lineLanguage` says which language it is in. `lines` has the line in English and every
+  language from the Languages setting. Titles in a revival line are never
+  translated. `productionStage` (`in_development`, `writing`, `filming`,
+  `post_production`, `wrapped`) and `productionYear` let apps word it themselves.
 - `line` is left out when nothing should be shown: "not yet confirmed" is
   hidden while a season is airing and a set number of months after the finale
   (default 6). Lines: "Season 13 confirmed · Premieres 12 Jan 2027", "Season 9
@@ -152,7 +163,9 @@ to the library in code.
 Counts of films and series in the library, written, skipped (poorly reviewed or
 too little known), waiting and written by an older version, plus how many titles
 carry each tag, and how many series have each renewal status (with "not yet
-confirmed" split into shown and hidden). Shown on the plugin's dashboard page.
+confirmed" split into shown and hidden), and `serverLanguages`: each language in use on the
+server, where it is used (`usedBy`), whether its fixed wording exists (`wording`) and whether it
+is in the Translations setting (`translated`). Shown on the plugin's dashboard page.
 
 ### `GET /MediaInsights/Costs` (administrators)
 
@@ -203,6 +216,18 @@ language was added, are translated from their stored English texts in later runs
 `?language=sv`, else the first `Accept-Language`, else the library's metadata
 language, else English. The answer says which one it used in `language` and
 lists the rest in `languages`. The web UI asks for its own interface language.
+
+### Fixed wording
+
+The headings and the renewal line's phrases ("Season 4 confirmed", month names, date
+order) are written once per language, not per title. The plugin reads which languages
+the server uses: its display and metadata language, each library's metadata language
+and every user's preferred audio and subtitle language, plus the Translations setting.
+A language without wording gets it from Claude (one small call, checked for every
+placeholder and twelve month names before use) shortly after the server starts and at
+the start of each task run, and keeps it in `MediaInsights/ui-text.json` in the
+plugin configuration folder. Edit that file to change a word; delete a language from it
+to have it written again. English is built in.
 
 ## Plots, titles and taglines
 
@@ -273,6 +298,8 @@ with an unknown price don't count towards it.
 With **Show insights on detail pages in the web UI** on (the default), the
 plugin adds a small script to the Jellyfin web client that shows the consensus,
 mood, heads-up, awards and trivia under the overview on film and series pages.
+On series pages (and their seasons and episodes) the renewal status `line` is
+shown after the external links, in the page's language, when there is one.
 This needs the [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation)
 plugin. Without it the setting is greyed out. Reload the web page after
 changing it.
