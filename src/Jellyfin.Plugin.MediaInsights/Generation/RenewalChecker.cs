@@ -306,6 +306,16 @@ public class RenewalChecker
             sources.Count,
             sources.Count(s => s.Kind is "network" or "trade"),
             sources.Count(s => s.Kind is "network" or "trade" && TmdbShow.Date(s.Date) is not null));
+        if (sources.Count == 0)
+        {
+            _logger.LogInformation(
+                "Media Insights: {Name}: no sources in the answer ({Searches} searches, stop {Stop}): {Answer}",
+                series.Name,
+                resp.Usage.ServerToolUse?.WebSearchRequests ?? 0,
+                resp.StopReason?.ToString(),
+                RenewalPrompts.RawAnswer(resp));
+        }
+
         return status;
     }
 
