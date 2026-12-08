@@ -8,6 +8,12 @@ public class Insights
 {
     public const int FormatVersion = 2;
 
+    /// <summary>Series written from version 3 on use the stricter mood rule (no stock "one episode at a time").</summary>
+    public const int SeriesFormatVersion = 3;
+
+    /// <summary>The current format version for a film or a series.</summary>
+    public static int CurrentVersion(bool isSeries) => isSeries ? SeriesFormatVersion : FormatVersion;
+
     /// <summary>The tags Claude may set; apps can show them as a headline.</summary>
     public static readonly string[] Labels = { "A modern classic", "Aged like fine wine", "A cult classic", "A mind-bender", "A hidden gem", "Cancelled too soon" };
 

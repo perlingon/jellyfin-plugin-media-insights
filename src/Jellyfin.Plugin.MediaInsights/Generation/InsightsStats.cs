@@ -33,7 +33,7 @@ public class KindStats
     [JsonPropertyName("withPlot")]
     public int WithPlot { get; set; }
 
-    public void Add(Insights? data)
+    public void Add(Insights? data, bool isSeries = false)
     {
         InLibrary++;
         if (data is null)
@@ -51,7 +51,7 @@ public class KindStats
         else
         {
             Done++;
-            if (data.Version < Insights.FormatVersion)
+            if (data.Version < Insights.CurrentVersion(isSeries))
             {
                 OlderFormat++;
             }
@@ -95,7 +95,7 @@ public class InsightsStats
 
     public void Add(bool isSeries, Insights? data)
     {
-        (isSeries ? Series : Films).Add(data);
+        (isSeries ? Series : Films).Add(data, isSeries);
         if (data is null)
         {
             return;
