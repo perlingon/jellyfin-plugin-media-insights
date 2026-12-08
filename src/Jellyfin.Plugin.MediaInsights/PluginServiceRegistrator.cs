@@ -22,6 +22,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<ServerLanguages>();
         serviceCollection.AddSingleton<UiTextStore>();
         serviceCollection.AddHostedService<UiTextStartup>();
+        serviceCollection.AddHostedService<NewItemWatcher>();
         serviceCollection.AddHostedService<Web.WebUiInjector>();
         serviceCollection.AddTransient<Microsoft.AspNetCore.Hosting.IStartupFilter, Web.FreshIndexStartupFilter>();
     }

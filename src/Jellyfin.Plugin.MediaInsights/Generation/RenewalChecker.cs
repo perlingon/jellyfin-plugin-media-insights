@@ -159,7 +159,8 @@ public class RenewalChecker
     /// revival watch: the quick pass the generate task runs on a fresh install, so the writer
     /// already knows which series were cancelled.
     /// </summary>
-    public async Task RunAsync(RunProgress status, CancellationToken ct, bool tmdbOnly = false)
+    /// <param name="only">Only these series (new ones, checked when they arrive); null for all.</param>
+    public async Task RunAsync(RunProgress status, CancellationToken ct, bool tmdbOnly = false, IReadOnlyCollection<Guid>? only = null)
     {
         var cfg = Config;
         if (!cfg.EnableRenewalCheck)
@@ -191,6 +192,11 @@ public class RenewalChecker
             Recursive = true,
             IsVirtualItem = false,
         }).OfType<Series>().ToList();
+        var allSeries = series;
+        if (only is not null)
+        {
+            series = series.Where(s => only.Contains(s.Id)).ToList();
+        }
 
         var webLeft = tmdbOnly ? 0 : Math.Max(0, cfg.RenewalWebChecksPerRun);
         var webAllowed = webLeft;
@@ -199,8 +205,8 @@ public class RenewalChecker
 
         // First pass over every series (TMDB and library lookups) finds the eligible ones; the second
         // pass decides those, with the web where due. Revival watch last.
-        var revivals = !tmdbOnly && cfg.RevivalWatch && !string.IsNullOrWhiteSpace(cfg.TmdbApiKey);
-        if (!tmdbOnly && cfg.RevivalWatch && !revivals)
+        var revivals = !tmdbOnly && only is null && cfg.RevivalWatch && !string.IsNullOrWhiteSpace(cfg.TmdbApiKey);
+        if (!tmdbOnly && only is null && cfg.RevivalWatch && !revivals)
         {
             _logger.LogWarning("Media Insights: revival watch is on but needs a TMDB API key; skipped");
         }
@@ -210,7 +216,7 @@ public class RenewalChecker
 
         // How TMDB says each series ended, kept for the "Cancelled too soon" tag. A failed lookup
         // keeps the earlier note; series gone from the library drop out.
-        var inLibrary = series.Select(s => s.Id.ToString("N")).ToHashSet();
+        var inLibrary = allSeries.Select(s => s.Id.ToString("N")).ToHashSet();
         var ends = _store.ReadEnds().Where(e => inLibrary.Contains(e.Key)).ToDictionary(e => e.Key, e => e.Value);
         var writeStatus = cfg.WriteSeriesStatus;
         status.Phase("screening", 0, 25, series.Count);
@@ -309,11 +315,16 @@ public class RenewalChecker
             }
         }
 
-        if (!writeStatus)
+        if (!writeStatus && only is null)
         {
             await RestoreRemainingAsync(series.Select(x => x.Id).ToHashSet(), state, status, ct).ConfigureAwait(false);
         }
-        state.LastRun = now;
+
+        if (only is null)
+        {
+            state.LastRun = now;
+        }
+
         _store.WriteState(state);
         status.Report(100);
         _logger.LogInformation(

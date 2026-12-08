@@ -134,6 +134,10 @@
                     <div class="fieldDescription checkboxFieldDescription">The task sends all titles of a run at once and waits for Claude, usually minutes to an hour, at most 24 hours. Applies to the scheduled task, also when you start it by hand. If the task is stopped or Jellyfin restarts, the next run collects the results.</div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label"><input id="WriteNewTitles" type="checkbox" is="emby-checkbox" /><span>Write new titles when they are added</span></label>
+                    <div class="fieldDescription checkboxFieldDescription">About 10 minutes after films or series are added (a bulk import waits until it is done), a generate run writes them instead of waiting for the night. Not with the Batch API: new titles then wait for the nightly batch, which costs half.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="UpgradeOldTexts" type="checkbox" is="emby-checkbox" /><span>Update titles written by an older version</span></label>
                     <div class="fieldDescription checkboxFieldDescription">Rewrites them, for example to add the short consensus, using the slots left over after new titles. Costs about as much as the first run.</div>
                 </div>
@@ -180,6 +184,10 @@
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="RevivalWatch" type="checkbox" is="emby-checkbox" /><span>Watch ended series for revivals</span></label>
                     <div class="fieldDescription checkboxFieldDescription">Needs the TMDb key. Daily: TMDb changes to ended series. Weekly: new TMDb entries with the same title, and one news search for announced revivals, matched to your library.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label"><input id="CheckNewSeries" type="checkbox" is="emby-checkbox" /><span>Check new series when they are added</span></label>
+                    <div class="fieldDescription checkboxFieldDescription">About 10 minutes after series are added (a bulk import waits until it is done), the renewal check runs for just those series, within the web checks per run.</div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="WriteSeriesStatus" type="checkbox" is="emby-checkbox" /><span>Write the result into Jellyfin's series status</span></label>
@@ -712,7 +720,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
             var numbers = ['RenewalQualifyMonths', 'HideNotConfirmedMonths', 'RenewalRecheckDays', 'RenewalWebChecksPerRun', 'RenewalMaxSearches', 'MonthlyCostCapUsd', 'TitlesPerRun', 'HiddenGemMaxVotes', 'RetryUnknownDays', 'TriviaMaxWords',
                 'BoostHiddenDetail', 'BoostTheme', 'BoostOnScreen', 'BoostCraft', 'BoostProduction',
                 'BoostFranchise', 'BoostOffScreen', 'TriviaProminentBoost'];
-            var checks = ['EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'ShowInWebUi', 'TranslateUi', 'UpgradeOldTexts', 'UseBatchApi', 'FetchPlots', 'OriginalTitleForOwnLanguages', 'LocalizedTitleAsMain', 'EnableRenewalCheck', 'RevivalWatch', 'WriteSeriesStatus', 'FetchPrices'];
+            var checks = ['EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'ShowInWebUi', 'TranslateUi', 'UpgradeOldTexts', 'UseBatchApi', 'FetchPlots', 'OriginalTitleForOwnLanguages', 'LocalizedTitleAsMain', 'EnableRenewalCheck', 'RevivalWatch', 'WriteSeriesStatus', 'CheckNewSeries', 'WriteNewTitles', 'FetchPrices'];
             var page = document.querySelector('#MediaInsightsPage');
 
             page.addEventListener('pageshow', function () {

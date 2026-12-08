@@ -43,14 +43,14 @@ public class CheckRenewalTask : IScheduledTask
     /// One renewal run with its own usage record and status-box entry; also used by the generate
     /// task for its quick first pass and for "Run now".
     /// </summary>
-    internal static async Task RunTrackedAsync(RenewalChecker checker, UsageLog usage, TaskProgress tracker, IProgress<double> progress, bool tmdbOnly, CancellationToken cancellationToken)
+    internal static async Task RunTrackedAsync(RenewalChecker checker, UsageLog usage, TaskProgress tracker, IProgress<double> progress, bool tmdbOnly, CancellationToken cancellationToken, IReadOnlyCollection<Guid>? only = null)
     {
         await usage.Prices.RefreshAsync(cancellationToken).ConfigureAwait(false);
         using var run = usage.BeginRun("renewal");
         var status = tracker.Begin("renewal", progress);
         try
         {
-            await checker.RunAsync(status, cancellationToken, tmdbOnly).ConfigureAwait(false);
+            await checker.RunAsync(status, cancellationToken, tmdbOnly, only).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
