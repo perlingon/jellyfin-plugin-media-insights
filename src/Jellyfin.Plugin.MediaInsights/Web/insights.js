@@ -126,7 +126,8 @@
         '.mediaInsights .mi-line{margin:.3em 0}' +
         '.mediaInsights .mi-trivia{margin:0;padding-left:1.2em}.mediaInsights .mi-trivia li{margin:.3em 0}' +
         '.mediaInsights .mi-source{font-size:.8em;opacity:.6;margin-top:.8em}' +
-        '.mi-renewal{margin:.7em 0;font-weight:500}';
+        '.mi-renewal{margin:.7em 0;font-weight:500}' +
+        '.mi-renewalSource{font-size:.8em;font-weight:normal;opacity:.7}.mi-renewalSource a{color:inherit}';
     document.head.appendChild(style);
 
     function place(page, block) {
@@ -177,6 +178,24 @@
             line.className = 'mi-renewal';
             if (status.lineLanguage) line.setAttribute('lang', status.lineLanguage);
             line.textContent = status.line;
+            // Where a web result was found, as a small linked "(Publisher)". TMDB results get none.
+            if (status.sourceKind !== 'tmdb' && /^https?:\/\//.test(status.source || '')) {
+                var name = status.sourceName;
+                if (!name) { try { name = new URL(status.source).hostname.replace(/^www\./, ''); } catch (e) { name = null; } }
+                if (name) {
+                    var src = document.createElement('span');
+                    src.className = 'mi-renewalSource';
+                    var a = document.createElement('a');
+                    a.href = status.source;
+                    a.target = '_blank';
+                    a.rel = 'noopener';
+                    a.textContent = name;
+                    src.appendChild(document.createTextNode(' ('));
+                    src.appendChild(a);
+                    src.appendChild(document.createTextNode(')'));
+                    line.appendChild(src);
+                }
+            }
             section.appendChild(line);
             group.parentNode.insertBefore(section, group);
             log('renewal shown', id);

@@ -44,7 +44,10 @@ async function scenario(name, answers, test) {
 
 (async () => {
     const config = { showInWebUi: true, fileTransformation: true };
-    const renewal = { state: 'renewed', season: 4, line: 'Season 4 confirmed · Premieres 4 Mar 2027', lineLanguage: 'en' };
+    const renewal = { state: 'renewed', season: 4, line: 'Season 4 confirmed · Premieres 4 Mar 2027', lineLanguage: 'en',
+        sourceKind: 'web', source: 'https://www.example.com/news/season-4', sourceName: 'Example News' };
+    const tmdbRenewal = { state: 'renewed', season: 5, line: 'Season 5 confirmed', lineLanguage: 'en',
+        sourceKind: 'tmdb', source: 'https://www.themoviedb.org/tv/1', sourceName: 'TMDB' };
     const insights = { consensus: 'Long text.', consensusShort: 'Short text.', mood: 'tense', trivia: ['One fact.'], language: 'en' };
 
     await scenario('series with insights and a renewal line', {
@@ -54,7 +57,9 @@ async function scenario(name, answers, test) {
     }, async (tab, seen) => {
         const line = tab.locator('.mi-renewal');
         check(await line.count() === 1, 'renewal line shown once');
-        check((await line.textContent()) === renewal.line, 'renewal line text');
+        check((await line.textContent()) === renewal.line + ' (Example News)', 'renewal line text with its source');
+        const link = tab.locator('.mi-renewal .mi-renewalSource a');
+        check(await link.count() === 1 && (await link.getAttribute('href')) === renewal.source && (await link.getAttribute('target')) === '_blank', 'web source linked, opens in a new tab');
         const placed = await tab.evaluate(() => {
             const l = document.querySelector('.mi-renewal');
             const box = l && l.parentElement;
@@ -73,6 +78,14 @@ async function scenario(name, answers, test) {
         ['/MediaInsights/Items/' + id]: null,
     }, async (tab) => {
         check(await tab.locator('.mi-renewal').count() === 1, 'renewal line shown without insights');
+    });
+
+    await scenario('TMDB result', {
+        '/MediaInsights/web/config': config,
+        ['/MediaInsights/Items/' + id + '/Renewal']: tmdbRenewal,
+        ['/MediaInsights/Items/' + id]: insights,
+    }, async (tab) => {
+        check((await tab.locator('.mi-renewal').textContent()) === tmdbRenewal.line && await tab.locator('.mi-renewalSource').count() === 0, 'no source shown for TMDB results');
     });
 
     await scenario('hidden status (no line)', {
