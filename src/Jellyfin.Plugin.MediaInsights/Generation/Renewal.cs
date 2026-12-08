@@ -18,7 +18,7 @@ public class RenewalStatus
     public const string Revival = "revival";
 
     /// <summary>Raised when the web rules change, so earlier web results are searched again.</summary>
-    public const int CurrentRules = 3;
+    public const int CurrentRules = 4; // 4: the whole answer is read after web searches (1.7.1.0)
 
     /// <summary>The rules version of the last web search.</summary>
     [JsonPropertyName("rules")]
