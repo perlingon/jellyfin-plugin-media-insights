@@ -91,7 +91,8 @@ heads-up or awards by design, but the plot and trivia are given) or
 Whether a series comes back, from the "Check renewal status" scheduled task
 (an episode or season gives its series). The same object is also returned as
 `renewal` in `GET /MediaInsights/Items/{itemId}` for series, when there is
-something to show.
+something to show. An item without a status (a film, or a series not checked
+or not active) answers 204 No Content; an unknown item 404.
 
 ```json
 {

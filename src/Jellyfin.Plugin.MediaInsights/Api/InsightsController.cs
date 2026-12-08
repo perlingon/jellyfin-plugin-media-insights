@@ -199,10 +199,12 @@ public class InsightsController : ControllerBase
     /// show and where it was found. "line" is left out when nothing should be shown now.
     /// </summary>
     /// <response code="200">The status.</response>
-    /// <response code="404">Unknown item, not a series, or no status.</response>
+    /// <response code="204">The item has no renewal status (not a series, or not checked or not active).</response>
+    /// <response code="404">Unknown item.</response>
     [HttpGet("Items/{itemId}/Renewal")]
     [Authorize]
     [ProducesResponseType(typeof(RenewalStatus), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public ActionResult GetRenewal([FromRoute] Guid itemId, [FromQuery] string? language = null)
     {
@@ -216,9 +218,16 @@ public class InsightsController : ControllerBase
             item = season.Series;
         }
 
-        if (item is not MediaBrowser.Controller.Entities.TV.Series || !CanSee(item) || _renewalStore.Read(item.Id) is not { } status)
+        if (item is null || !CanSee(item))
         {
             return NotFound();
+        }
+
+        // A known item without a status (a film, or a series not checked or not active): 204, so
+        // browsers don't log an error for every page without a renewal line.
+        if (item is not MediaBrowser.Controller.Entities.TV.Series || _renewalStore.Read(item.Id) is not { } status)
+        {
+            return NoContent();
         }
 
         var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
