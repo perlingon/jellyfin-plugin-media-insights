@@ -273,6 +273,57 @@ public class InsightsGenerator
             : null;
     }
 
+    /// <summary>
+    /// For a title just added: OMDb's short and long plot right away (no Claude, so also in batch
+    /// mode), written into Jellyfin's overview when OverviewMode asks for it and the library's
+    /// metadata language is English (OMDb's plots are English; translations come with the
+    /// insights). Returns whether a plot was found.
+    /// </summary>
+    public async Task<bool> EarlyPlotAsync(BaseItem item, CancellationToken ct)
+    {
+        var cfg = Config;
+        if (!cfg.FetchPlots || string.IsNullOrWhiteSpace(cfg.OmdbApiKey) || item.GetProviderId(MetadataProvider.Imdb) is not { Length: > 0 } imdb
+            || _store.Read(item) is not null || _store.ReadEarly(item) is not null)
+        {
+            return false;
+        }
+
+        var (shortPlot, longPlot, _) = await _sources.OmdbPlotsAsync(imdb, cfg.OmdbApiKey, ct).ConfigureAwait(false);
+        if (shortPlot is null && longPlot is null)
+        {
+            return false;
+        }
+
+        var early = new EarlyPlot
+        {
+            PlotShort = ShortestPlot(shortPlot ?? longPlot, await TmdbOverviewAsync(item, null, cfg, ct).ConfigureAwait(false)),
+            PlotLong = longPlot ?? shortPlot,
+            Fetched = DateTime.UtcNow,
+        };
+        var mode = (cfg.OverviewMode ?? "off").Trim().ToLowerInvariant();
+        var lang = item.GetPreferredMetadataLanguage();
+        var text = mode == "short" ? early.PlotShort : mode == "long" ? early.PlotLong : null;
+        if (!string.IsNullOrWhiteSpace(text) && (string.IsNullOrEmpty(lang) || lang.StartsWith("en", StringComparison.OrdinalIgnoreCase)) && item.Overview != text)
+        {
+            early.OriginalOverview = item.Overview ?? string.Empty;
+            item.Overview = text;
+            if (!item.LockedFields.Contains(MetadataField.Overview))
+            {
+                item.LockedFields = item.LockedFields.Append(MetadataField.Overview).ToArray();
+            }
+
+            _store.WriteEarly(item, early); // before the update, so the original is never lost
+            await _libraryManager.UpdateItemAsync(item, item.GetParent(), ItemUpdateType.MetadataEdit, ct).ConfigureAwait(false);
+        }
+        else
+        {
+            _store.WriteEarly(item, early);
+        }
+
+        _logger.LogInformation("{Name} ({Year}): OMDb plot fetched on arrival{Overview}", item.Name, item.ProductionYear, early.OriginalOverview is null ? string.Empty : ", written into the overview");
+        return true;
+    }
+
     /// <summary>The shorter of OMDb's short plot and TMDb's overview.</summary>
     internal static string? ShortestPlot(string? omdbShort, string? tmdbOverview) =>
         !string.IsNullOrWhiteSpace(tmdbOverview) && (omdbShort is null || tmdbOverview.Length < omdbShort.Length)
@@ -736,7 +787,14 @@ public class InsightsGenerator
             result.OriginalOverview ??= _store.Read(item)?.OriginalOverview;
         }
 
+        // The overview replaced when the title arrived, so it can be put back later.
+        if (_store.ReadEarly(item) is { } early)
+        {
+            result.OriginalOverview ??= early.OriginalOverview;
+        }
+
         _store.Write(item, result, cfg.WriteToNfo);
+        _store.DeleteEarly(item);
         _logger.LogInformation("{Name}: insights {Result}", p.Name, result.Skip is null ? "written" : "skipped (" + result.Skip + ")");
         return result;
     }

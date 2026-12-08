@@ -199,6 +199,40 @@ public partial class InsightsStore
 
     private string JsonPath(BaseItem item) => Path.Combine(_dataDir, item.Id.ToString("N") + ".json");
 
+    // ---- Plots fetched when a title arrives, before its insights are written ----
+    private string EarlyPath(BaseItem item) => Path.Combine(_dataDir, "early", item.Id.ToString("N") + ".json");
+
+    public EarlyPlot? ReadEarly(BaseItem item)
+    {
+        var path = EarlyPath(item);
+        try
+        {
+            return File.Exists(path) ? JsonSerializer.Deserialize<EarlyPlot>(File.ReadAllText(path)) : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    public void WriteEarly(BaseItem item, EarlyPlot plot)
+    {
+        var path = EarlyPath(item);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, JsonSerializer.Serialize(plot, JsonOptions));
+    }
+
+    public void DeleteEarly(BaseItem item)
+    {
+        try
+        {
+            File.Delete(EarlyPath(item));
+        }
+        catch (IOException)
+        {
+        }
+    }
+
     private static (string Text, bool Bom) ReadText(string path)
     {
         var raw = File.ReadAllBytes(path);
@@ -439,4 +473,20 @@ public partial class InsightsStore
 
         File.Move(tmp, path, true);
     }
+}
+
+/// <summary>
+/// OMDb's plots for a title fetched when it was added, and the overview Jellyfin had before the
+/// plot was written into it. Moved into the title's insights when they are written.
+/// </summary>
+public class EarlyPlot
+{
+    public string? PlotShort { get; set; }
+
+    public string? PlotLong { get; set; }
+
+    /// <summary>Jellyfin's overview before the plugin replaced it ("" for none); null when untouched.</summary>
+    public string? OriginalOverview { get; set; }
+
+    public DateTime Fetched { get; set; }
 }

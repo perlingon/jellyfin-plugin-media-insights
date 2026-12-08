@@ -11,8 +11,8 @@ namespace Jellyfin.Plugin.MediaInsights.Generation;
 
 /// <summary>
 /// Titles added to the library are handled about 10 minutes later instead of at night: new
-/// series get a renewal check of their own, and new films and series are written by a generate
-/// run. Each addition restarts the wait, so a bulk import becomes one run. With the Batch API on,
+/// series get a renewal check of their own, new films and series get OMDb's plots (free, also
+/// in batch mode), and they are written by a generate run. Each addition restarts the wait, so a bulk import becomes one run. With the Batch API on,
 /// new titles wait for the nightly batch (a run now would pay full price or start a tiny batch).
 /// </summary>
 public sealed class NewItemWatcher : IHostedService, IDisposable
@@ -26,14 +26,17 @@ public sealed class NewItemWatcher : IHostedService, IDisposable
     private readonly TaskProgress _tracker;
     private readonly ITaskManager _tasks;
     private readonly ILogger<NewItemWatcher> _logger;
+    private readonly InsightsGenerator _generator;
     private readonly object _lock = new();
     private readonly HashSet<Guid> _newSeries = new();
+    private readonly HashSet<Guid> _newPlots = new();
     private readonly CancellationTokenSource _stop = new();
     private bool _newTitles;
     private Timer? _timer;
 
-    public NewItemWatcher(ILibraryManager library, RenewalChecker renewal, UsageLog usage, TaskProgress tracker, ITaskManager tasks, ILogger<NewItemWatcher> logger)
+    public NewItemWatcher(ILibraryManager library, RenewalChecker renewal, UsageLog usage, TaskProgress tracker, ITaskManager tasks, InsightsGenerator generator, ILogger<NewItemWatcher> logger)
     {
+        _generator = generator;
         _library = library;
         _renewal = renewal;
         _usage = usage;
@@ -76,8 +79,10 @@ public sealed class NewItemWatcher : IHostedService, IDisposable
         }
 
         var series = e.Item is Series && cfg.CheckNewSeries && cfg.EnableRenewalCheck && cfg.EnableSeries;
-        var write = cfg.WriteNewTitles && !cfg.UseBatchApi && (e.Item is Series ? cfg.EnableSeries : cfg.EnableMovies);
-        if (!series && !write)
+        var wanted = e.Item is Series ? cfg.EnableSeries : cfg.EnableMovies;
+        var write = cfg.WriteNewTitles && !cfg.UseBatchApi && wanted;
+        var plot = wanted && cfg.FetchPlots && !string.IsNullOrWhiteSpace(cfg.OmdbApiKey); // free: also in batch mode
+        if (!series && !write && !plot)
         {
             return;
         }
@@ -87,6 +92,11 @@ public sealed class NewItemWatcher : IHostedService, IDisposable
             if (series)
             {
                 _newSeries.Add(e.Item.Id);
+            }
+
+            if (plot)
+            {
+                _newPlots.Add(e.Item.Id);
             }
 
             _newTitles |= write;
@@ -105,6 +115,7 @@ public sealed class NewItemWatcher : IHostedService, IDisposable
     {
         var running = _tracker.Snapshot();
         List<Guid> series;
+        List<Guid> plots;
         bool write;
         lock (_lock)
         {
@@ -115,13 +126,31 @@ public sealed class NewItemWatcher : IHostedService, IDisposable
             }
 
             series = _newSeries.ToList();
+            plots = _newPlots.ToList();
             write = _newTitles;
             _newSeries.Clear();
+            _newPlots.Clear();
             _newTitles = false;
         }
 
         try
         {
+            // OMDb plots first: free, and with OverviewMode on they show in Jellyfin at once.
+            foreach (var id in plots)
+            {
+                if (_library.GetItemById(id) is { } item)
+                {
+                    try
+                    {
+                        await _generator.EarlyPlotAsync(item, _stop.Token).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        _logger.LogWarning("Media Insights: {Name}: OMDb plot on arrival failed: {Error}", item.Name, ex.Message);
+                    }
+                }
+            }
+
             if (series.Count > 0)
             {
                 _logger.LogInformation("Media Insights: checking the renewal status of {Count} new series", series.Count);

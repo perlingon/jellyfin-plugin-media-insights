@@ -38,7 +38,9 @@ low. Claude may also write none, if no candidate is good enough.
   are added (a bulk import waits until it is done), new series get a renewal
   check of their own and a generate run writes the new titles. Both can be
   turned off. With the Batch API on, new titles wait for the nightly batch,
-  which costs half.
+  which costs half. OMDb's plots are fetched for new titles right away in either case
+  (free, no Claude), and with *Use as Jellyfin's overview* on they go into the
+  overview at once in English libraries.
 - The Overview tab has a **Run** button for each task, and on a new install a
   **Run now** button that runs the full renewal check and then writes the first
   titles, with progress in the status box.
