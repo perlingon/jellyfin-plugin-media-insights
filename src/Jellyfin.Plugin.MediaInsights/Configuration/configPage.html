@@ -18,8 +18,10 @@
         #MediaInsightsPage details > .mi-reset { float: right; margin-top: -3.4em; }
         #MediaInsightsPage details > .mi-reset + .mi-resetNote { margin: 0 0 1em; }
         #MediaInsightsPage .mi-tagId { margin-left: .5em; padding: .05em .45em; border-radius: .25em; font-size: .8em; background: rgba(128,128,128,.2); }
-        #MediaInsightsPage .mi-reset { float: right; font-size: .75em; font-weight: normal; background: none; border: 1px solid rgba(128,128,128,.4); border-radius: .3em; color: inherit; padding: .25em .7em; cursor: pointer; opacity: .75; }
-        #MediaInsightsPage .mi-reset:hover { opacity: 1; }
+        /* Buttons use Jellyfin's theme classes: "raised button-submit" for the main action of a
+           place (Save, Run now, Change settings), "raised" for the rest; mi-smallBtn only sizes them. */
+        #MediaInsightsPage .mi-smallBtn { width: auto; margin: 0 .6em 0 0; padding: .3em .8em; font-size: .85em; vertical-align: baseline; }
+        #MediaInsightsPage .mi-reset { float: right; margin: 0; font-size: .75em; }
         #MediaInsightsPage .mi-resetNote { color: #00a4dc; margin: -.8em 0 1em; }
         #MediaInsightsPage .mi-group + h3 { border-top: 0; margin-top: 1em; }
         #MediaInsightsPage .mi-lead { margin: -.4em 0 1.2em; }
@@ -425,7 +427,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                         }).join('') + '</table>';
                     var unknown = (s.films.skippedUnknown || 0) + (s.series.skippedUnknown || 0);
                     if (unknown) {
-                        html += '<p style="margin:.8em 0 0"><button is="emby-button" type="button" class="emby-button mi-retryUnknown" style="width:auto;margin:0">Retry unknown titles now</button>' +
+                        html += '<p style="margin:.8em 0 0"><button is="emby-button" type="button" class="raised emby-button mi-retryUnknown mi-smallBtn">Retry unknown titles now</button>' +
                             '<span class="mi-retryNote" style="margin-left:.8em">Little-known titles are retried every 30 days; this retries all ' + unknown + ' on the next run (one Claude call each).</span></p>';
                     }
                     var tags = Object.keys(s.tags || {});
@@ -764,8 +766,8 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
             var startedAt = {};
             function runButton(task, t) {
                 var busy = t.running || (startedAt[task] && Date.now() - startedAt[task] < 10000);
-                return '<button is="emby-button" type="button" class="emby-button mi-run" data-task="' + task + '"' + (busy ? ' disabled' : '') +
-                    ' title="Run this task now" style="width:auto;margin:0 .6em 0 0;padding:.15em .7em;font-size:.85em;vertical-align:baseline">' +
+                return '<button is="emby-button" type="button" class="raised emby-button mi-run mi-smallBtn" data-task="' + task + '"' + (busy ? ' disabled' : '') +
+                    ' title="Run this task now">' +
                     (t.running ? 'Running' : 'Run') + '</button>';
             }
 
@@ -938,7 +940,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
             page.querySelectorAll('#MediaInsightsConfigForm [data-reset]').forEach(function (h) {
                 var b = document.createElement('button');
                 b.type = 'button';
-                b.className = 'mi-reset';
+                b.className = 'raised emby-button mi-reset mi-smallBtn';
                 b.textContent = 'Reset to defaults';
                 if (h.tagName === 'DETAILS') h.querySelector('summary').insertAdjacentElement('afterend', b);
                 else (h.querySelector('h2') || h).appendChild(b);
