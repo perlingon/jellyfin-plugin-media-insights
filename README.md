@@ -174,7 +174,9 @@ stored results are decided again from the sources the last search found,
 without searching.
 
 An order of several seasons at once ("renewed through season 19") confirms every
-season it covers, however long ago it was announced. Results that were "not yet
+season it covers, however long ago it was announced. A source without a date gets the one
+in its URL when the URL has one (".../2025/04/..."), and "renewed through
+season 19" without a first season covers every season up to 19. Results that were "not yet
 confirmed" under older rules are searched again on the next runs (within the
 per-run limit), since earlier searches did not look for such orders.
 The line names the whole order ("Seasons 17–19 confirmed · Estimated early

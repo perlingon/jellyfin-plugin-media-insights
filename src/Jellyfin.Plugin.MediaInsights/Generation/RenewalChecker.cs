@@ -236,7 +236,8 @@ public class RenewalChecker
         }
 
         var webPlanned = Math.Min(webLeft, eligible.Count(p => p.WebDue));
-        status.Count(c => c.WebPlanned = webPlanned);
+        var webLimit = webLeft;
+        status.Count(c => { c.WebPlanned = webPlanned; c.WebLimit = webLimit; });
         status.Phase("checking", 25, revivals ? 80 : 100, eligible.Count);
         foreach (var p in eligible)
         {
@@ -297,11 +298,12 @@ public class RenewalChecker
         _store.WriteState(state);
         status.Report(100);
         _logger.LogInformation(
-            "Media Insights: renewal check done: {Active} of {Count} series active ({Counts}); {Web} web checks, {Waiting} waiting for a later run",
+            "Media Insights: renewal check done: {Active} of {Count} series active ({Counts}); {Web} of {Limit} available web checks used, {Waiting} waiting for a later run",
             eligible.Count,
             series.Count,
             string.Join(", ", counts.Select(c => $"{c.Key} {c.Value}")),
             Math.Max(0, cfg.RenewalWebChecksPerRun) - webLeft,
+            Math.Max(0, cfg.RenewalWebChecksPerRun),
             Math.Max(0, eligible.Count(p => p.WebDue) - (Math.Max(0, cfg.RenewalWebChecksPerRun) - webLeft)));
     }
 
@@ -690,7 +692,7 @@ public class RenewalChecker
         state.LastRevivalSearch = now;
         foreach (var (title, src) in RenewalPrompts.ParseRevivals(resp))
         {
-            if (src.Kind is not ("network" or "trade") || TmdbShow.Date(src.Date) is null || src.Says != "revival")
+            if (src.Kind is not ("network" or "trade") || (TmdbShow.Date(src.Date) ?? RenewalPrompts.DateFromUrl(src.Url)) is null || src.Says != "revival")
             {
                 continue;
             }

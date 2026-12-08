@@ -39,6 +39,9 @@ public class RunSummary
     /// <summary>Renewal: web checks this run will make (due ones, up to the per-run limit).</summary>
     public int WebPlanned { get; set; }
 
+    /// <summary>Renewal: web checks allowed per run (the setting).</summary>
+    public int WebLimit { get; set; }
+
     /// <summary>Renewal: ended series watched for revivals (null: revival watch off).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? Ended { get; set; }

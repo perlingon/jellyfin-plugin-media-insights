@@ -431,6 +431,19 @@ var shortMulti = Site("trade.example", "trade", "renewed", 14, "2025-04-02"); sh
 Check(RenewalRules.FromWeb(new[] { shortMulti }, 17, now, new DateTime(2026, 5, 17)).State == "notConfirmed", "web: an order that ends before the next season doesn't cover it");
 var finalMulti = Site("trade.example", "trade", "final_season", 16, "2025-04-02"); finalMulti.SeasonTo = 19;
 Check(RenewalRules.FromWeb(new[] { finalMulti }, 17, now, new DateTime(2026, 5, 17)).State == "renewed", "web: a multi-season order ending later makes the next season renewed, not final");
+// An order only the URLs date: trades without a date field, one site that names only the last season.
+var urlDated = new List<RenewalSource>
+{
+    new() { Url = "https://trade.example/2025/tv/news/example-show-renewed-four-seasons", Publisher = "Trade A", Kind = "trade", Says = "renewed", Season = 16, SeasonTo = 19 },
+    new() { Url = "https://other-trade.example/2025/04/example-show-renewed-1234/", Publisher = "Trade B", Kind = "trade", Says = "renewed", Season = 16, SeasonTo = 19 },
+    new() { Url = "https://fans.example/article/2025-04-02/example-show-renewed-through-season-19/", Publisher = "Fan site", Date = "2025-04-02", Kind = "other", Says = "renewed", SeasonTo = 19 },
+};
+var urlDatedStatus = RenewalRules.FromWeb(urlDated, 17, now, new DateTime(2026, 5, 17));
+Check(urlDatedStatus is { State: "renewed", Season: 17, SeasonTo: 19 } && urlDatedStatus.SourceDate == "2025-04-01", "web: a trade dated by its URL confirms a multi-season order: " + urlDatedStatus.State + " " + urlDatedStatus.SourceDate);
+Check(RenewalRules.FromWeb(new[] { urlDated[2], new RenewalSource { Url = "https://fans2.example/2025/04/03/x", Publisher = "Fans 2", Kind = "other", Says = "renewed", SeasonTo = 19 } }, 17, now, new DateTime(2026, 5, 17)).State == "renewed", "web: \"renewed through season 19\" without a first season covers the next one");
+Check(RenewalPrompts.DateFromUrl("https://x.example/2025/04/02/y") == new DateTime(2025, 4, 2) && RenewalPrompts.DateFromUrl("https://x.example/a/2025-04-02/") == new DateTime(2025, 4, 2)
+    && RenewalPrompts.DateFromUrl("https://x.example/2025/04/y-1236356360/") == new DateTime(2025, 4, 1) && RenewalPrompts.DateFromUrl("https://x.example/2025/tv/news/y") is null
+    && RenewalPrompts.DateFromUrl("https://x.example/news/y-1236907508/") is null, "dates from URLs");
 var multiStatus = RenewalRules.FromWeb(new[] { multi }, 17, now, new DateTime(2026, 5, 17));
 Check(multiStatus.SeasonTo == 19 && multiStatus.BuildLine() == "Seasons 17–19 confirmed", "line: multi-season order: " + multiStatus.BuildLine());
 var finalMultiStatus = RenewalRules.FromWeb(new[] { finalMulti }, 17, now, new DateTime(2026, 5, 17));

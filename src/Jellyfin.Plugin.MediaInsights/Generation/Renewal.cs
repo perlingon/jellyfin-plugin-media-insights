@@ -19,7 +19,7 @@ public class RenewalStatus
     public const string Revival = "revival";
 
     /// <summary>Raised when the web rules change, so earlier web results are searched again.</summary>
-    public const int CurrentRules = 6; // 4: the whole answer is read after web searches (1.7.1.0); 5: studios count, corroborated sources (1.7.7.0); 6: multi-season orders (1.8.4.0)
+    public const int CurrentRules = 7; // 7: dates from URLs, orders "through season N" (1.8.4.1); 4: the whole answer is read after web searches (1.7.1.0); 5: studios count, corroborated sources (1.7.7.0); 6: multi-season orders (1.8.4.0)
 
     /// <summary>"Not yet confirmed" results decided under older rules than this are searched again (the old search could not see multi-season orders).</summary>
     public const int ResearchNotConfirmedBelow = 6;
@@ -561,14 +561,14 @@ public static class RenewalRules
         var oldest = (lastAired ?? now).AddYears(-2);
         var usable = sources
             .Where(s => !s.Special && s.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-            .Select(s => (Source: s, Date: TmdbShow.Date(s.Date)))
+            .Select(s => (Source: s, Date: TmdbShow.Date(s.Date) ?? RenewalPrompts.DateFromUrl(s.Url)))
             .Where(s => s.Date is not { } d || (d <= now.AddDays(1) && (d >= oldest || s.Source.SeasonTo >= nextSeason)))
             .ToList();
         bool Credible(RenewalSource s) => s.Kind is "network" or "trade" or "production";
         // A multi-season order (seasons 16 to 19) confirms every season in it; it was usually
         // announced well before, so it may be older than the last season's finale.
         bool Yes(RenewalSource s) => s.Says is "renewed" or "final_season"
-            && (s.Season == nextSeason || (s.Season < nextSeason && s.SeasonTo >= nextSeason));
+            && (s.Season == nextSeason || ((s.Season ?? 0) < nextSeason && s.SeasonTo >= nextSeason));
 
         // Dated reports from the broadcaster, the studio or the trade press count on their own.
         var counted = usable.Where(s => Credible(s.Source) && s.Date is not null).ToList();
@@ -630,7 +630,7 @@ public static class RenewalRules
             SourceKind = "web",
             Source = main.Url,
             SourceName = main.Publisher,
-            SourceDate = main.Date,
+            SourceDate = main.Date ?? RenewalPrompts.DateFromUrl(main.Url)?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         };
 
         // The most precise premiere any counted source gives; ties go to the newest source.

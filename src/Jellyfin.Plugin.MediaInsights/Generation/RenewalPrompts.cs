@@ -245,8 +245,36 @@ public static class RenewalPrompts
             {
                 s.Date = d.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
             }
+            else if (DateFromUrl(s.Url) is { } fromUrl)
+            {
+                s.Date = fromUrl.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            }
         }
     }
+
+    /// <summary>
+    /// The date many news sites put in their URLs: ".../2025/04/02/...", ".../2025-04-02/..." or
+    /// ".../2025/04/..." (taken as the 1st). A bare year is too vague and is not used.
+    /// </summary>
+    internal static DateTime? DateFromUrl(string? url)
+    {
+        if (string.IsNullOrEmpty(url))
+        {
+            return null;
+        }
+
+        var m = System.Text.RegularExpressions.Regex.Match(url, @"/((?:19|20)\d\d)[/-](0[1-9]|1[0-2])(?:[/-](0[1-9]|[12]\d|3[01]))?(?=[/-]|$)");
+        if (!m.Success)
+        {
+            return null;
+        }
+
+        var year = int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        var month = int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+        var day = m.Groups[3].Success ? int.Parse(m.Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture) : 1;
+        return day <= DateTime.DaysInMonth(year, month) ? new DateTime(year, month, day, 0, 0, 0, DateTimeKind.Utc) : null;
+    }
+
 
     internal static string NormalizeUrl(string url) =>
         url.Trim().Split('#')[0].Split('?')[0].TrimEnd('/').Replace("://www.", "://", StringComparison.OrdinalIgnoreCase).ToLowerInvariant();
