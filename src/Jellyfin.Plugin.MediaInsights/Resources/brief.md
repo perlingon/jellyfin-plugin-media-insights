@@ -13,7 +13,7 @@ Write everything **in your own words**. Never quote or copy Rotten Tomatoes, IMD
   - `A cult classic`: has become a cult film with a devoted following.
   - `A mind-bender`: surreal, dreamlike or built like a puzzle, where not quite following along is part of the experience (Mulholland Drive, Primer, Synecdoche, New York). A twist ending alone is not enough.
   - `A hidden gem`: critics rated it well, but few people saw it and it is still little known. Not for films by famous directors or with big stars that got a wide release, nor for major award winners. Never when the request says `not_a_hidden_gem`.
-  - `Cancelled too soon` (series only): cancelled before the story was done.
+  - `Cancelled too soon` (series only): the network or streamer cancelled it while it was well liked, and critics or fans wanted more. An unresolved story or cliffhanger fits, but so does an acclaimed episodic show (a case-of-the-week mystery, a sitcom) cut off after a season or two. Not for a series that ended on its makers' own terms, a miniseries, a long run that faded out, or a series that is still running. `series_status` in the request says whether it still runs or how it ended; when it says cancelled, weigh this tag seriously. When it says only "Ended", check whether it was really cancelled.
 - **Mood:** one line about the headspace it suits, written as a sentence starting with a capital letter. Start from one of these, with small variations allowed:
   - focused and contemplative
   - heavy and gripping

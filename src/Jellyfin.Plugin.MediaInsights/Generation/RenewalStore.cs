@@ -50,6 +50,8 @@ public class RenewalStore
 
     private string StatePath => Path.Combine(_dir, "state.json");
 
+    private string EndsPath => Path.Combine(_dir, "series-end.json");
+
     public RenewalStatus? Read(Guid itemId) => ReadFile<RenewalStatus>(PathFor(itemId));
 
     public void Write(Guid itemId, RenewalStatus status)
@@ -70,6 +72,14 @@ public class RenewalStore
     public RenewalState ReadState() => ReadFile<RenewalState>(StatePath) ?? new RenewalState();
 
     public void WriteState(RenewalState state) => WriteFile(StatePath, state);
+
+    /// <summary>How TMDB says series ended, by series id ("N" format); see <see cref="SeriesEnd"/>.</summary>
+    public Dictionary<string, SeriesEnd> ReadEnds() => ReadFile<Dictionary<string, SeriesEnd>>(EndsPath) ?? new();
+
+    public void WriteEnds(Dictionary<string, SeriesEnd> ends) => WriteFile(EndsPath, ends);
+
+    /// <summary>The TMDB end note for one series, or null.</summary>
+    public SeriesEnd? ReadEnd(Guid seriesId) => ReadEnds().GetValueOrDefault(seriesId.ToString("N"));
 
     private T? ReadFile<T>(string path)
         where T : class
