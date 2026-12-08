@@ -429,8 +429,8 @@ public static class RenewalRules
         var yes = counted.Where(s => s.Source.Says is "renewed" or "final_season" && s.Source.Season == nextSeason).ToList();
         var no = counted.Where(s => s.Source.Says == "cancelled" && (s.Source.Season is null || s.Source.Season == lastSeason || s.Source.Season == nextSeason)).ToList();
 
-        // Not a conflict but a sequence: a pickup elsewhere well after a cancellation (Community
-        // on Yahoo), or a cancellation well after a renewal. Only overlapping reports conflict.
+        // Not a conflict but a sequence: a pickup by another network well after a
+        // cancellation, or a cancellation well after a renewal. Only overlapping reports conflict.
         if (yes.Count > 0 && no.Count > 0)
         {
             var gap = TimeSpan.FromDays(7);
@@ -520,9 +520,8 @@ public static class RenewalRules
 
     /// <summary>
     /// Estimate the premiere month of <paramref name="season"/> from earlier premieres: shows
-    /// with several seasons a year come back in the same slot a year later (Taskmaster: spring
-    /// and autumn), the rest keep their rhythm in whole years (House of the Dragon every two
-    /// years in June). With only a year announced, that year keeps the usual month.
+    /// with several seasons a year come back in the same slot a year later (spring and autumn
+    /// series), the rest keep their rhythm in whole years (e.g. every two years in June). With only a year announced, that year keeps the usual month.
     /// Returns "yyyy-MM", or null with fewer than two dated seasons.
     /// </summary>
     public static string? Estimate(IReadOnlyList<(int Number, DateTime Premiere)> premieres, int season, DateTime now, int? announcedYear = null)

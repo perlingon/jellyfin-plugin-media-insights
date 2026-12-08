@@ -99,9 +99,9 @@ something to show.
   "premiere": "2028-06",
   "premiereLevel": "estimated",
   "production": "Filming 2027",
-  "productionSource": "https://gulfnews.com/...",
-  "source": "https://gulfnews.com/...",
-  "sourceName": "Gulf News",
+  "productionSource": "https://example.com/...",
+  "source": "https://example.com/...",
+  "sourceName": "Example News",
   "sourceKind": "web",
   "sourceDate": "2026-08-10",
   "lastAired": "2026-08-09T00:00:00",
@@ -130,8 +130,8 @@ something to show.
 - `line` is left out when nothing should be shown: "not yet confirmed" is
   hidden while a season is airing and a set number of months after the finale
   (default 6). Lines: "Season 13 confirmed · Premieres 12 Jan 2027", "Season 9
-  not yet confirmed", "Cancelled after season 2", "Revival confirmed · Frasier
-  (2023) · Premieres 12 Oct 2023".
+  not yet confirmed", "Cancelled after season 2", "Revival confirmed · Example Show (2027) ·
+  Premieres 12 Oct 2027".
 
 How it decides: series still running, or with an episode in the last 12
 months, are read on TMDB (needs the TMDb key). Ended series, cancelled ones
