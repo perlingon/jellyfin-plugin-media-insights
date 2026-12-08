@@ -610,9 +610,30 @@ public class InsightsGenerator
     public static List<TriviaItem> Candidates(PreparedTitle p, PluginConfiguration cfg) =>
         Trivia.Select(p.Raw ?? new(), cfg, p.Directors, p.Cast, p.Crew);
 
+    /// <summary>
+    /// True when a rewrite came back "unknown" for a title that already has texts,
+    /// so the earlier texts should be kept rather than replaced with nothing.
+    /// </summary>
+    internal static bool KeepsEarlierTexts(Insights? earlier, Insights result) =>
+        result.Skip == "unknown"
+        && earlier is { Skip: null }
+        && (!string.IsNullOrWhiteSpace(earlier.Consensus) || !string.IsNullOrWhiteSpace(earlier.ConsensusShort));
+
     /// <summary>Store what Claude wrote for a prepared title.</summary>
     public Insights Save(BaseItem item, PreparedTitle p, Insights result, PluginConfiguration cfg)
     {
+        var earlier = _store.Read(item);
+        if (KeepsEarlierTexts(earlier, result))
+        {
+            // A rewrite (e.g. after a format change) that comes back "unknown" would
+            // replace good texts with nothing. Keep them, marked as current so the
+            // title isn't rewritten again on every run.
+            earlier!.Version = Insights.CurrentVersion(item is Series);
+            _store.Write(item, earlier, cfg.WriteToNfo);
+            _logger.LogInformation("{Name}: rewrite came back unknown; earlier texts kept", p.Name);
+            return earlier;
+        }
+
         result.TriviaSource = result.Trivia.Count > 0 && p.Raw is { Count: > 0 } ? p.ArticleUrl : null;
         result.Version = Insights.CurrentVersion(item is Series);
         if (result.Skip == "negative")
