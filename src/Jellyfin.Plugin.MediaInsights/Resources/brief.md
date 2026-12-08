@@ -49,10 +49,10 @@ What makes a good trivia:
 - It surprises: you couldn't have guessed it. Numbers, budgets, release dates, box office and lists of who auditioned don't count.
 - It has a person or a small story in it, not just a fact.
 - It is about the film itself. Skip trivia that is mostly about events outside the film (premieres, fans, the cast's private lives, marketing), however moving or popular.
-- The three together cover different things, e.g. one on design, one on a line or scene, one on how something was made.
+- Together they cover different things, e.g. one on design, one on a line or scene, one on how something was made.
 
 Selection rules (the code already enforces the hard ones; follow them anyway):
-- At most 3 trivia.
+- At most `max_trivia` trivia (from the request; 3 when it is missing).
 - Candidates are sorted by kind (hidden details and themes first, off-screen stories last). Use that as the starting order, then move these up:
   - things you can see or hear in the film itself (a design choice, a costume, a look, how something on screen was done), e.g. "In the 1984 film every Harkonnen had red hair; here they are all bald."
   - filmmaking innovations and clever technical solutions (cameras, effects, sound, makeup, sets).
@@ -69,10 +69,10 @@ Selection rules (the code already enforces the hard ones; follow them anyway):
 - Skip items that are only about mistakes/goofs, minor crew trivia, or that need the film fresh in mind to make sense.
 - Never add trivia that isn't in the candidates. You may combine two candidates into one trivia when together they make the point (e.g. a fact plus the release date that gives it weight).
 
-How many (0–3):
+How many (0 to `max_trivia`):
 - Each trivia must pass a bar on its own: it is about the film itself AND it either changes how you see the film or genuinely surprises. A trivia that only fills a slot fails.
-- Take as many as pass, up to 3. One great trivia beats three ordinary ones. Zero is a normal outcome, especially for films with few candidates.
-- Never lower the bar to reach three, and never pick something weak just because the list is short.
+- Take as many as pass, up to `max_trivia`. One great trivia beats three ordinary ones. Zero is a normal outcome, especially for films with few candidates.
+- Never lower the bar to reach the maximum, and never pick something weak just because the list is short.
 - Typical fails: an actor's last or first film, release dates, who dated whom, dubbing credits, the source novel's other books, the director's other films, links to other movies with no visible connection.
 
 ## Awards

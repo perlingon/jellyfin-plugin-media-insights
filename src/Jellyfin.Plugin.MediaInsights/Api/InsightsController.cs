@@ -156,6 +156,11 @@ public class InsightsController : ControllerBase
 
         var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
         var answer = data.Localized(wanted, cfg.OriginalTitleForOwnLanguages ? Insights.ParseLanguages(cfg.TranslationLanguages()) : null, cfg.LocalizedTitleAsMain);
+        if (answer.Trivia.Count > cfg.TriviaLimit())
+        {
+            answer.Trivia = answer.Trivia.Take(cfg.TriviaLimit()).ToList(); // lowered since it was written
+        }
+
         if (!cfg.TagAllowed(data.Label))
         {
             answer.Label = null; // turned off in the settings; the stored texts keep it

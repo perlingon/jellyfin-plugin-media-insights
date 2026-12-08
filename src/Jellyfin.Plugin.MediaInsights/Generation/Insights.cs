@@ -272,7 +272,7 @@ public class Insights
     [JsonPropertyName("triviaSource")]
     public string? TriviaSource { get; set; }
 
-    /// <summary>0-3 trivia items, at most 40 words each.</summary>
+    /// <summary>A few trivia items (TriviaMaxItems, default 3), at most TriviaMaxWords words each.</summary>
     [JsonPropertyName("trivia")]
     public List<string> Trivia { get; set; } = new();
 

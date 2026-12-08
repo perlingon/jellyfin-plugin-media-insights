@@ -204,12 +204,24 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Web UI: show the awards line.</summary>
     public bool WebShowAwards { get; set; } = true;
 
+    /// <summary>Web UI: show the consensus (and its headline).</summary>
+    public bool WebShowConsensus { get; set; } = true;
+
+    /// <summary>Web UI: where awards show: "line" (own line after the heads-up) or "trivia" (last trivia item).</summary>
+    public string AwardsPlacement { get; set; } = "line";
+
     /// <summary>Web UI: show the renewal line on show pages.</summary>
     public bool WebShowRenewal { get; set; } = true;
 
     public int TriviaCandidates { get; set; } = 40;
 
     public int TriviaMaxWords { get; set; } = 40;
+
+    /// <summary>Most trivia items kept per title (1-10). Fewer pass the quality bar on many titles.</summary>
+    public int TriviaMaxItems { get; set; } = 3;
+
+    /// <summary><see cref="TriviaMaxItems"/> kept within 1-10.</summary>
+    public int TriviaLimit() => Math.Clamp(TriviaMaxItems, 1, 10);
 
     public int TriviaMaxSourceWords { get; set; } = 150;
 

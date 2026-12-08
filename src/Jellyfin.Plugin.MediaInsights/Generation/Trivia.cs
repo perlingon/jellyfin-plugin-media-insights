@@ -107,7 +107,7 @@ public static partial class Trivia
     }
 
     /// <summary>
-    /// Code-side selection rules; Claude picks the final 0-3 from these.
+    /// Code-side selection rules; Claude picks the final few (TriviaMaxItems) from these.
     /// Scored by kind; director trivia is flagged for Claude to judge; cast by
     /// surname; long items dropped; the article order breaks ties.
     /// </summary>
@@ -156,6 +156,6 @@ public static partial class Trivia
     public static List<string> CheckFinal(IEnumerable<string> trivia, PluginConfiguration cfg) =>
         trivia.Select(t => t.Trim())
             .Where(t => t.Length > 0 && WordCount(t) <= cfg.TriviaMaxWords)
-            .Take(3)
+            .Take(cfg.TriviaLimit())
             .ToList();
 }

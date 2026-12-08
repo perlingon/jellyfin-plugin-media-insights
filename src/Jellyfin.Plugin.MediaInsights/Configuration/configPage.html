@@ -16,6 +16,10 @@
         #MediaInsightsPage .mi-parent > .checkboxContainer > .emby-checkbox-label, #MediaInsightsPage .mi-parent > .mi-listLabel { font-size: 1.15em; font-weight: 600; }
         #MediaInsightsPage .mi-parent > .mi-listLabel { margin-top: 0; }
         #MediaInsightsPage .mi-listIntro { margin: 1.5em 0 .3em; }
+        #MediaInsightsPage .mi-insight { margin-top: 1.6em; }
+        #MediaInsightsPage .mi-insight > .emby-checkbox-label { font-weight: 600; }
+        #MediaInsightsPage .mi-typesLabel { margin-top: 2em; }
+        #MediaInsightsPage .mi-web { margin-bottom: .8em; }
         #MediaInsightsPage .mi-sub > .mi-reset { float: right; }
         #MediaInsightsPage details > .mi-reset { float: right; margin-top: -3.4em; }
         #MediaInsightsPage details > .mi-reset + .mi-resetNote { margin: 0 0 1em; }
@@ -139,8 +143,102 @@
                     <div class="fieldDescription checkboxFieldDescription">Lets the insights survive a reinstall and lets other tools read them. The plugin always keeps its own copy too.</div>
                 </div>
 
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label"><input id="FetchPlots" type="checkbox" is="emby-checkbox" /><span>Add short and long plot summaries</span></label>
+                <div class="checkboxListLabel mi-listLabel mi-typesLabel">What to write</div>
+                <div id="MediaInsightsFtMissing" class="fieldDescription" style="display:none;color:#ff9800;">The web UI options need the <a is="emby-linkbutton" class="button-link" href="https://github.com/IAmParadox27/jellyfin-plugin-file-transformation" target="_blank">File Transformation</a> plugin, which is not installed or not loaded. Install it from the plugin catalog and restart Jellyfin.</div>
+                <div class="checkboxContainer checkboxContainer-withDescription mi-insight">
+                    <label class="emby-checkbox-label"><input id="WriteConsensus" type="checkbox" is="emby-checkbox" /><span>Consensus</span></label>
+                    <div class="fieldDescription checkboxFieldDescription">A short critics' consensus, with a longer version behind "More", and a headline when one clearly fits.</div>
+                </div>
+                <div class="mi-sub" data-show-if="WriteConsensus">
+                    <div class="checkboxContainer mi-web"><label class="emby-checkbox-label"><input id="WebShowConsensus" type="checkbox" is="emby-checkbox" /><span>Show in the web UI</span></label></div>
+                    <p class="fieldDescription mi-listIntro">A headline replaces "The quick take" above the consensus when one clearly fits; most titles get none. Turning one off hides it but keeps it stored, so turning it back on restores it.</p>
+                    <div class="checkboxListLabel mi-listLabel">Consensus headlines that may be used</div>
+                    <div class="checkboxList paperList checkboxList-paperList mi-list">
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label"><input id="HeadlineModernClassic" data-headline="Classic" data-name="A modern classic" type="checkbox" is="emby-checkbox" /><span>A modern classic <span class="mi-tagId">Classic</span></span></label>
+                        <div class="fieldDescription checkboxFieldDescription"><p>Rare. Near-unanimous acclaim on release, and still counted among the best of its year or genre about ten years later.</p><p>Great reviews alone are not enough, and never for recent titles.</p></div>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label"><input id="HeadlineFineWine" data-headline="Reappraised" data-name="Aged like fine wine" type="checkbox" is="emby-checkbox" /><span>Aged like fine wine <span class="mi-tagId">Reappraised</span></span></label>
+                        <div class="fieldDescription checkboxFieldDescription">Panned or ignored at release, but has since found an audience or been re-evaluated.</div>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label"><input id="HeadlineCultClassic" data-headline="Cult" data-name="A cult classic" type="checkbox" is="emby-checkbox" /><span>A cult classic <span class="mi-tagId">Cult</span></span></label>
+                        <div class="fieldDescription checkboxFieldDescription">Has become a cult film with a devoted following.</div>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label"><input id="HeadlineMindBender" data-headline="Mindbender" data-name="A mind-bender" type="checkbox" is="emby-checkbox" /><span>A mind-bender <span class="mi-tagId">Mindbender</span></span></label>
+                        <div class="fieldDescription checkboxFieldDescription">Surreal, dreamlike or built like a puzzle, where not quite following along is part of the experience. A twist ending alone is not enough. Wins when several headlines fit.</div>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label"><input id="HeadlineHiddenGem" data-headline="Underseen" data-name="A hidden gem" type="checkbox" is="emby-checkbox" /><span>A hidden gem <span class="mi-tagId">Underseen</span></span></label>
+                        <div class="fieldDescription checkboxFieldDescription">Critics rated it well, but few saw it. Not for famous directors, big stars with a wide release, or major award winners.</div>
+                    </div>
+                    <div class="mi-sub" data-show-if="HeadlineHiddenGem">
+                        <div class="inputContainer" data-needs="TmdbApiKey">
+                            <label class="inputLabel inputLabelUnfocused" for="HiddenGemMaxTmdbVotes">Only below this many TMDb votes</label>
+                            <input id="HiddenGemMaxTmdbVotes" type="number" min="0" step="1" is="emby-input" />
+                            <div class="fieldDescription">Keeps the headline for titles few people have seen. TMDb has far fewer votes than IMDb; 300 is roughly 25,000 on IMDb. 0 means no limit. Default 300. <span class="mi-needs">Needs the TMDb key under API keys.</span></div>
+                        </div>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription" data-needs="TmdbApiKey">
+                        <label class="emby-checkbox-label"><input id="HeadlineCancelledTooSoon" data-headline="Cut-short" data-name="Cancelled too soon" type="checkbox" is="emby-checkbox" /><span>Cancelled too soon <span class="mi-tagId">Cut-short</span></span></label>
+                        <div class="fieldDescription checkboxFieldDescription"><p>Shows only. Cancelled while well liked, with critics or fans wanting more: an unresolved story, or an acclaimed show cut off after a season or two. Not for shows that ended on their makers' terms.</p><p>Needs the renewal check, which tells it how a show ended. <span class="mi-needs">Needs the TMDb key under API keys.</span></p></div>
+                    </div>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription" style="margin-top:1em">
+                        <label class="emby-checkbox-label"><input id="HeadlineAsTag" type="checkbox" is="emby-checkbox" /><span>Add the consensus headline as a Jellyfin tag</span></label>
+                        <div class="fieldDescription checkboxFieldDescription"><p>Adds the headline's one-word ID (shown after each name above, such as Cult) as a Jellyfin tag (also in the .nfo when that is on), so other plugins can build collections from it. The ID stays the same if the wording changes.</p><p>Tags you set yourself are never touched. Applied on the next run.</p></div>
+                    </div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription mi-insight">
+                    <label class="emby-checkbox-label"><input id="WriteMood" type="checkbox" is="emby-checkbox" /><span>Mood line</span></label>
+                    <div class="fieldDescription checkboxFieldDescription">One line on the feel of the title, such as "Tense, cold and quietly funny".</div>
+                </div>
+                <div class="mi-sub" data-show-if="WriteMood">
+                    <div class="checkboxContainer mi-web"><label class="emby-checkbox-label"><input id="WebShowMood" type="checkbox" is="emby-checkbox" /><span>Show in the web UI</span></label></div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription mi-insight">
+                    <label class="emby-checkbox-label"><input id="WriteHeadsUp" type="checkbox" is="emby-checkbox" /><span>Heads-up</span></label>
+                    <div class="fieldDescription checkboxFieldDescription">A warning when the tone or content could surprise, such as graphic violence in a film sold as a comedy. Most titles get none.</div>
+                </div>
+                <div class="mi-sub" data-show-if="WriteHeadsUp">
+                    <div class="checkboxContainer mi-web"><label class="emby-checkbox-label"><input id="WebShowHeadsUp" type="checkbox" is="emby-checkbox" /><span>Show in the web UI</span></label></div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription mi-insight">
+                    <label class="emby-checkbox-label"><input id="FetchWikipediaTrivia" type="checkbox" is="emby-checkbox" /><span>Trivia</span></label>
+                    <div class="fieldDescription checkboxFieldDescription">A few items from the production, music and similar sections of the title's English Wikipedia article (CC BY-SA). Claude only keeps items that pass the quality bar.</div>
+                </div>
+                <div class="mi-sub" data-show-if="FetchWikipediaTrivia">
+                    <div class="checkboxContainer mi-web"><label class="emby-checkbox-label"><input id="WebShowTrivia" type="checkbox" is="emby-checkbox" /><span>Show in the web UI</span></label></div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="TriviaMaxWords">Max words per trivia item</label>
+                        <input id="TriviaMaxWords" type="number" step="1" min="10" is="emby-input" />
+                        <div class="fieldDescription">Longer items are shortened. Default 40.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="TriviaMaxItems">Max trivia items per title</label>
+                        <input id="TriviaMaxItems" type="number" step="1" min="1" max="10" is="emby-input" />
+                        <div class="fieldDescription">Claude keeps only items that pass the quality bar, so many titles get fewer. Lowering it applies at once; raising it applies to titles written after the change. Default 3.</div>
+                    </div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription mi-insight">
+                    <label class="emby-checkbox-label"><input id="FetchWikidataAwards" type="checkbox" is="emby-checkbox" /><span>Awards</span></label>
+                    <div class="fieldDescription checkboxFieldDescription">One line on major wins and nominations, from Wikidata.</div>
+                </div>
+                <div class="mi-sub" data-show-if="FetchWikidataAwards">
+                    <div class="checkboxContainer mi-web"><label class="emby-checkbox-label"><input id="WebShowAwards" type="checkbox" is="emby-checkbox" /><span>Show in the web UI</span></label></div>
+                    <div class="selectContainer" data-show-if="WebShowAwards">
+                        <label class="selectLabel" for="AwardsPlacement">Where awards show</label>
+                        <select id="AwardsPlacement" is="emby-select">
+                            <option value="line">As their own line, after the heads-up</option>
+                            <option value="trivia">As the last trivia item</option>
+                        </select>
+                        <div class="fieldDescription">In the web UI. Apps using the API place awards themselves.</div>
+                    </div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription mi-insight">
+                    <label class="emby-checkbox-label"><input id="FetchPlots" type="checkbox" is="emby-checkbox" /><span>Plot summaries</span></label>
                     <div class="fieldDescription checkboxFieldDescription">From OMDb, using the key below. When OMDb has no plot for a title, Claude writes one without spoilers. Titles written earlier get them in later runs.</div>
                 </div>
                 <div class="mi-sub" data-show-if="FetchPlots">
@@ -160,60 +258,6 @@
                     </div>
                 </div>
 
-                <p class="fieldDescription mi-listIntro">A headline replaces "The quick take" above the consensus when one clearly fits; most titles get none. Turning one off hides it but keeps it stored, so turning it back on restores it.</p>
-                <div class="checkboxListLabel mi-listLabel">Consensus headlines that may be used</div>
-                <div class="checkboxList paperList checkboxList-paperList mi-list">
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label"><input id="HeadlineModernClassic" data-headline="Classic" data-name="A modern classic" type="checkbox" is="emby-checkbox" /><span>A modern classic <span class="mi-tagId">Classic</span></span></label>
-                    <div class="fieldDescription checkboxFieldDescription"><p>Rare. Near-unanimous acclaim on release, and still counted among the best of its year or genre about ten years later.</p><p>Great reviews alone are not enough, and never for recent titles.</p></div>
-                </div>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label"><input id="HeadlineFineWine" data-headline="Reappraised" data-name="Aged like fine wine" type="checkbox" is="emby-checkbox" /><span>Aged like fine wine <span class="mi-tagId">Reappraised</span></span></label>
-                    <div class="fieldDescription checkboxFieldDescription">Panned or ignored at release, but has since found an audience or been re-evaluated.</div>
-                </div>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label"><input id="HeadlineCultClassic" data-headline="Cult" data-name="A cult classic" type="checkbox" is="emby-checkbox" /><span>A cult classic <span class="mi-tagId">Cult</span></span></label>
-                    <div class="fieldDescription checkboxFieldDescription">Has become a cult film with a devoted following.</div>
-                </div>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label"><input id="HeadlineMindBender" data-headline="Mindbender" data-name="A mind-bender" type="checkbox" is="emby-checkbox" /><span>A mind-bender <span class="mi-tagId">Mindbender</span></span></label>
-                    <div class="fieldDescription checkboxFieldDescription">Surreal, dreamlike or built like a puzzle, where not quite following along is part of the experience. A twist ending alone is not enough. Wins when several headlines fit.</div>
-                </div>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label"><input id="HeadlineHiddenGem" data-headline="Underseen" data-name="A hidden gem" type="checkbox" is="emby-checkbox" /><span>A hidden gem <span class="mi-tagId">Underseen</span></span></label>
-                    <div class="fieldDescription checkboxFieldDescription">Critics rated it well, but few saw it. Not for famous directors, big stars with a wide release, or major award winners.</div>
-                </div>
-                <div class="mi-sub" data-show-if="HeadlineHiddenGem">
-                    <div class="inputContainer" data-needs="TmdbApiKey">
-                        <label class="inputLabel inputLabelUnfocused" for="HiddenGemMaxTmdbVotes">Only below this many TMDb votes</label>
-                        <input id="HiddenGemMaxTmdbVotes" type="number" min="0" step="1" is="emby-input" />
-                        <div class="fieldDescription">Keeps the headline for titles few people have seen. TMDb has far fewer votes than IMDb; 300 is roughly 25,000 on IMDb. 0 means no limit. Default 300. <span class="mi-needs">Needs the TMDb key under API keys.</span></div>
-                    </div>
-                </div>
-                <div class="checkboxContainer checkboxContainer-withDescription" data-needs="TmdbApiKey">
-                    <label class="emby-checkbox-label"><input id="HeadlineCancelledTooSoon" data-headline="Cut-short" data-name="Cancelled too soon" type="checkbox" is="emby-checkbox" /><span>Cancelled too soon <span class="mi-tagId">Cut-short</span></span></label>
-                    <div class="fieldDescription checkboxFieldDescription"><p>Shows only. Cancelled while well liked, with critics or fans wanting more: an unresolved story, or an acclaimed show cut off after a season or two. Not for shows that ended on their makers' terms.</p><p>Needs the renewal check, which tells it how a show ended. <span class="mi-needs">Needs the TMDb key under API keys.</span></p></div>
-                </div>
-                </div>
-                <div class="checkboxContainer checkboxContainer-withDescription" style="margin-top:1em">
-                    <label class="emby-checkbox-label"><input id="HeadlineAsTag" type="checkbox" is="emby-checkbox" /><span>Add the consensus headline as a Jellyfin tag</span></label>
-                    <div class="fieldDescription checkboxFieldDescription"><p>Adds the headline's one-word ID (shown after each name above, such as Cult) as a Jellyfin tag (also in the .nfo when that is on), so other plugins can build collections from it. The ID stays the same if the wording changes.</p><p>Tags you set yourself are never touched. Applied on the next run.</p></div>
-                </div>
-                <div class="checkboxContainer checkboxContainer-withDescription" style="margin-top:1.5em">
-                    <label class="emby-checkbox-label"><input id="FetchWikipediaTrivia" type="checkbox" is="emby-checkbox" /><span>Draw trivia from Wikipedia</span></label>
-                    <div class="fieldDescription checkboxFieldDescription">From the production, music and similar sections of the title's English Wikipedia article (CC BY-SA). Claude picks 0 to 3 items that pass the quality bar.</div>
-                </div>
-                <div class="mi-sub" data-show-if="FetchWikipediaTrivia">
-                    <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="TriviaMaxWords">Max words per trivia item</label>
-                        <input id="TriviaMaxWords" type="number" step="1" min="10" is="emby-input" />
-                        <div class="fieldDescription">Longer items are shortened. Default 40.</div>
-                    </div>
-                </div>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label"><input id="FetchWikidataAwards" type="checkbox" is="emby-checkbox" /><span>Fetch awards from Wikidata</span></label>
-                    <div class="fieldDescription checkboxFieldDescription">Major wins and nominations, shown as the last trivia item.</div>
-                </div>
                 </div>
 
                 <div class="mi-parent">
@@ -224,6 +268,7 @@
                 </div>
                 </div>
                 <div class="mi-sub" data-show-if="EnableRenewalCheck" data-reset>
+                    <div class="checkboxContainer mi-web"><label class="emby-checkbox-label"><input id="WebShowRenewal" type="checkbox" is="emby-checkbox" /><span>Show the renewal line in the web UI</span></label></div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label"><input id="CheckNewSeries" type="checkbox" is="emby-checkbox" /><span>Check new shows when they are added</span></label>
                         <div class="fieldDescription checkboxFieldDescription">About 10 minutes after shows are added, counted within the web checks per run. A large import is handled once it finishes.</div>
@@ -255,37 +300,6 @@
 
                 <div class="mi-parent">
                 <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label"><input id="ShowInWebUi" type="checkbox" is="emby-checkbox" /><span>Show insights on detail pages in the web UI</span></label>
-                    <div class="fieldDescription checkboxFieldDescription">Needs the <a is="emby-linkbutton" class="button-link" href="https://github.com/IAmParadox27/jellyfin-plugin-file-transformation" target="_blank">File Transformation</a> plugin. Reload the web page after changing this.</div>
-                    <div id="MediaInsightsFtMissing" class="fieldDescription checkboxFieldDescription" style="display:none;color:#ff9800;">File Transformation is not installed or not loaded, so this setting is unavailable. Install it from the plugin catalog and restart Jellyfin.</div>
-                </div>
-                </div>
-                <div class="mi-sub" data-show-if="ShowInWebUi">
-                    <div class="checkboxListLabel mi-listLabel">Show on detail pages</div>
-                    <div class="checkboxList paperList checkboxList-paperList mi-list">
-                        <label><input id="WebShowMood" type="checkbox" is="emby-checkbox" /><span>Mood line</span></label>
-                        <label><input id="WebShowHeadsUp" type="checkbox" is="emby-checkbox" /><span>Heads-up</span></label>
-                        <label><input id="WebShowTrivia" type="checkbox" is="emby-checkbox" /><span>Trivia</span></label>
-                        <label><input id="WebShowAwards" type="checkbox" is="emby-checkbox" /><span>Awards</span></label>
-                        <label><input id="WebShowRenewal" type="checkbox" is="emby-checkbox" /><span>Renewal line on show pages</span></label>
-                    </div>
-                    <div class="fieldDescription">The consensus always shows.</div>
-                </div>
-
-                <details class="mi-box">
-                    <summary>Use in other apps (API)</summary>
-                    <p class="fieldDescription">The insights are served by the API, so any Jellyfin client can read them for a film or show. Episodes and seasons return their show. The request needs a signed-in user's token or an API key (Dashboard &gt; API Keys), and users only get titles they have access to.</p>
-                    <pre style="white-space:pre-wrap;font-size:.85em;opacity:.85;">GET /MediaInsights/Items/{itemId}
-Authorization: MediaBrowser Token="&lt;token&gt;"
-
-curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
-  https://your-server/MediaInsights/Items/{itemId}</pre>
-                    <p class="fieldDescription">The JSON has title, akaTitle, year, tagline, consensusLabel, headlineId, consensus, consensusShort, plotShort, plotLong, mood, headsup, awards, trivia (a list), triviaSource (the Wikipedia article, to credit under CC BY-SA), renewal (shows), language, model and generated. A 404 means nothing has been written for that title yet.</p>
-                    <p class="fieldDescription">Language: the one the app asks for (<code>?language=sv</code>), else the one the browser or app sends, else the library's metadata language, else English.</p>
-                </details>
-
-                <div class="mi-parent">
-                <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="UseTranslations" type="checkbox" is="emby-checkbox" /><span>Translate into other languages</span></label>
                     <div class="fieldDescription checkboxFieldDescription">Everything is written in English unless this is on. Turning it off keeps the settings below for later.</div>
                 </div>
@@ -310,6 +324,18 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                         <div class="fieldDescription checkboxFieldDescription">Headings and labels such as "More" in the languages used on this server, instead of English. Each language costs one small Claude request, made once. <span id="MediaInsightsUiLanguages"></span></div>
                     </div>
                 </div>
+
+                <details class="mi-box">
+                    <summary>Use in other apps (API)</summary>
+                    <p class="fieldDescription">The insights are served by the API, so any Jellyfin client can read them for a film or show. Episodes and seasons return their show. The request needs a signed-in user's token or an API key (Dashboard &gt; API Keys), and users only get titles they have access to.</p>
+                    <pre style="white-space:pre-wrap;font-size:.85em;opacity:.85;">GET /MediaInsights/Items/{itemId}
+Authorization: MediaBrowser Token="&lt;token&gt;"
+
+curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
+  https://your-server/MediaInsights/Items/{itemId}</pre>
+                    <p class="fieldDescription">The JSON has title, akaTitle, year, tagline, consensusLabel, headlineId, consensus, consensusShort, plotShort, plotLong, mood, headsup, awards, trivia (a list), triviaSource (the Wikipedia article, to credit under CC BY-SA), renewal (shows), language, model and generated. A 404 means nothing has been written for that title yet.</p>
+                    <p class="fieldDescription">Language: the one the app asks for (<code>?language=sv</code>), else the one the browser or app sends, else the library's metadata language, else English.</p>
+                </details>
 
                 <div style="margin-top:2em">
                     <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>Save</span></button>
@@ -824,10 +850,10 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
     <script type="text/javascript">
         (function () {
             var pluginId = '6f0c3a1e-8d2b-4b7a-9c55-2e4f1d7a9b31';
-            var text = ['ApiKey', 'Model', 'Effort', 'Languages', 'TmdbApiKey', 'OmdbApiKey', 'OverviewMode', 'PriceOverrides'];
-            var numbers = ['HideNotConfirmedMonths', 'RenewalWebChecksPerRun', 'RenewalMaxSearches', 'MonthlyCostCapUsd', 'TitlesPerRun', 'HiddenGemMaxTmdbVotes', 'TriviaMaxWords'];
-            var checks = ['UseTranslations', 'EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'ShowInWebUi', 'TranslateUi', 'UseBatchApi', 'FetchPlots', 'EnableRenewalCheck', 'RevivalWatch', 'WriteSeriesStatus', 'CheckNewSeries', 'WriteNewTitles',
-                'HeadlineAsTag', 'WebShowMood', 'WebShowHeadsUp', 'WebShowTrivia', 'WebShowAwards', 'WebShowRenewal'];
+            var text = ['ApiKey', 'Model', 'Effort', 'Languages', 'TmdbApiKey', 'OmdbApiKey', 'OverviewMode', 'AwardsPlacement', 'PriceOverrides'];
+            var numbers = ['HideNotConfirmedMonths', 'RenewalWebChecksPerRun', 'RenewalMaxSearches', 'MonthlyCostCapUsd', 'TitlesPerRun', 'HiddenGemMaxTmdbVotes', 'TriviaMaxWords', 'TriviaMaxItems'];
+            var checks = ['UseTranslations', 'EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'WriteConsensus', 'WriteMood', 'WriteHeadsUp', 'TranslateUi', 'UseBatchApi', 'FetchPlots', 'EnableRenewalCheck', 'RevivalWatch', 'WriteSeriesStatus', 'CheckNewSeries', 'WriteNewTitles',
+                'HeadlineAsTag', 'WebShowConsensus', 'WebShowMood', 'WebShowHeadsUp', 'WebShowTrivia', 'WebShowAwards', 'WebShowRenewal'];
             var page = document.querySelector('#MediaInsightsPage');
 
             page.addEventListener('pageshow', function () {
@@ -875,8 +901,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     fetch(ApiClient.getUrl('MediaInsights/web/config'), { headers: { Authorization: 'MediaBrowser Token="' + ApiClient.accessToken() + '"' } })
                         .then(function (r) { return r.json(); })
                         .then(function (s) {
-                            var box = page.querySelector('#ShowInWebUi');
-                            box.disabled = !s.fileTransformation;
+                            page.querySelectorAll('.mi-web input').forEach(function (box) { box.disabled = !s.fileTransformation; });
                             page.querySelector('#MediaInsightsFtMissing').style.display = s.fileTransformation ? 'none' : 'block';
                         })
                         .catch(function () { });
@@ -1018,6 +1043,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                 TitlesPerRun: wholeNumber(1),
                 HiddenGemMaxTmdbVotes: wholeNumber(0),
                 TriviaMaxWords: wholeNumber(10),
+                TriviaMaxItems: wholeNumber(1, 10),
                 RenewalWebChecksPerRun: wholeNumber(0),
                 RenewalMaxSearches: wholeNumber(1, 5),
                 HideNotConfirmedMonths: wholeNumber(0),
@@ -1070,6 +1096,9 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     text.forEach(function (k) { config[k] = page.querySelector('#' + k).value; });
                     numbers.forEach(function (k) { config[k] = parseFloat(page.querySelector('#' + k).value); });
                     checks.forEach(function (k) { config[k] = page.querySelector('#' + k).checked; });
+                    // The script is added to the web UI while any part is shown there.
+                    config.ShowInWebUi = ['WebShowConsensus', 'WebShowMood', 'WebShowHeadsUp', 'WebShowTrivia', 'WebShowAwards', 'WebShowRenewal']
+                        .some(function (k) { return config[k]; });
                     var mode = page.querySelector('#TitleMode').value;
                     config.OriginalTitleForOwnLanguages = mode !== 'library';
                     config.LocalizedTitleAsMain = mode === 'localized';

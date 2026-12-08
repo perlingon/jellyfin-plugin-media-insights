@@ -87,6 +87,8 @@ Check(Trivia.Select(items, cfg, Array.Empty<string>(), Array.Empty<string>(), Ar
 Check(Trivia.FirstSentence("J.J. Abrams wanted practical sets. Then more.") == "J.J. Abrams wanted practical sets.", "first sentence keeps initials");
 Check(Trivia.ShortenCastNames("Austin Butler shaved his head.", new[] { "Austin Butler" }) == "Butler shaved his head.", "cast by surname");
 Check(Trivia.CheckFinal(new[] { "short one", string.Join(' ', Enumerable.Repeat("w", 41)), "", "b", "c", "d" }, cfg).SequenceEqual(new[] { "short one", "b", "c" }), "final trivia rules");
+Check(Trivia.CheckFinal(new[] { "a", "b", "c" }, new PluginConfiguration { TriviaMaxItems = 2 }).SequenceEqual(new[] { "a", "b" }), "trivia limit setting");
+Check(new PluginConfiguration { TriviaMaxItems = 0 }.TriviaLimit() == 1 && new PluginConfiguration { TriviaMaxItems = 50 }.TriviaLimit() == 10, "trivia limit clamped");
 
 // NFO round trip
 var dir = Directory.CreateTempSubdirectory();
