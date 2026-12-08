@@ -563,10 +563,10 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                         case 'lookups': line = 'Completing finished items: plots and translated names' + of(t) + cur(t); break;
                         case 'gathering': line = 'Gathering facts for the prompt' + (t.total ? ': ' + t.done + ' of ' + t.total : '') + cur(t); break;
                         case 'batch':
-                            // "Batch 1 of 2, picking trivia: 0 of 27 prompts answered (sent 21:53, can take a few hours)"
+                            // "Batch 1 of 2, selecting relevant trivia: 0 of 27 prompts answered (sent 21:53, can take a few hours)"
                             var resumed = t.batchSent && t.started && new Date(t.batchSent) < new Date(t.started);
                             line = (resumed ? 'Resuming batch ' : 'Batch ') + (t.batchNumber || 1) + ' of ' + (t.batchCount || 1) + ', ' +
-                                (t.batchStage === 'extract' ? 'picking trivia' : 'writing texts') + ': ' +
+                                (t.batchStage === 'extract' ? 'selecting relevant trivia' : 'generating text') + ': ' +
                                 (t.batchDone || 0) + ' of ' + plural(t.batchRequests || 0, 'prompt', 'prompts') + ' answered (sent ' + sentWhen(t.batchSent) +
                                 (t.batchDone ? '' : ', can take a few hours') + ')';
                             break;
