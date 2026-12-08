@@ -23,7 +23,7 @@ public static class RenewalPrompts
                 url = new { type = "string" },
                 publisher = new { type = "string" },
                 date = new { type = "string", description = "Publication date, YYYY-MM-DD; empty when the page shows none." },
-                kind = new { type = "string", @enum = new[] { "network", "trade", "other" } },
+                kind = new { type = "string", @enum = new[] { "network", "production", "trade", "other" } },
                 says = new { type = "string", @enum = new[] { "revival", "reboot", "other" } },
                 premiere = new { type = "string", description = "YYYY-MM-DD, YYYY-MM or YYYY when announced, else empty." },
             }
@@ -32,17 +32,18 @@ public static class RenewalPrompts
                 url = new { type = "string" },
                 publisher = new { type = "string" },
                 date = new { type = "string", description = "Publication date, YYYY-MM-DD; empty when the page shows none." },
-                kind = new { type = "string", @enum = new[] { "network", "trade", "other" } },
+                kind = new { type = "string", @enum = new[] { "network", "production", "trade", "other" } },
                 says = new { type = "string", @enum = new[] { "renewed", "final_season", "cancelled", "not_confirmed" } },
                 season = new { type = "integer", description = "The season number the source names; 0 when it names none." },
                 special = new { type = "boolean", description = "True when the source is about a special or film rather than a season." },
                 premiere = new { type = "string", description = "YYYY-MM-DD, YYYY-MM or YYYY when the source announces one, else empty." },
                 production_stage = new { type = "string", @enum = new[] { "", "in_development", "writing", "filming", "post_production", "wrapped" }, description = "Production stage the source states for that season, else empty." },
                 production_year = new { type = "integer", description = "The year the source gives for that stage (e.g. filming in 2027); 0 when none." },
+                production_date = new { type = "string", description = "When that stage started, as YYYY-MM or YYYY-MM-DD, only when the source states it (e.g. filming began in June 2026), else empty." },
             },
         required = withTitle
             ? new[] { "title", "url", "publisher", "date", "kind", "says", "premiere" }
-            : new[] { "url", "publisher", "date", "kind", "says", "season", "special", "premiere", "production_stage", "production_year" },
+            : new[] { "url", "publisher", "date", "kind", "says", "season", "special", "premiere", "production_stage", "production_year", "production_date" },
         additionalProperties = false,
     };
 
@@ -68,7 +69,8 @@ public static class RenewalPrompts
             + "fan sites, explainers and Wikipedia; when Wikipedia or an aggregator mentions a renewal or cancellation, find and "
             + "list the original press release or trade article it is based on. "
             + "List up to 8 relevant sources, newest first, and for each report only what that source itself says: "
-            + "kind is \"network\" for the channel or streamer's own press site or account, \"trade\" for trade press "
+            + "kind is \"network\" for the channel or streamer's own press site or account, \"production\" for the production "
+            + "company's or studio's own site or account, \"trade\" for trade press "
             + "(Deadline, Variety, The Hollywood Reporter, TVLine, Broadcast, Chortle, Mediaweek, TV Tonight and the like), "
             + "\"other\" for everything else (fan sites, explainers, aggregators). "
             + "says is \"renewed\" only when the source reports an official renewal or order of that season, \"final_season\" when "
@@ -170,6 +172,7 @@ public static class RenewalPrompts
                 Premiere = Str(e, "premiere"),
                 ProductionStage = Str(e, "production_stage"),
                 ProductionYear = e.TryGetProperty("production_year", out var py) && py.ValueKind == JsonValueKind.Number && py.GetInt32() > 1900 ? py.GetInt32() : null,
+                ProductionDate = Str(e, "production_date"),
             })
             .ToList();
     }
@@ -201,6 +204,7 @@ public static class RenewalPrompts
         "realscreen.com", "rte.ie", "mediaweek.com.au", "tvtonight.com.au", "tvblackbox.com.au", "tvcentral.com.au", "if.com.au",
         "mediaspy.org", "ew.com", "tvinsider.com", "tvguide.com", "screendaily.com", "playbackonline.ca", "kidscreen.com",
         "rollingstone.com", "nme.com", "guardian.co.uk", "theguardian.com", "programminginsider.com", "cynopsis.com",
+        "digitalspy.com", "geektown.co.uk",
     };
 
     internal static string Host(string url) =>

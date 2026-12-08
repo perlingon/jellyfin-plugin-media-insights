@@ -103,6 +103,7 @@ something to show.
   "productionStage": "filming",
   "productionYear": 2027,
   "productionSource": "https://example.com/...",
+  "filmingStart": "2027-03",
   "source": "https://example.com/...",
   "sourceName": "Example News",
   "sourceKind": "web",
@@ -114,11 +115,11 @@ something to show.
   "webChecked": "2026-12-08T05:00:12Z",
   "webWaitDays": 28,
   "nextWebCheck": "2027-01-05T05:00:12Z",
-  "line": "Sista säsongen bekräftad · Inspelning 2027 · Beräknad premiär juni 2028",
+  "line": "Säsong 4 bekräftad som sista · Inspelning 2027 · Beräknad premiär mitten av 2028",
   "lineLanguage": "sv",
   "lines": {
-    "en": "Final season confirmed · Filming 2027 · Estimated June 2028",
-    "sv": "Sista säsongen bekräftad · Inspelning 2027 · Beräknad premiär juni 2028"
+    "en": "Season 4 confirmed as final · Filming 2027 · Estimated mid 2028",
+    "sv": "Säsong 4 bekräftad som sista · Inspelning 2027 · Beräknad premiär mitten av 2028"
   }
 }
 ```
@@ -163,7 +164,22 @@ upcoming finale of the current season doesn't count; specials never count).
 Otherwise a web search on a small model (Haiku by default) lists the sources
 and what each says, and the plugin decides by fixed rules: only dated network
 or trade-press sources count, they must name the next season number, specials
-don't count, and renewed against cancelled means not yet confirmed.
+don't count, and renewed against cancelled means not yet confirmed. The
+production company's or studio's own announcement counts like the network's.
+Dated reports from two or more other sites that agree count together (two pages
+of one site are one source), and an undated network, studio or trade report
+counts when a dated report from another site backs it. When these rules change,
+stored results are decided again from the sources the last search found,
+without searching.
+
+Estimated premieres and production periods are written as early, mid or late in
+a year ("Season 3 confirmed as final · Filmed mid 2026 · Estimated early 2027");
+months and days appear only when a source announces them ("Premieres March
+2027"). When a source says when filming started (or reports that filming has
+begun), the premiere is estimated about 8 months later; otherwise from earlier
+seasons' premieres. "Filming 2026" becomes "Filmed mid 2026" about 3 months after
+filming started. The words come from the same per-language wording as the rest
+of the line.
 
 With the revival watch on, ended series are watched too: TMDB changes daily,
 and weekly new TMDB entries with the same title plus one news search, matched

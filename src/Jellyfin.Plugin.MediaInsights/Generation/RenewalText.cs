@@ -25,6 +25,7 @@ public sealed class UiText
     [JsonPropertyName("seasonConfirmed")] public string SeasonConfirmed { get; set; } = string.Empty;
     [JsonPropertyName("newSeasonConfirmed")] public string NewSeasonConfirmed { get; set; } = string.Empty;
     [JsonPropertyName("finalSeasonConfirmed")] public string FinalSeasonConfirmed { get; set; } = string.Empty;
+    [JsonPropertyName("seasonConfirmedFinal")] public string SeasonConfirmedFinal { get; set; } = string.Empty;
     [JsonPropertyName("cancelledAfter")] public string CancelledAfter { get; set; } = string.Empty;
     [JsonPropertyName("cancelled")] public string Cancelled { get; set; } = string.Empty;
     [JsonPropertyName("notConfirmed")] public string NotConfirmed { get; set; } = string.Empty;
@@ -40,6 +41,10 @@ public sealed class UiText
     [JsonPropertyName("filmingYear")] public string FilmingYear { get; set; } = string.Empty;
     [JsonPropertyName("postProduction")] public string PostProduction { get; set; } = string.Empty;
     [JsonPropertyName("wrapped")] public string Wrapped { get; set; } = string.Empty;
+    [JsonPropertyName("filmed")] public string Filmed { get; set; } = string.Empty;
+    [JsonPropertyName("earlyYear")] public string EarlyYear { get; set; } = string.Empty;
+    [JsonPropertyName("midYear")] public string MidYear { get; set; } = string.Empty;
+    [JsonPropertyName("lateYear")] public string LateYear { get; set; } = string.Empty;
 
     /// <summary>The model that wrote this wording (null for the built-in English).</summary>
     [JsonPropertyName("model")]
@@ -52,12 +57,13 @@ public sealed class UiText
         QuickTake = "The quick take", More = "More", AiSummary = "AI summary", Source = "Source",
         MonthNames = "January February March April May June July August September October November December",
         DayFormat = "{d} {mon} {y}", MonthFormat = "{month} {y}",
-        SeasonConfirmed = "Season {0} confirmed", NewSeasonConfirmed = "New season confirmed", FinalSeasonConfirmed = "Final season confirmed",
+        SeasonConfirmed = "Season {0} confirmed", NewSeasonConfirmed = "New season confirmed", FinalSeasonConfirmed = "Final season confirmed", SeasonConfirmedFinal = "Season {0} confirmed as final",
         CancelledAfter = "Cancelled after season {0}", Cancelled = "Cancelled",
         NotConfirmed = "Season {0} not yet confirmed", NextNotConfirmed = "Next season not yet confirmed", RevivalConfirmed = "Revival confirmed",
         PremieresDay = "Premieres {0}", PremieresMonth = "Premieres {0}", PremieresYear = "Premieres {0}", Estimated = "Estimated {0}",
         InDevelopment = "In development", Writing = "Writing", Filming = "Filming", FilmingYear = "Filming {0}",
-        PostProduction = "In post-production", Wrapped = "Filming wrapped",
+        PostProduction = "In post-production", Wrapped = "Filming wrapped", Filmed = "Filmed {0}",
+        EarlyYear = "early {0}", MidYear = "mid {0}", LateYear = "late {0}",
     };
 
     /// <summary>Why this wording can't be used (a missing placeholder, not 12 months...), or null when it can.</summary>
@@ -89,9 +95,10 @@ public sealed class UiText
 
         foreach (var (name, value) in new[]
         {
-            ("seasonConfirmed", SeasonConfirmed), ("cancelledAfter", CancelledAfter), ("notConfirmed", NotConfirmed),
+            ("seasonConfirmed", SeasonConfirmed), ("seasonConfirmedFinal", SeasonConfirmedFinal), ("cancelledAfter", CancelledAfter), ("notConfirmed", NotConfirmed),
             ("premieresDay", PremieresDay), ("premieresMonth", PremieresMonth), ("premieresYear", PremieresYear),
-            ("estimated", Estimated), ("filmingYear", FilmingYear),
+            ("estimated", Estimated), ("filmingYear", FilmingYear), ("filmed", Filmed),
+            ("earlyYear", EarlyYear), ("midYear", MidYear), ("lateYear", LateYear),
         })
         {
             if (!Has(value, "{0}") || value.Replace("{0}", string.Empty, StringComparison.Ordinal).Contains('{', StringComparison.Ordinal))
@@ -157,6 +164,30 @@ public static class RenewalText
     public static string Resolve(string? wanted) => UiTexts.Resolve(wanted);
 
     /// <summary>Production status as a short phrase: stage plus year for filming.</summary>
+    /// <summary>"early 2027", "mid 2027" or "late 2027" (January-April, May-August, September-December).</summary>
+    internal static string PartOfYear(DateTime date, string lang)
+    {
+        var p = UiTexts.Get(lang);
+        var template = date.Month <= 4 ? p.EarlyYear : date.Month <= 8 ? p.MidYear : p.LateYear;
+        return string.Format(CultureInfo.InvariantCulture, template, date.Year.ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// The production part of the line: "Filmed mid 2026" once filming that started in a known
+    /// month should be over, else "Filming 2026" and the like.
+    /// </summary>
+    public static string? Production(string? stage, int? year, string lang, string? filmingStart, DateTime now)
+    {
+        if (stage is "filming" or "wrapped" or "post_production"
+            && DateTime.TryParseExact(filmingStart, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start)
+            && (stage != "filming" || start.AddMonths(RenewalRules.FilmingMonths) <= now))
+        {
+            return string.Format(CultureInfo.InvariantCulture, UiTexts.Get(lang).Filmed, PartOfYear(start, lang));
+        }
+
+        return Production(stage, year, lang);
+    }
+
     public static string? Production(string? stage, int? year, string lang)
     {
         var p = UiTexts.Get(lang);
@@ -313,6 +344,15 @@ public static class RenewalText
             template = p.PremieresYear;
         }
 
-        return string.Format(inv, level == "estimated" ? p.Estimated : template, text);
+        if (level == "estimated")
+        {
+            // An estimate never names a month: early, mid or late in the year.
+            var when = DateTime.TryParseExact(premiere, "yyyy-MM-dd", inv, DateTimeStyles.None, out var d) ? d
+                : DateTime.TryParseExact(premiere, "yyyy-MM", inv, DateTimeStyles.None, out var m) ? m
+                : (DateTime?)null;
+            return string.Format(inv, p.Estimated, when is { } w ? PartOfYear(w, lang) : premiere);
+        }
+
+        return string.Format(inv, template, text);
     }
 }

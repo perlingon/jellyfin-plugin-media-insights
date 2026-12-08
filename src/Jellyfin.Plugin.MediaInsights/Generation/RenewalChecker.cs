@@ -122,7 +122,13 @@ public class RenewalChecker
         var airing = tmdb?.NextSeason == last || upcoming.Contains(last);
         var target = old is not null && old.Season == (old.State == RenewalStatus.Cancelled ? last : last + 1);
         var reset = RenewalRules.ResetsWait(old, RenewalRules.TmdbState(tmdb), lastAired, airing);
-        if (old?.WebChecked is not { } wc || !target || old.SourceKind == "tmdb" || (old.SourceKind == "web" && old.Rules < RenewalStatus.CurrentRules))
+        if (target && old!.SourceKind == "web" && old.Rules < RenewalStatus.CurrentRules && old.WebSources is { Count: > 0 } kept)
+        {
+            var again = RenewalRules.FromWeb(kept, last + 1, now, lastAired);
+            why.Notes.Add($"Newer rules: the next run decides again from the stored sources, without searching: {again.State}.");
+        }
+
+        if (old?.WebChecked is not { } wc || !target || old.SourceKind == "tmdb" || (old.SourceKind == "web" && old.Rules < RenewalStatus.CurrentRules && old.WebSources is not { Count: > 0 }))
         {
             why.NextWebCheck = now;
             why.Notes.Add("A web search is due on the next run (within the per-run limit).");
@@ -374,7 +380,7 @@ public class RenewalChecker
         var reset = RenewalRules.ResetsWait(old, tmdbState, lastAired, airing);
         var webDue = fromTmdb is null && (old?.WebChecked is not { } wc
             || !target
-            || (old.SourceKind == "web" && old.Rules < RenewalStatus.CurrentRules)
+            || (old.SourceKind == "web" && old.Rules < RenewalStatus.CurrentRules && old.WebSources is not { Count: > 0 })
             || wc.AddDays(RenewalRules.CurrentWait(old, reset, cfg.RenewalRecheckDays)) <= now
             || old.SourceKind == "tmdb"); // TMDB said renewed before and no longer does: ask the web
         return (new Prepared(series, old, tmdb, last, lastAired, airing, premieres, fromTmdb, webDue, tmdbState, reset), null, null);
@@ -398,6 +404,17 @@ public class RenewalChecker
                 status.NextWebCheck = now.AddDays(status.WebWaitDays.Value);
                 usedWeb = true;
             }
+            else if (sameTarget && old!.SourceKind == "web" && old.Rules < RenewalStatus.CurrentRules && old.WebSources is { Count: > 0 } kept)
+            {
+                // Newer rules: decide again from the sources the last search found, without searching.
+                status = RenewalRules.FromWeb(kept, last + 1, now, lastAired);
+                status.WebSources = kept;
+                status.WebChecked = old.WebChecked;
+                status.Rules = RenewalStatus.CurrentRules;
+                status.Model = old.Model;
+                status.WebWaitDays = RenewalRules.NextWait(null, status, reset, cfg.RenewalRecheckDays);
+                status.NextWebCheck = status.WebChecked?.AddDays(status.WebWaitDays.Value);
+            }
             else if (sameTarget)
             {
                 status = old!; // not due yet: keep what the web said last time
@@ -416,18 +433,22 @@ public class RenewalChecker
             status.ProductionStage = old.ProductionStage;
             status.ProductionYear = old.ProductionYear;
             status.ProductionSource = old.ProductionSource;
+            status.FilmingStart = old.FilmingStart;
         }
 
         if (status.State is RenewalStatus.Renewed or RenewalStatus.FinalSeason && status.Season is { } next)
         {
-            // Only a year announced: give it the usual month. Nothing announced: estimate.
+            // Only a year announced: give it the usual month. Nothing announced: estimate, from the
+            // start of filming when a source gives it, else from earlier seasons' premieres.
             if (RenewalRules.PremiereLevel(status.Premiere) == 1
-                && RenewalRules.Estimate(premieres, next, now, int.Parse(status.Premiere!, CultureInfo.InvariantCulture)) is { } inYear)
+                && (RenewalRules.EstimateFromFilming(status.FilmingStart, now, int.Parse(status.Premiere!, CultureInfo.InvariantCulture))
+                    ?? RenewalRules.Estimate(premieres, next, now, int.Parse(status.Premiere!, CultureInfo.InvariantCulture))) is { } inYear)
             {
                 status.Premiere = inYear;
                 status.PremiereLevel = "estimated";
             }
-            else if (status.Premiere is null && RenewalRules.Estimate(premieres, next, now) is { } guess)
+            else if (status.Premiere is null
+                && (RenewalRules.EstimateFromFilming(status.FilmingStart, now) ?? RenewalRules.Estimate(premieres, next, now)) is { } guess)
             {
                 status.Premiere = guess;
                 status.PremiereLevel = "estimated";
