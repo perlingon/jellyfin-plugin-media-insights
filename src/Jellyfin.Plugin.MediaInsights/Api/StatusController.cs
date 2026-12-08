@@ -29,6 +29,12 @@ public class StatusController : ControllerBase
         _batch = batch;
     }
 
+    /// <summary>Default value of every setting, keyed like the saved configuration, for the settings page's reset buttons.</summary>
+    [HttpGet("ConfigDefaults")]
+    [Authorize(Policy = "RequiresElevation")]
+    public ContentResult GetConfigDefaults() =>
+        Content(JsonSerializer.Serialize(new Configuration.PluginConfiguration()), MediaTypeNames.Application.Json);
+
     /// <summary>
     /// The state of "Generate media insights" (generate) and "Check renewal status" (renewal):
     /// the phase and counts while running, the last run's summary, and a batch left with Claude.
