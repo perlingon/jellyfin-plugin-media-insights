@@ -110,7 +110,7 @@ public class RenewalChecker
         }
 
         why.Result = "active";
-        var fromTmdb = tmdb is null ? null : RenewalRules.FromTmdb(tmdb, now);
+        var fromTmdb = tmdb is null ? null : RenewalRules.FromTmdb(tmdb, now, RenewalRules.LibraryLastSeason(library, now));
         if (fromTmdb is not null)
         {
             why.Notes.Add($"TMDB decides it: {fromTmdb.State}, season {fromTmdb.Season}.");
@@ -391,11 +391,14 @@ public class RenewalChecker
         }
 
         var airing = tmdb?.NextSeason == last || upcoming.Contains(last);
-        var premieres = (tmdb?.Seasons.Where(s => s.AirDate is { } d && d <= now).Select(s => (s.Number, s.AirDate!.Value))
-                ?? library.Where(s => s.Premiere is { } d && d <= now).Select(s => (s.Number, s.Premiere!.Value)))
+        // Season premieres from TMDB, plus the library's for seasons TMDB doesn't date.
+        var tmdbPremieres = tmdb?.Seasons.Where(s => s.AirDate is { } d && d <= now).Select(s => (s.Number, s.AirDate!.Value)).ToList() ?? new();
+        var premieres = tmdbPremieres
+            .Concat(library.Where(s => s.Premiere is { } d && d <= now && tmdbPremieres.All(t => t.Number != s.Number)).Select(s => (s.Number, s.Premiere!.Value)))
+            .OrderBy(s => s.Number)
             .ToList();
 
-        RenewalStatus? fromTmdb = tmdb is null ? null : RenewalRules.FromTmdb(tmdb, now);
+        RenewalStatus? fromTmdb = tmdb is null ? null : RenewalRules.FromTmdb(tmdb, now, RenewalRules.LibraryLastSeason(library, now));
         if (fromTmdb is not null)
         {
             fromTmdb.Source = TmdbUrl(series);

@@ -414,22 +414,32 @@ public class RenewalSource
 /// <summary>The rules that decide a renewal status; no I/O, so they can be checked on their own.</summary>
 public static class RenewalRules
 {
-    /// <summary>Last aired season and its date, from TMDB or else the library.</summary>
+    /// <summary>
+    /// Last aired season and its date: the newer of what TMDB and the library say. TMDB can lag
+    /// behind (a season missing there, or without dates); a season the library already has is
+    /// never an upcoming one.
+    /// </summary>
     public static (int? Season, DateTime? Date) LastAired(TmdbShow? tmdb, IReadOnlyList<(int Number, DateTime? Premiere, DateTime? LastEpisode)> library, DateTime now)
     {
-        if (tmdb?.LastSeason is { } ts)
-        {
-            return (ts, tmdb.LastAirDate);
-        }
-
         var aired = library.Where(s => s.Number > 0 && s.LastEpisode is { } d && d <= now).OrderBy(s => s.Number).LastOrDefault();
-        if (aired.Number > 0)
+        var fromLibrary = aired.Number > 0 ? ((int?)aired.Number, aired.LastEpisode) : (null, null);
+        if (tmdb?.LastSeason is not { } ts || (aired.Number > ts))
         {
-            return (aired.Number, aired.LastEpisode);
+            return fromLibrary;
         }
 
-        return (null, null);
+        var date = tmdb.LastAirDate;
+        if (aired.Number == ts && aired.LastEpisode is { } ld && (date is null || ld > date))
+        {
+            date = ld;
+        }
+
+        return (ts, date);
     }
+
+    /// <summary>The last season with aired episodes in the library, or 0.</summary>
+    public static int LibraryLastSeason(IReadOnlyList<(int Number, DateTime? Premiere, DateTime? LastEpisode)> library, DateTime now) =>
+        library.Where(s => s.Number > 0 && s.LastEpisode is { } d && d <= now).Select(s => s.Number).DefaultIfEmpty(0).Max();
 
     /// <summary>What TMDB says about a series in one string, so a later check can tell whether anything changed.</summary>
     public static string? TmdbState(TmdbShow? tmdb) =>
@@ -511,13 +521,16 @@ public static class RenewalRules
     /// aired one, means renewed. An upcoming episode of the current season (a finale)
     /// does not. Returns null when TMDB doesn't decide.
     /// </summary>
-    public static RenewalStatus? FromTmdb(TmdbShow tmdb, DateTime now)
+    public static RenewalStatus? FromTmdb(TmdbShow tmdb, DateTime now, int libraryLast = 0)
     {
         var last = tmdb.LastSeason ?? 0;
         if (last <= 0)
         {
             return null; // nothing aired yet: not a renewal question
         }
+
+        // TMDB behind the library: a season that has already aired here is not upcoming.
+        last = Math.Max(last, libraryLast);
 
         if (tmdb.NextSeason is { } ns && ns > last && ns > 0)
         {
