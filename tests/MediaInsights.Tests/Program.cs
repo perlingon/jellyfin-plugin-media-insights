@@ -583,6 +583,12 @@ var ages = new Dictionary<string, string>();
 RenewalPrompts.Walk(System.Text.Json.Nodes.JsonNode.Parse("""[{"type":"web_search_tool_result","content":[{"type":"web_search_result","url":"https://bbc.co.uk/x","page_age":"May 12, 2026"}]}]"""), ages);
 Check(ages.TryGetValue("https://bbc.co.uk/x", out var age1) && age1 == "May 12, 2026", "page_age found in the reply");
 
+// The search plan fits the cap: the season, cancellation and multi-season order are covered first.
+var plan3 = RenewalPrompts.SearchPlan("Example Show", 5, 3);
+Check(plan3.Contains("up to 3 searches") && plan3.IndexOf("season 5 renewed or cancelled") < plan3.IndexOf("renewed through season"), "search plan: season first, then multi-season order");
+Check(RenewalPrompts.SearchPlan("Example Show", 5, 2).Contains("then \"Example Show renewed through season\""), "search plan with two searches keeps the multi-season search");
+Check(RenewalPrompts.SearchPlan("Example Show", 5, 1).Contains("renewed cancelled renewed through"), "search plan with one search combines all three");
+
 // Search log: which search found each source, and after which one the outcome was settled.
 var traceSteps = SearchTrace.Steps(System.Text.Json.Nodes.JsonNode.Parse("""
 [{"type":"server_tool_use","id":"s1","name":"web_search","input":{"query":"Example Show season 3"}},

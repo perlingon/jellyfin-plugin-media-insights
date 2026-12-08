@@ -48,6 +48,23 @@ public static class RenewalPrompts
         additionalProperties = false,
     };
 
+    /// <summary>
+    /// The searches to make, fitted to the allowed number so that the next season, its
+    /// cancellation and a multi-season order are all covered even with one or two searches.
+    /// </summary>
+    internal static string SearchPlan(string title, int nextSeason, int maxSearches)
+    {
+        var season = $"\"{title} season {nextSeason} renewed or cancelled\" (\"series {nextSeason}\" for British shows)";
+        var order = $"\"{title} renewed through season\" (multi-season orders)";
+        return maxSearches switch
+        {
+            1 => $"You have one search: \"{title} season {nextSeason} renewed cancelled renewed through\". ",
+            2 => $"You have two searches: first {season}, then {order}. ",
+            _ => $"You have up to {maxSearches} searches. Start with {season}, then {order}; "
+                + "use the rest only for what is still missing, such as the premiere date or filming, or the original press release behind a report. ",
+        };
+    }
+
     /// <summary>Ask what the web says about season <paramref name="nextSeason"/> of a series.</summary>
     public static ClaudeRequest CheckRequest(string title, int? year, string? network, int nextSeason, DateTime? lastAired, DateTime now, PluginConfiguration cfg)
     {
@@ -65,10 +82,9 @@ public static class RenewalPrompts
             + $"is ending, or was cancelled after season {nextSeason - 1}"
             + (lastAired is { } d ? $" (its latest episode aired {d:yyyy-MM-dd})" : string.Empty) + ". "
             + "Make sure each source is about this series and not another version or a remake with the same name. "
-            + $"Search more than once, e.g. for \"{title} season {nextSeason}\" (or \"series {nextSeason}\" for British shows), "
-            + $"\"{title} renewed\" and \"{title} cancelled\". Long-running series are often ordered several seasons at once "
-            + $"(\"renewed through season 19\", \"four more seasons\"), possibly a year or more ago: search for that too, e.g. "
-            + $"\"{title} renewed through\" and \"{title} multi-season renewal\", and report such an order with season and season_to. "
+            + SearchPlan(title, nextSeason, Math.Clamp(cfg.RenewalMaxSearches, 1, 5))
+            + "Long-running series are often ordered several seasons at once (\"renewed through season 19\", \"four more seasons\"), "
+            + "possibly a year or more ago: report such an order with season and season_to. "
             + "An announced premiere date or slot for that season also confirms it. Prefer the broadcaster's own press releases and trade press over "
             + "fan sites, explainers and Wikipedia; when Wikipedia or an aggregator mentions a renewal or cancellation, find and "
             + "list the original press release or trade article it is based on. "
