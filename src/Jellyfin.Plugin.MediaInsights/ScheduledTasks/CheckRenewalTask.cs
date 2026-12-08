@@ -32,18 +32,25 @@ public class CheckRenewalTask : IScheduledTask
         yield return new TaskTriggerInfo
         {
             Type = TaskTriggerInfoType.DailyTrigger,
-            TimeOfDayTicks = TimeSpan.FromHours(5).Ticks,
+            TimeOfDayTicks = TimeSpan.FromHours(3).Ticks, // before "Generate media insights" (4:00), so the writer knows how series ended
         };
     }
 
-    public async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
+    public Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken) =>
+        RunTrackedAsync(_checker, _usage, _tracker, progress, false, cancellationToken);
+
+    /// <summary>
+    /// One renewal run with its own usage record and status-box entry; also used by the generate
+    /// task for its quick first pass and for "Run now".
+    /// </summary>
+    internal static async Task RunTrackedAsync(RenewalChecker checker, UsageLog usage, TaskProgress tracker, IProgress<double> progress, bool tmdbOnly, CancellationToken cancellationToken)
     {
-        await _usage.Prices.RefreshAsync(cancellationToken).ConfigureAwait(false);
-        using var run = _usage.BeginRun("renewal");
-        var status = _tracker.Begin("renewal", progress);
+        await usage.Prices.RefreshAsync(cancellationToken).ConfigureAwait(false);
+        using var run = usage.BeginRun("renewal");
+        var status = tracker.Begin("renewal", progress);
         try
         {
-            await _checker.RunAsync(status, cancellationToken).ConfigureAwait(false);
+            await checker.RunAsync(status, cancellationToken, tmdbOnly).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -57,7 +64,7 @@ public class CheckRenewalTask : IScheduledTask
         }
         finally
         {
-            status.Finish(run.Status, run.Id, _usage);
+            status.Finish(run.Status, run.Id, usage);
         }
     }
 }

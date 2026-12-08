@@ -21,9 +21,13 @@ public class GenerateInsightsTask : IScheduledTask
     private readonly ServerLanguages _languages;
     private readonly UiTextStore _uiText;
     private readonly TaskProgress _tracker;
+    private readonly RenewalChecker _renewal;
+    private readonly RenewalStore _renewalStore;
 
-    public GenerateInsightsTask(ILibraryManager libraryManager, InsightsGenerator generator, InsightsStore store, BatchRunner batch, ServerLanguages languages, UiTextStore uiText, UsageLog usage, TaskProgress tracker, ILogger<GenerateInsightsTask> logger)
+    public GenerateInsightsTask(ILibraryManager libraryManager, InsightsGenerator generator, InsightsStore store, BatchRunner batch, ServerLanguages languages, UiTextStore uiText, UsageLog usage, TaskProgress tracker, RenewalChecker renewal, RenewalStore renewalStore, ILogger<GenerateInsightsTask> logger)
     {
+        _renewal = renewal;
+        _renewalStore = renewalStore;
         _tracker = tracker;
         _languages = languages;
         _uiText = uiText;
@@ -56,6 +60,7 @@ public class GenerateInsightsTask : IScheduledTask
 
     public async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
     {
+        await RenewalFirstAsync(cancellationToken).ConfigureAwait(false);
         await _usage.Prices.RefreshAsync(cancellationToken).ConfigureAwait(false);
         using var run = _usage.BeginRun("generate");
         var status = _tracker.Begin("generate", progress);
@@ -76,6 +81,32 @@ public class GenerateInsightsTask : IScheduledTask
         finally
         {
             status.Finish(run.Status, run.Id, _usage);
+        }
+    }
+
+    /// <summary>
+    /// Before writing: the full renewal check when "Run now" asked for it, else a quick TMDB-only
+    /// pass when the renewal check has never run (a fresh install), so the writer knows which
+    /// series were cancelled. A failure here never stops the generate run.
+    /// </summary>
+    private async Task RenewalFirstAsync(CancellationToken cancellationToken)
+    {
+        var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
+        var full = RunNow.Take();
+        if (!cfg.EnableRenewalCheck || !cfg.EnableSeries
+            || !(full || (_renewalStore.ReadState().LastRun is null && !string.IsNullOrWhiteSpace(cfg.TmdbApiKey))))
+        {
+            return;
+        }
+
+        _logger.LogInformation("Media Insights: running the renewal check first ({Kind})", full ? "Run now" : "quick TMDB pass, no renewal run yet");
+        try
+        {
+            await CheckRenewalTask.RunTrackedAsync(_renewal, _usage, _tracker, new Progress<double>(), !full, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _logger.LogWarning(e, "Media Insights: the renewal check before writing failed; writing anyway");
         }
     }
 

@@ -149,7 +149,12 @@ public class RenewalChecker
         return why;
     }
 
-    public async Task RunAsync(RunProgress status, CancellationToken ct)
+    /// <summary>
+    /// The renewal check. With <paramref name="tmdbOnly"/> it makes no web searches and skips the
+    /// revival watch: the quick pass the generate task runs on a fresh install, so the writer
+    /// already knows which series were cancelled.
+    /// </summary>
+    public async Task RunAsync(RunProgress status, CancellationToken ct, bool tmdbOnly = false)
     {
         var cfg = Config;
         if (!cfg.EnableRenewalCheck)
@@ -182,14 +187,15 @@ public class RenewalChecker
             IsVirtualItem = false,
         }).OfType<Series>().ToList();
 
-        var webLeft = Math.Max(0, cfg.RenewalWebChecksPerRun);
+        var webLeft = tmdbOnly ? 0 : Math.Max(0, cfg.RenewalWebChecksPerRun);
+        var webAllowed = webLeft;
         var ended = new List<(Series Series, TmdbShow? Tmdb, DateTime? LastAired)>();
         var counts = new Dictionary<string, int>();
 
         // First pass over every series (TMDB and library lookups) finds the eligible ones; the second
         // pass decides those, with the web where due. Revival watch last.
-        var revivals = cfg.RevivalWatch && !string.IsNullOrWhiteSpace(cfg.TmdbApiKey);
-        if (cfg.RevivalWatch && !revivals)
+        var revivals = !tmdbOnly && cfg.RevivalWatch && !string.IsNullOrWhiteSpace(cfg.TmdbApiKey);
+        if (!tmdbOnly && cfg.RevivalWatch && !revivals)
         {
             _logger.LogWarning("Media Insights: revival watch is on but needs a TMDB API key; skipped");
         }
@@ -305,13 +311,14 @@ public class RenewalChecker
         _store.WriteState(state);
         status.Report(100);
         _logger.LogInformation(
-            "Media Insights: renewal check done: {Active} of {Count} series active ({Counts}); {Web} of {Limit} available web checks used, {Waiting} waiting for a later run",
+            "Media Insights: renewal check{Quick} done: {Active} of {Count} series active ({Counts}); {Web} of {Limit} available web checks used, {Waiting} waiting for a later run",
+            tmdbOnly ? " (quick TMDB pass)" : string.Empty,
             eligible.Count,
             series.Count,
             string.Join(", ", counts.Select(c => $"{c.Key} {c.Value}")),
-            Math.Max(0, cfg.RenewalWebChecksPerRun) - webLeft,
-            Math.Max(0, cfg.RenewalWebChecksPerRun),
-            Math.Max(0, eligible.Count(p => p.WebDue) - (Math.Max(0, cfg.RenewalWebChecksPerRun) - webLeft)));
+            webAllowed - webLeft,
+            webAllowed,
+            Math.Max(0, eligible.Count(p => p.WebDue) - (webAllowed - webLeft)));
     }
 
     /// <summary>Library seasons (number, premiere, last aired episode), and the seasons with episodes still to air.</summary>

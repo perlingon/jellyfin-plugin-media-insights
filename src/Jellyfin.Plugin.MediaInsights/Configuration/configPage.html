@@ -615,14 +615,61 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     statusNote(r) + costNote(r);
             }
 
+            // A small "Run" button before each task, disabled while that task runs.
+            var startedAt = {};
+            function runButton(task, t) {
+                var busy = t.running || (startedAt[task] && Date.now() - startedAt[task] < 10000);
+                return '<button is="emby-button" type="button" class="emby-button mi-run" data-task="' + task + '"' + (busy ? ' disabled' : '') +
+                    ' title="Run this task now" style="width:auto;margin:0 .6em 0 0;padding:.15em .7em;font-size:.85em;vertical-align:baseline">' +
+                    (t.running ? 'Running' : 'Run') + '</button>';
+            }
+
+            function startTask(button) {
+                var task = button.getAttribute('data-task');
+                startedAt[task] = Date.now();
+                button.disabled = true;
+                fetch(ApiClient.getUrl('MediaInsights/Run/' + task), { method: 'POST', headers: { Authorization: 'MediaBrowser Token="' + ApiClient.accessToken() + '"' } })
+                    .then(function (r) {
+                        if (!r.ok && r.status !== 409) throw new Error('HTTP ' + r.status);
+                        setTimeout(loadStatus, 1500);
+                    })
+                    .catch(function (e) {
+                        startedAt[task] = 0;
+                        button.disabled = false;
+                        page.querySelector('#MediaInsightsStatus').insertAdjacentText('beforeend', ' Could not start the task (' + e.message + ').');
+                    });
+            }
+
+            var runNowSent = false;
+            function startRunNow() {
+                runNowSent = true;
+                fetch(ApiClient.getUrl('MediaInsights/RunNow'), { method: 'POST', headers: { Authorization: 'MediaBrowser Token="' + ApiClient.accessToken() + '"' } })
+                    .then(function (r) {
+                        if (!r.ok && r.status !== 409) throw new Error('HTTP ' + r.status);
+                        setTimeout(loadStatus, 1500);
+                    })
+                    .catch(function (e) {
+                        runNowSent = false;
+                        page.querySelector('#MediaInsightsStatus').insertAdjacentText('beforeend', ' Could not start the run (' + e.message + ').');
+                    });
+            }
+
             function loadStatus() {
                 var box = page.querySelector('#MediaInsightsStatus');
                 clearTimeout(statusTimer);
                 if (!page.isConnected || page.classList.contains('hide')) return; // left the page
                 get('MediaInsights/Status').then(function (s) {
                     var running = s.generate.running || s.renewal.running;
-                    box.innerHTML = '<div><b>Generate media insights.</b> ' + generateLine(s.generate, s.pendingBatch) + '</div>' +
-                        '<div style="margin-top:.5em"><b>Renewal check.</b> ' + renewalLine(s.renewal) + '</div>';
+                    box.innerHTML = '<div>' + runButton('generate', s.generate) + '<b>Generate media insights.</b> ' + generateLine(s.generate, s.pendingBatch) + '</div>' +
+                        '<div style="margin-top:.5em">' + runButton('renewal', s.renewal) + '<b>Renewal check.</b> ' + renewalLine(s.renewal) + '</div>' +
+                        // Nothing written yet (a new install): start now instead of waiting for the night.
+                        (!running && !s.generate.lastRun && !runNowSent
+                            ? '<div style="margin-top:.8em"><button is="emby-button" type="button" class="raised button-submit emby-button mi-runNow" style="width:auto;margin:0">Run now</button>' +
+                              '<span style="margin-left:.8em">Checks renewal status, then writes the first titles, instead of waiting for tonight\'s scheduled runs.</span></div>'
+                            : '');
+                    var runNow = box.querySelector('.mi-runNow');
+                    if (runNow) runNow.addEventListener('click', startRunNow);
+                    box.querySelectorAll('.mi-run').forEach(function (b) { b.addEventListener('click', function () { startTask(b); }); });
                     if (wasRunning && !running) {
                         // A run just ended: its texts and costs are in.
                         loadStats();
