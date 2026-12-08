@@ -192,7 +192,7 @@ public class RenewalStatus
     public string BuildLine(string? language = "en")
     {
         var lang = RenewalText.Resolve(language);
-        var t = RenewalText.Languages[lang];
+        var t = UiTexts.Get(lang);
         var inv = CultureInfo.InvariantCulture;
         var parts = new List<string>();
         switch (State)

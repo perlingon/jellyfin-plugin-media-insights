@@ -89,6 +89,10 @@ public class InsightsStats
     [JsonPropertyName("lastGenerated")]
     public DateTime? LastGenerated { get; set; }
 
+    /// <summary>Languages this server uses (where, and whether the fixed wording exists).</summary>
+    [JsonPropertyName("serverLanguages")]
+    public Dictionary<string, ServerLanguageStats> ServerLanguages { get; set; } = new();
+
     /// <summary>Renewal statuses of series.</summary>
     [JsonPropertyName("renewal")]
     public RenewalStats Renewal { get; set; } = new();
@@ -212,4 +216,20 @@ public class RenewalStats
             Estimated++;
         }
     }
+}
+
+/// <summary>One language in use on the server.</summary>
+public class ServerLanguageStats
+{
+    /// <summary>Where it is used: server display or metadata language, a library, users' audio or subtitles.</summary>
+    [JsonPropertyName("usedBy")]
+    public List<string> UsedBy { get; set; } = new();
+
+    /// <summary>Whether the fixed wording (headings, renewal line) exists; otherwise English is shown.</summary>
+    [JsonPropertyName("wording")]
+    public bool Wording { get; set; }
+
+    /// <summary>In the Languages setting (texts are translated into it).</summary>
+    [JsonPropertyName("translated")]
+    public bool Translated { get; set; }
 }

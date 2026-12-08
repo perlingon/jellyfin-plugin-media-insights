@@ -1,0 +1,361 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Anthropic.Models.Messages;
+using Jellyfin.Plugin.MediaInsights.Configuration;
+using MediaBrowser.Common.Configuration;
+using MediaBrowser.Controller.Configuration;
+using MediaBrowser.Controller.Library;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace Jellyfin.Plugin.MediaInsights.Generation;
+
+/// <summary>
+/// Which languages this server actually uses: the server's display language and metadata
+/// language, each library's metadata language, and every user's preferred audio and
+/// subtitle language.
+/// </summary>
+public class ServerLanguages
+{
+    // ISO 639-2 bibliographic codes (Jellyfin stores user preferences this way) that the
+    // culture data doesn't know, plus the common ones so invariant-mode servers work too.
+    private static readonly Dictionary<string, string> ThreeLetter = new()
+    {
+        ["eng"] = "en", ["swe"] = "sv", ["dan"] = "da", ["nor"] = "nb", ["nob"] = "nb", ["nno"] = "nb", ["fin"] = "fi",
+        ["ger"] = "de", ["deu"] = "de", ["dut"] = "nl", ["nld"] = "nl", ["fre"] = "fr", ["fra"] = "fr", ["spa"] = "es",
+        ["ita"] = "it", ["por"] = "pt", ["pol"] = "pl", ["cze"] = "cs", ["ces"] = "cs", ["hun"] = "hu", ["gre"] = "el",
+        ["ell"] = "el", ["ice"] = "is", ["isl"] = "is", ["rus"] = "ru", ["ukr"] = "uk", ["tur"] = "tr", ["ara"] = "ar",
+        ["heb"] = "he", ["hin"] = "hi", ["jpn"] = "ja", ["kor"] = "ko", ["chi"] = "zh", ["zho"] = "zh", ["tha"] = "th",
+        ["vie"] = "vi", ["est"] = "et", ["lav"] = "lv", ["lit"] = "lt", ["rum"] = "ro", ["ron"] = "ro", ["slo"] = "sk",
+        ["slk"] = "sk", ["slv"] = "sl", ["hrv"] = "hr", ["srp"] = "sr", ["bul"] = "bg", ["cat"] = "ca", ["ind"] = "id",
+    };
+
+    private readonly ILibraryManager _libraryManager;
+    private readonly IUserManager _userManager;
+    private readonly IServerConfigurationManager _serverConfig;
+
+    public ServerLanguages(ILibraryManager libraryManager, IUserManager userManager, IServerConfigurationManager serverConfig)
+    {
+        _libraryManager = libraryManager;
+        _userManager = userManager;
+        _serverConfig = serverConfig;
+    }
+
+    /// <summary>"sv-SE", "swe" or "sv" → "sv"; null for empty or unknown codes.</summary>
+    public static string? ToTwoLetter(string? code)
+    {
+        var c = (code ?? string.Empty).Trim().ToLowerInvariant().Replace('_', '-').Split('-')[0];
+        if (c.Length == 2)
+        {
+            return UiTexts.Main(c);
+        }
+
+        if (c.Length != 3)
+        {
+            return null;
+        }
+
+        if (ThreeLetter.TryGetValue(c, out var two))
+        {
+            return two;
+        }
+
+        try
+        {
+            return CultureInfo.GetCultures(CultureTypes.NeutralCultures)
+                .FirstOrDefault(x => x.ThreeLetterISOLanguageName == c && x.TwoLetterISOLanguageName.Length == 2)?.TwoLetterISOLanguageName;
+        }
+        catch (Exception e) when (e is CultureNotFoundException or PlatformNotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Language code → where it is used on this server ("server display language", "library Movies", "2 users' audio").</summary>
+    public Dictionary<string, List<string>> Detect()
+    {
+        var found = new Dictionary<string, List<string>>();
+        void Add(string? code, string why)
+        {
+            if (ToTwoLetter(code) is { } c)
+            {
+                if (!found.TryGetValue(c, out var list))
+                {
+                    found[c] = list = new List<string>();
+                }
+
+                if (!list.Contains(why))
+                {
+                    list.Add(why);
+                }
+            }
+        }
+
+        var server = _serverConfig.Configuration;
+        Add(server.UICulture, "server display language");
+        Add(server.PreferredMetadataLanguage, "server metadata language");
+        foreach (var folder in _libraryManager.GetVirtualFolders())
+        {
+            Add(folder.LibraryOptions?.PreferredMetadataLanguage, $"library {folder.Name}");
+        }
+
+        var audio = new Dictionary<string, int>();
+        var subtitles = new Dictionary<string, int>();
+        foreach (var user in _userManager.Users)
+        {
+            if (ToTwoLetter(user.AudioLanguagePreference) is { } a)
+            {
+                audio[a] = audio.GetValueOrDefault(a) + 1;
+            }
+
+            if (ToTwoLetter(user.SubtitleLanguagePreference) is { } s)
+            {
+                subtitles[s] = subtitles.GetValueOrDefault(s) + 1;
+            }
+        }
+
+        foreach (var (c, n) in audio)
+        {
+            Add(c, n == 1 ? "1 user's audio" : $"{n} users' audio");
+        }
+
+        foreach (var (c, n) in subtitles)
+        {
+            Add(c, n == 1 ? "1 user's subtitles" : $"{n} users' subtitles");
+        }
+
+        return found;
+    }
+}
+
+/// <summary>
+/// The wording of every language in use (see <see cref="ServerLanguages"/>) and in the Languages
+/// setting, written once by Claude and kept in ui-text.json in the plugin's data folder.
+/// English is built in. A language without wording gets English.
+/// </summary>
+public class UiTextStore
+{
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private readonly string _path;
+    private readonly ILogger<UiTextStore> _logger;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    public UiTextStore(IApplicationPaths paths, ILogger<UiTextStore> logger)
+        : this(Path.Combine(paths.PluginConfigurationsPath, "MediaInsights", "ui-text.json"), logger)
+    {
+    }
+
+    internal UiTextStore(string path, ILogger<UiTextStore> logger)
+    {
+        _path = path;
+        _logger = logger;
+        UiTexts.Set(Read());
+    }
+
+    private Dictionary<string, UiText> Read()
+    {
+        try
+        {
+            return File.Exists(_path)
+                ? JsonSerializer.Deserialize<Dictionary<string, UiText>>(File.ReadAllText(_path)) ?? new()
+                : new();
+        }
+        catch (Exception e) when (e is JsonException or IOException)
+        {
+            _logger.LogWarning(e, "Unreadable {Path}; using English wording until it is written again", _path);
+            return new();
+        }
+    }
+
+    /// <summary>Remove a language's wording so it is written again on the next run.</summary>
+    public void Forget(string code)
+    {
+        var all = Read();
+        if (all.Remove(UiTexts.Main(code)))
+        {
+            Write(all);
+        }
+    }
+
+    private void Write(Dictionary<string, UiText> all)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+        File.WriteAllText(_path + ".tmp", JsonSerializer.Serialize(all, Indented));
+        File.Move(_path + ".tmp", _path, true);
+        UiTexts.Set(all);
+    }
+
+    /// <summary>Write the wording for the languages that lack it. Returns the languages added.</summary>
+    public async Task<List<string>> EnsureAsync(IEnumerable<string> languages, PluginConfiguration cfg, CancellationToken ct)
+    {
+        var wanted = languages.Select(UiTexts.Main).Where(l => l.Length == 2 && l != "en").Distinct().ToList();
+        if (wanted.All(UiTexts.All.ContainsKey))
+        {
+            return new();
+        }
+
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var all = Read();
+            var added = new List<string>();
+            foreach (var lang in wanted.Where(l => !all.ContainsKey(l)))
+            {
+                for (var attempt = 0; attempt < 2; attempt++)
+                {
+                    var text = await WriteWordingAsync(lang, cfg, ct).ConfigureAwait(false);
+                    if (text?.Problem() is { } problem)
+                    {
+                        _logger.LogWarning("Media Insights: wording for {Lang} unusable ({Problem}); {Next}", lang, problem, attempt == 0 ? "trying again" : "using English");
+                        continue;
+                    }
+
+                    if (text is not null)
+                    {
+                        all[lang] = text;
+                        added.Add(lang);
+                    }
+
+                    break;
+                }
+            }
+
+            if (added.Count > 0)
+            {
+                Write(all);
+                _logger.LogInformation("Media Insights: wrote the fixed wording for {Languages}", string.Join(", ", added));
+            }
+
+            return added;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private static string LanguageName(string code)
+    {
+        try
+        {
+            var name = CultureInfo.GetCultureInfo(code).EnglishName;
+            return string.IsNullOrEmpty(name) || name.StartsWith("Unknown", StringComparison.Ordinal) ? code : $"{name} ({code})";
+        }
+        catch (CultureNotFoundException)
+        {
+            return code;
+        }
+    }
+
+    /// <summary>The request that writes one language's wording from the English one.</summary>
+    public static ClaudeRequest WordingRequest(string lang, PluginConfiguration cfg)
+    {
+        var names = typeof(UiText).GetProperties()
+            .Where(p => p.PropertyType == typeof(string) && p.Name != nameof(UiText.Model))
+            .Select(p => p.GetCustomAttributes(typeof(JsonPropertyNameAttribute), false).OfType<JsonPropertyNameAttribute>().First().Name)
+            .ToArray();
+        var schema = new Dictionary<string, object>
+        {
+            ["type"] = "object",
+            ["properties"] = names.ToDictionary(n => n, _ => (object)new { type = "string" }),
+            ["required"] = names,
+            ["additionalProperties"] = false,
+        };
+        var english = JsonSerializer.Serialize(UiText.English, Indented);
+        var prompt =
+            $"These are the fixed interface texts of a media server plugin, in English. Write them in {LanguageName(lang)}, "
+            + "as short, natural interface wording that a native speaker would expect on a TV app's detail page "
+            + "(headings for mood, heads-up, awards and trivia, and parts of a line about whether a TV series comes back). "
+            + "Keep every placeholder exactly as it is: {0} is a season number, a date or a year. "
+            + "monthNames: the 12 month names in order, separated by single spaces, in the form used in dates "
+            + "(lower case where the language writes them that way). dayFormat and monthFormat: how a full date and a "
+            + "month with year are written in that language, using {d} (day), {m} (month number), {month} (month name), "
+            + "{mon} (first three letters of the month name) and {y} (year); choose the form that reads correctly after "
+            + "premieresDay, premieresMonth and estimated. premieresDay/premieresMonth/premieresYear may differ only in "
+            + "prepositions the grammar needs. Reply with the JSON object only.\n\n" + english;
+        return new ClaudeRequest
+        {
+            Model = cfg.Model,
+            MaxTokens = 4000,
+            Messages = [new UserMessageParam { Content = prompt }],
+            Output = new OutputConfig { Format = new JsonOutputFormat { Schema = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(JsonSerializer.Serialize(schema))! } },
+        };
+    }
+
+    private async Task<UiText?> WriteWordingAsync(string lang, PluginConfiguration cfg, CancellationToken ct)
+    {
+        var request = WordingRequest(lang, cfg);
+        var resp = await ClaudeWriter.Client(cfg).Messages.Create(request.ToCreateParams(), cancellationToken: ct).ConfigureAwait(false);
+        if (resp.StopReason != StopReason.EndTurn
+            || resp.Content.Select(b => b.Value).OfType<TextBlock>().LastOrDefault()?.Text is not { } json)
+        {
+            return null;
+        }
+
+        var text = JsonSerializer.Deserialize<UiText>(json);
+        if (text is not null)
+        {
+            text.Model = resp.Model.Raw();
+        }
+
+        return text;
+    }
+}
+
+/// <summary>Writes missing wording shortly after the server starts, so labels don't wait for a task run.</summary>
+public class UiTextStartup : IHostedService
+{
+    private readonly ServerLanguages _languages;
+    private readonly UiTextStore _store;
+    private readonly ILogger<UiTextStartup> _logger;
+    private readonly CancellationTokenSource _stop = new();
+
+    public UiTextStartup(ServerLanguages languages, UiTextStore store, ILogger<UiTextStartup> logger)
+    {
+        _languages = languages;
+        _store = store;
+        _logger = logger;
+    }
+
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        _ = Task.Run(
+            async () =>
+            {
+                try
+                {
+                    await Task.Delay(TimeSpan.FromMinutes(1), _stop.Token).ConfigureAwait(false);
+                    await EnsureAllAsync(_languages, _store, _stop.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                }
+                catch (Exception e)
+                {
+                    _logger.LogWarning(e, "Media Insights: could not write the fixed wording for the server's languages");
+                }
+            },
+            CancellationToken.None);
+        return Task.CompletedTask;
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken)
+    {
+        _stop.Cancel();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Wording for every language in use and in the Languages setting; skipped without an API key.</summary>
+    public static async Task EnsureAllAsync(ServerLanguages languages, UiTextStore store, CancellationToken ct)
+    {
+        var cfg = Plugin.Instance?.Configuration ?? new PluginConfiguration();
+        if (string.IsNullOrWhiteSpace(cfg.ApiKey) && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY")))
+        {
+            return;
+        }
+
+        var wanted = languages.Detect().Keys.Concat(Insights.ParseLanguages(cfg.Languages));
+        await store.EnsureAsync(wanted, cfg, ct).ConfigureAwait(false);
+    }
+}

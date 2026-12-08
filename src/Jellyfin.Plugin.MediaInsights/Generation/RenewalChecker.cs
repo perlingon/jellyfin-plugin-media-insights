@@ -21,9 +21,13 @@ public class RenewalChecker
     private readonly RenewalStore _store;
     private readonly ClaudeWriter _writer;
     private readonly ILogger<RenewalChecker> _logger;
+    private readonly ServerLanguages _languages;
+    private readonly UiTextStore _uiText;
 
-    public RenewalChecker(ILibraryManager libraryManager, Sources sources, RenewalStore store, ClaudeWriter writer, ILogger<RenewalChecker> logger)
+    public RenewalChecker(ILibraryManager libraryManager, Sources sources, RenewalStore store, ClaudeWriter writer, ServerLanguages languages, UiTextStore uiText, ILogger<RenewalChecker> logger)
     {
+        _languages = languages;
+        _uiText = uiText;
         _libraryManager = libraryManager;
         _sources = sources;
         _store = store;
@@ -53,6 +57,15 @@ public class RenewalChecker
         {
             _logger.LogInformation("Media Insights: the renewal check is turned off");
             return;
+        }
+
+        try
+        {
+            await UiTextStartup.EnsureAllAsync(_languages, _uiText, ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _logger.LogWarning(e, "Media Insights: could not write the fixed wording for the server's languages");
         }
 
         var now = DateTime.UtcNow;

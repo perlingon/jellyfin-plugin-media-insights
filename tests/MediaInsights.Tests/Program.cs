@@ -14,6 +14,47 @@ void Check(bool ok, string what)
 
 var cfg = new PluginConfiguration();
 
+// Fixed wording: English is built in, other languages are written by Claude once per language the
+// server uses and kept in ui-text.json. Load test wording for sv, de and nb the same way.
+UiText Wording(Action<UiText> set)
+{
+    var t = JsonSerializer.Deserialize<UiText>(JsonSerializer.Serialize(UiText.English))!;
+    set(t);
+    return t;
+}
+
+var uiTexts = new Dictionary<string, UiText>
+{
+    ["sv"] = Wording(t =>
+    {
+        t.Mood = "Stämning"; t.HeadsUp = "Bra att veta"; t.Awards = "Priser"; t.Trivia = "Trivia";
+        t.MonthNames = "januari februari mars april maj juni juli augusti september oktober november december";
+        t.DayFormat = "{d} {month} {y}"; t.MonthFormat = "{month} {y}";
+        t.SeasonConfirmed = "Säsong {0} bekräftad"; t.FinalSeasonConfirmed = "Sista säsongen bekräftad";
+        t.Estimated = "Beräknad premiär {0}"; t.FilmingYear = "Inspelning {0}";
+    }),
+    ["de"] = Wording(t =>
+    {
+        t.MonthNames = "Januar Februar März April Mai Juni Juli August September Oktober November Dezember";
+        t.DayFormat = "{d}. {month} {y}"; t.SeasonConfirmed = "Staffel {0} bestätigt"; t.PremieresDay = "Start am {0}";
+    }),
+    ["nb"] = Wording(t => t.CancelledAfter = "Kansellert etter sesong {0}"),
+    ["xx"] = Wording(t => t.SeasonConfirmed = "Season confirmed"),
+};
+var uiDir = Directory.CreateTempSubdirectory();
+File.WriteAllText(Path.Combine(uiDir.FullName, "ui-text.json"), JsonSerializer.Serialize(uiTexts));
+var uiStore = new UiTextStore(Path.Combine(uiDir.FullName, "ui-text.json"), NullLogger<UiTextStore>.Instance);
+Check(UiTexts.All.Keys.OrderBy(k => k).SequenceEqual(new[] { "de", "en", "nb", "sv" }), "wording loaded from ui-text.json; unusable wording dropped");
+Check(UiText.English.Problem() is null && uiTexts["xx"].Problem() == "seasonConfirmed needs exactly the placeholder {0}"
+    && Wording(t => t.MonthNames = "a b c").Problem() is not null && Wording(t => t.DayFormat = "{month} {y}").Problem() is not null
+    && Wording(t => t.Mood = "").Problem() == "Mood is empty", "wording checked before use");
+Check(UiTexts.Resolve("sv-SE") == "sv" && UiTexts.Resolve("no") == "nb" && UiTexts.Resolve("nn-NO") == "nb" && UiTexts.Resolve("ja") == "en" && UiTexts.Resolve(null) == "en", "wording language resolved");
+Check(ServerLanguages.ToTwoLetter("swe") == "sv" && ServerLanguages.ToTwoLetter("ger") == "de" && ServerLanguages.ToTwoLetter("sv-SE") == "sv"
+    && ServerLanguages.ToTwoLetter("nor") == "nb" && ServerLanguages.ToTwoLetter("en_US") == "en" && ServerLanguages.ToTwoLetter("") is null
+    && ServerLanguages.ToTwoLetter("zzzz") is null, "server language codes made two-letter");
+var wordingJson = JsonSerializer.Serialize(UiTextStore.WordingRequest("fi", cfg).ToCreateParams());
+Check(wordingJson.Contains("monthNames") && wordingJson.Contains("seasonConfirmed") && wordingJson.Contains("filmingYear"), "wording request asks for every field");
+
 // Wikipedia section picking
 var article = "Intro text.\n\n== Plot ==\nSpoiler here.\n\n== Production ==\n=== Development ===\nDev fact.\n=== Casting ===\nCast fact.\n\n== Cast ==\nA as B\n\n== Release ==\nOpened big.\n=== Visual effects ===\nNot under a wanted section but wanted itself.\n\n== Music ==\nScore fact.\n\n== Reception ==\nGood.\n";
 var picked = Jellyfin.Plugin.MediaInsights.Generation.Sources.PickSections(article, 10000);
@@ -352,7 +393,6 @@ Check(new RenewalStatus { State = "renewed", Season = 2 }.BuildLine("ja") == "Se
 Check(new RenewalStatus { State = "renewed", Season = 2, Production = "Filming 2027" }.BuildLine("sv") == "Säsong 2 bekräftad", "old free-text production only in English");
 var withLines = new RenewalStatus { State = "renewed", Season = 2 }.WithLines("sv-SE", new[] { "sv", "de" });
 Check(withLines.LineLanguage == "sv" && withLines.Line == "Säsong 2 bekräftad" && withLines.Lines!.Keys.SequenceEqual(new[] { "en", "sv", "de" }), "lines for every configured language");
-Check(RenewalText.Languages.Values.All(t => t.MonthNames.Length == 0 || t.MonthNames.Split(' ').Length == 12), "twelve month names per language");
 var renewalDir = Directory.CreateTempSubdirectory();
 var renewalStore = new RenewalStore(renewalDir.FullName, NullLogger<RenewalStore>.Instance);
 var someId = Guid.NewGuid();

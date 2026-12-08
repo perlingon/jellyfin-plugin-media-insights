@@ -20,9 +20,11 @@ public class InsightsController : ControllerBase
     private readonly InsightsGenerator _generator;
     private readonly RenewalChecker _renewal;
     private readonly RenewalStore _renewalStore;
+    private readonly ServerLanguages _serverLanguages;
 
-    public InsightsController(ILibraryManager libraryManager, IUserManager userManager, InsightsStore store, InsightsGenerator generator, RenewalChecker renewal, RenewalStore renewalStore)
+    public InsightsController(ILibraryManager libraryManager, IUserManager userManager, InsightsStore store, InsightsGenerator generator, RenewalChecker renewal, RenewalStore renewalStore, ServerLanguages serverLanguages)
     {
+        _serverLanguages = serverLanguages;
         _renewal = renewal;
         _renewalStore = renewalStore;
         _libraryManager = libraryManager;
@@ -58,6 +60,17 @@ public class InsightsController : ControllerBase
         }
 
         stats.Renewal.LastRun = _renewalStore.ReadState().LastRun;
+        var configured = Insights.ParseLanguages(Plugin.Instance?.Configuration.Languages).Select(UiTexts.Main).ToList();
+        var used = _serverLanguages.Detect();
+        foreach (var code in used.Keys.Concat(configured).Append("en").Distinct().OrderBy(c => c))
+        {
+            stats.ServerLanguages[code] = new ServerLanguageStats
+            {
+                UsedBy = used.GetValueOrDefault(code) ?? new List<string> { "Languages setting" },
+                Wording = UiTexts.All.ContainsKey(code),
+                Translated = code == "en" || configured.Contains(code),
+            };
+        }
 
         return Content(JsonSerializer.Serialize(stats), MediaTypeNames.Application.Json);
     }
