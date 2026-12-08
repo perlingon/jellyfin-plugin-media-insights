@@ -8,6 +8,14 @@
     "category": "Metadata",
     "versions": [
       {
+        "version": "1.6.2.0",
+        "changelog": "Write wording right after settings or languages change; cost note on the key (1.6.2.0) (#7)",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.6.2.0/MediaInsights_1.6.2.0_jellyfin-12.zip",
+        "checksum": "4bc266df971adc33435bc7eaf9643818",
+        "timestamp": "2026-12-08T15:04:36Z"
+      },
+      {
         "version": "1.6.1.0",
         "changelog": "Web UI words in the server's languages (1.6.1.0) (#6)",
         "targetAbi": "12.0.0.0",
