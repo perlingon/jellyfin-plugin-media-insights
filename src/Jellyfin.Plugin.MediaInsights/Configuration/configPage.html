@@ -563,12 +563,12 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                         case 'lookups': line = 'Completing finished items: plots and translated names' + of(t) + cur(t); break;
                         case 'gathering': line = 'Gathering facts for the prompt' + (t.total ? ': ' + t.done + ' of ' + t.total : '') + cur(t); break;
                         case 'batch':
-                            // "Batch 1 of 2, selecting relevant trivia: 0 of 27 prompts answered (sent 21:53, can take a few hours)"
+                            // "Step 1 of 2, selecting relevant trivia: 27 prompts sent to Claude as one batch at 21:53, 0 answered so far"
                             var resumed = t.batchSent && t.started && new Date(t.batchSent) < new Date(t.started);
-                            line = (resumed ? 'Resuming batch ' : 'Batch ') + (t.batchNumber || 1) + ' of ' + (t.batchCount || 1) + ', ' +
+                            line = (resumed ? 'Resuming step ' : 'Step ') + (t.batchNumber || 1) + ' of ' + (t.batchCount || 1) + ', ' +
                                 (t.batchStage === 'extract' ? 'selecting relevant trivia' : 'generating text') + ': ' +
-                                (t.batchDone || 0) + ' of ' + plural(t.batchRequests || 0, 'prompt', 'prompts') + ' answered (sent ' + sentWhen(t.batchSent) +
-                                (t.batchDone ? '' : ', can take a few hours') + ')';
+                                plural(t.batchRequests || 0, 'prompt', 'prompts') + ' sent to Claude as one batch at ' + sentWhen(t.batchSent) + ', ' +
+                                (t.batchDone || 0) + ' answered so far' + (t.batchDone ? '' : ' (can take a few hours)');
                             break;
                         case 'saving':
                             line = 'Saving texts: ' + ((c.written || 0) + (c.filled || 0)) + ' of ' + t.total +
