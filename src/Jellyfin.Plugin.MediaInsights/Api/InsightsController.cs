@@ -21,9 +21,11 @@ public class InsightsController : ControllerBase
     private readonly RenewalChecker _renewal;
     private readonly RenewalStore _renewalStore;
     private readonly ServerLanguages _serverLanguages;
+    private readonly PriceTable _prices;
 
-    public InsightsController(ILibraryManager libraryManager, IUserManager userManager, InsightsStore store, InsightsGenerator generator, RenewalChecker renewal, RenewalStore renewalStore, ServerLanguages serverLanguages)
+    public InsightsController(ILibraryManager libraryManager, IUserManager userManager, InsightsStore store, InsightsGenerator generator, RenewalChecker renewal, RenewalStore renewalStore, ServerLanguages serverLanguages, PriceTable prices)
     {
+        _prices = prices;
         _serverLanguages = serverLanguages;
         _renewal = renewal;
         _renewalStore = renewalStore;
@@ -64,12 +66,28 @@ public class InsightsController : ControllerBase
         return Content(JsonSerializer.Serialize(stats), MediaTypeNames.Application.Json);
     }
 
-    /// <summary>Languages in use on the server, for the settings page (interface translations).</summary>
+    /// <summary>Languages in use on the server and what writing their interface words costs, for the settings page.</summary>
     [HttpGet("ServerLanguages")]
     [Authorize(Policy = "RequiresElevation")]
-    [ProducesResponseType(typeof(Dictionary<string, ServerLanguageStats>), StatusCodes.Status200OK)]
-    public ContentResult GetServerLanguages() =>
-        Content(JsonSerializer.Serialize(LanguagesInUse()), MediaTypeNames.Application.Json);
+    [ProducesResponseType(typeof(ServerLanguagesAnswer), StatusCodes.Status200OK)]
+    public ContentResult GetServerLanguages()
+    {
+        var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
+        var languages = LanguagesInUse();
+        var prices = _prices.Current(cfg);
+        var perLanguage = prices.TokenCost(new UsageEntry { Model = cfg.Model, Input = UiTextStore.EstimatedInputTokens, Output = UiTextStore.EstimatedOutputTokens });
+        var missing = languages.Count(l => l.Key != "en" && !l.Value.Wording);
+        var answer = new ServerLanguagesAnswer
+        {
+            Languages = languages,
+            Model = cfg.Model,
+            Currency = prices.Currency ?? "USD",
+            PerLanguage = perLanguage is { } c ? Math.Round(c, 4) : null,
+            Missing = missing,
+            MissingTotal = perLanguage is { } t ? Math.Round(t * missing, 4) : null,
+        };
+        return Content(JsonSerializer.Serialize(answer), MediaTypeNames.Application.Json);
+    }
 
     private Dictionary<string, ServerLanguageStats> LanguagesInUse()
     {

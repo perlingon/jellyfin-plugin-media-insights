@@ -224,7 +224,8 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     try { names = new Intl.DisplayNames(['en'], { type: 'language' }); } catch (e) { }
                     fetch(ApiClient.getUrl('MediaInsights/ServerLanguages'), { headers: { Authorization: 'MediaBrowser Token="' + ApiClient.accessToken() + '"' } })
                         .then(function (r) { return r.json(); })
-                        .then(function (langs) {
+                        .then(function (answer) {
+                            var langs = answer.languages || {};
                             var found = Object.keys(langs).filter(function (c) { return c !== 'en'; }).map(function (c) {
                                 var name = c;
                                 try { name = names ? names.of(c) + ' (' + c + ')' : c; } catch (e) { }
@@ -233,6 +234,11 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                             page.querySelector('#MediaInsightsUiLanguages').textContent = found.length
                                 ? 'Found on this server: ' + found.join('; ') + '.'
                                 : 'Only English was found on this server.';
+                            if (answer.perLanguage != null) {
+                                var money = function (v) { return v < 0.01 ? 'under 0.01 ' + answer.currency : v.toFixed(2) + ' ' + answer.currency; };
+                                page.querySelector('#MediaInsightsUiLanguages').textContent += ' Estimated cost with ' + answer.model + ': about ' + money(answer.perLanguage) + ' per language'
+                                    + (answer.missing ? ', ' + money(answer.missingTotal) + ' for the ' + answer.missing + ' not written yet.' : '; all are written already.');
+                            }
                         })
                         .catch(function () { });
                     fetch(ApiClient.getUrl('MediaInsights/web/config'), { headers: { Authorization: 'MediaBrowser Token="' + ApiClient.accessToken() + '"' } })

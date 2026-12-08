@@ -141,6 +141,11 @@ public class UiTextStore
     private readonly ILogger<UiTextStore> _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
+    /// <summary>Rough size of one wording request, for the cost estimate on the settings page.</summary>
+    public const long EstimatedInputTokens = 1200;
+
+    public const long EstimatedOutputTokens = 900;
+
     public UiTextStore(IApplicationPaths paths, UsageLog usage, ILogger<UiTextStore> logger)
         : this(Path.Combine(paths.PluginConfigurationsPath, "MediaInsights", "ui-text.json"), logger)
     {

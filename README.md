@@ -234,7 +234,8 @@ seconds after the plugin settings are saved or a user's or the server's language
 change, and at the start of each task run, and keeps it in `MediaInsights/ui-text.json` in the
 plugin configuration folder. Edit that file to change a word; delete a language from it
 to have it written again. English is built in. `GET /MediaInsights/ServerLanguages`
-(administrators) lists the languages in use.
+(administrators) lists the languages in use, with an estimate of what writing one
+language costs with the Model setting (from the plugin's price table), shown on the settings page.
 
 ## Plots, titles and taglines
 
