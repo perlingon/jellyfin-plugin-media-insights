@@ -488,6 +488,7 @@ public class RenewalChecker
             status.ProductionYear = old.ProductionYear;
             status.ProductionSource = old.ProductionSource;
             status.FilmingStart = old.FilmingStart;
+            status.FilmingEnd = old.FilmingEnd;
         }
 
         if (p.FromTmdb is not null && old is { State: RenewalStatus.Renewed, SeasonTo: { } to } && old.Season == status.Season && status.State == RenewalStatus.Renewed)
@@ -502,14 +503,14 @@ public class RenewalChecker
             // Only a year announced: give it the usual month. Nothing announced: estimate, from the
             // start of filming when a source gives it, else from earlier seasons' premieres.
             if (RenewalRules.PremiereLevel(status.Premiere) == 1
-                && (RenewalRules.EstimateFromFilming(status.FilmingStart, now, int.Parse(status.Premiere!, CultureInfo.InvariantCulture))
+                && (RenewalRules.EstimateFromFilming(status.FilmingStart, now, int.Parse(status.Premiere!, CultureInfo.InvariantCulture), status.FilmingEnd)
                     ?? RenewalRules.Estimate(premieres, next, now, int.Parse(status.Premiere!, CultureInfo.InvariantCulture))) is { } inYear)
             {
                 status.Premiere = inYear;
                 status.PremiereLevel = "estimated";
             }
             else if (status.Premiere is null
-                && (RenewalRules.EstimateFromFilming(status.FilmingStart, now) ?? RenewalRules.Estimate(premieres, next, now)) is { } guess)
+                && (RenewalRules.EstimateFromFilming(status.FilmingStart, now, null, status.FilmingEnd) ?? RenewalRules.Estimate(premieres, next, now)) is { } guess)
             {
                 status.Premiere = guess;
                 status.PremiereLevel = "estimated";

@@ -38,9 +38,9 @@ public static class RenewalPrompts
                 season_to = new { type = "integer", description = "For an order of several seasons at once (e.g. seasons 16 to 19, or four more seasons), the last season it covers; else 0." },
                 special = new { type = "boolean", description = "True when the source is about a special or film rather than a season." },
                 premiere = new { type = "string", description = "YYYY-MM-DD, YYYY-MM or YYYY when the source announces one; YYYY-early, YYYY-mid or YYYY-late when it names a part of the year or a slot (midseason, winter, spring = early; summer = mid; fall, autumn = late); else empty." },
-                production_stage = new { type = "string", @enum = new[] { "", "in_development", "writing", "filming", "post_production", "wrapped" }, description = "Production stage the source states for that season, else empty." },
+                production_stage = new { type = "string", @enum = new[] { "", "in_development", "writing", "filming", "post_production", "wrapped" }, description = "The furthest production stage the source states for that season (wrapped or post_production once filming is over), else empty." },
                 production_year = new { type = "integer", description = "The year the source gives for that stage (e.g. filming in 2027); 0 when none." },
-                production_date = new { type = "string", description = "When that stage started, as YYYY-MM or YYYY-MM-DD, only when the source states it (e.g. filming began in June 2026), else empty." },
+                production_date = new { type = "string", description = "When that stage started (for wrapped: when filming wrapped), as YYYY-MM or YYYY-MM-DD, only when the source states it (e.g. filming began in June 2026), else empty." },
             },
         required = withTitle
             ? new[] { "title", "url", "publisher", "date", "kind", "says", "premiere" }

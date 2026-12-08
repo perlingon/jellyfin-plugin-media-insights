@@ -196,7 +196,10 @@ months and days appear only when a source announces them ("Premieres March
 beats an estimate. When a source says when filming started (or reports that filming has
 begun), the premiere is estimated about 8 months later; otherwise from earlier
 seasons' premieres. "Filming 2026" becomes "Filmed mid 2026" about 3 months after
-filming started. The words come from the same per-language wording as the rest
+filming started. Filming that is over reads "Filmed": a filming year that has
+passed ("Filming 2025" read in 2026 becomes "Filmed 2025"), or a source saying
+filming wrapped, with the wrap date when given ("Filmed late 2025"). A wrap date
+also moves the premiere estimate to about 5 months after it. The words come from the same per-language wording as the rest
 of the line.
 
 The renewal run also notes which series TMDB lists as cancelled or ended, however
