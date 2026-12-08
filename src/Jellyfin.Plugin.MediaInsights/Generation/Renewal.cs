@@ -779,6 +779,17 @@ public static class RenewalRules
     /// source names the next season number; specials never count; renewed against
     /// cancelled means not yet confirmed.
     /// </summary>
+    /// <summary>What a web result says, in a few words, to compare results: "renewed 5 2027-late filming 2026-03".</summary>
+    public static string Outcome(RenewalStatus r) =>
+        string.Join(' ', new[]
+        {
+            r.State,
+            r.Season is { } s ? (r.SeasonTo is { } to && to > s ? $"{s}-{to}" : s.ToString(CultureInfo.InvariantCulture)) : null,
+            r.Premiere,
+            r.FilmingStart is null && r.FilmingEnd is null ? null : $"filming {r.FilmingStart}/{r.FilmingEnd}",
+            r.ProductionStage,
+        }.Where(x => !string.IsNullOrEmpty(x)));
+
     public static RenewalStatus FromWeb(IReadOnlyList<RenewalSource> sources, int nextSeason, DateTime now, DateTime? lastAired)
     {
         var lastSeason = nextSeason - 1;

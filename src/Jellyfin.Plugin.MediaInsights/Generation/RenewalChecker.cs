@@ -478,7 +478,7 @@ public class RenewalChecker
             var sameTarget = old is not null && old.Season == (old.State == RenewalStatus.Cancelled ? last : last + 1);
             if (due && mayUseWeb)
             {
-                status = await WebAsync(series, last + 1, lastAired, cfg, now, ct).ConfigureAwait(false);
+                status = await WebAsync(series, last + 1, lastAired, cfg, now, "check", ct).ConfigureAwait(false);
                 status.WebChecked = now;
                 status.Rules = RenewalStatus.CurrentRules;
                 status.Model = cfg.RenewalModel;
@@ -515,7 +515,7 @@ public class RenewalChecker
             status = RenewalRules.KeepWebDetails(status, old);
             if (detailsDue && mayUseWeb && status.Season is { } season)
             {
-                var web = await WebAsync(series, season, lastAired, cfg, now, ct).ConfigureAwait(false);
+                var web = await WebAsync(series, season, lastAired, cfg, now, "details", ct).ConfigureAwait(false);
                 status = RenewalRules.AddWebDetails(status, web, now);
                 status.Model = cfg.RenewalModel;
                 usedWeb = true;
@@ -620,7 +620,7 @@ public class RenewalChecker
         return status;
     }
 
-    private async Task<RenewalStatus> WebAsync(Series series, int nextSeason, DateTime? lastAired, PluginConfiguration cfg, DateTime now, CancellationToken ct)
+    private async Task<RenewalStatus> WebAsync(Series series, int nextSeason, DateTime? lastAired, PluginConfiguration cfg, DateTime now, string kind, CancellationToken ct)
     {
         var request = RenewalPrompts.CheckRequest(series.Name, series.ProductionYear, series.Studios?.FirstOrDefault(), nextSeason, lastAired, now, cfg);
         Anthropic.Models.Messages.Message resp;
@@ -632,6 +632,7 @@ public class RenewalChecker
         var sources = RenewalPrompts.ParseCheck(resp);
         var status = RenewalRules.FromWeb(sources, nextSeason, now, lastAired);
         status.WebSources = sources;
+        LogSearches(series, nextSeason, lastAired, now, kind, resp, sources);
         _logger.LogInformation(
             "Media Insights: {Name} season {Season}: {State} ({Count} sources, {Counted} from network or trade press, {Dated} of them dated)",
             series.Name,
@@ -651,6 +652,27 @@ public class RenewalChecker
         }
 
         return status;
+    }
+
+    /// <summary>Notes in searches.jsonl what each search of a check found and after which one the outcome was settled.</summary>
+    private void LogSearches(Series series, int season, DateTime? lastAired, DateTime now, string kind, Anthropic.Models.Messages.Message resp, List<RenewalSource> sources)
+    {
+        try
+        {
+            var trace = SearchTrace.Build(SearchTrace.Steps(resp), sources, found => RenewalRules.Outcome(RenewalRules.FromWeb(found, season, now, lastAired)));
+            trace.Time = now;
+            trace.Title = UsageLog.TitleOf(series);
+            trace.Kind = kind;
+            trace.Season = season;
+            _store.AppendSearch(trace);
+            _logger.LogInformation(
+                "Media Insights: {Name}: {Kind} used {Used} searches, outcome settled after {DecidedAt}: {Outcome}",
+                series.Name, kind, trace.Used, trace.DecidedAt, trace.Outcome);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning("Media Insights: could not log the searches for {Name}: {Error}", series.Name, ex.Message);
+        }
     }
 
     /// <summary>

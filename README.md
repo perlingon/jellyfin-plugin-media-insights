@@ -418,6 +418,17 @@ cost per title and the most expensive titles. Calls outside scheduled runs, such
 `POST .../Generate`, count under "Outside scheduled runs". Batch results count in
 the run that collects them.
 
+Each renewal web check is also noted in `renewal/searches.jsonl` (the newest few
+thousand): the kind of check (`check` for an unconfirmed next season, `details` for
+a season TMDB confirmed), each search's query, how many results it returned and how
+many of the answer's sources it found first, the outcome, and `decidedAt`, the search
+after which the sources found so far already gave that outcome. A check with
+`used` 3 and `decidedAt` 1 could have stopped after one search. For a summary:
+
+```
+grep -o '"used":[0-9]*,"decidedAt":[0-9]*' searches.jsonl | sort | uniq -c
+```
+
 Prices come from [`prices.json`](prices.json) in this repository, which the plugin
 fetches about once a day; the copy built into each version is the fallback. Prices
 are looked up by the model id Claude reports. A model without a price shows as
