@@ -5,3 +5,4 @@ dist/
 *.user
 .vs/
 .idea/
+node_modules/

@@ -1,0 +1,8 @@
+{
+  "name": "media-insights-web-checks",
+  "private": true,
+  "description": "Checks the web UI script against a fake Jellyfin detail page.",
+  "dependencies": {
+    "playwright": "1.65.2"
+  }
+}

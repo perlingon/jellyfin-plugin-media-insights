@@ -123,8 +123,32 @@ public static class RenewalPrompts
             throw new InvalidOperationException($"Claude stopped early: {resp.StopReason}");
         }
 
-        return resp.Content.Select(b => b.Value).OfType<TextBlock>().LastOrDefault()?.Text;
+        return FinalText(resp.Content.Select(b => b.Value).ToList());
     }
+
+    /// <summary>
+    /// The reply's answer: all text after the last search, joined. With web search the answer
+    /// can arrive in several text blocks (one per cited passage), so the last block alone may be
+    /// only the end of the JSON.
+    /// </summary>
+    internal static string? FinalText(IReadOnlyList<object> blocks)
+    {
+        var start = 0;
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            if (blocks[i] is not TextBlock)
+            {
+                start = i + 1;
+            }
+        }
+
+        var text = string.Concat(blocks.Skip(start).OfType<TextBlock>().Select(t => t.Text));
+        return text.Length > 0 ? text : blocks.OfType<TextBlock>().LastOrDefault()?.Text;
+    }
+
+    /// <summary>The raw answer, shortened, for the log when nothing usable came back.</summary>
+    public static string RawAnswer(Message resp) =>
+        (FinalText(resp.Content.Select(b => b.Value).ToList()) ?? "(no text)") is var t && t.Length > 500 ? t[..500] + "…" : t;
 
     private static string? Str(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s ? s.Trim() : null;

@@ -126,7 +126,8 @@
         '.mediaInsights .mi-line{margin:.3em 0}' +
         '.mediaInsights .mi-trivia{margin:0;padding-left:1.2em}.mediaInsights .mi-trivia li{margin:.3em 0}' +
         '.mediaInsights .mi-source{font-size:.8em;opacity:.6;margin-top:.8em}' +
-        '.mi-renewal{margin:.7em 0;font-weight:500}';
+        '.mi-renewal{margin:.7em 0;font-weight:500}' +
+        '.mi-renewalSource{font-size:.8em;font-weight:normal;opacity:.7}.mi-renewalSource a{color:inherit}';
     document.head.appendChild(style);
 
     function place(page, block) {
@@ -148,24 +149,55 @@
     // The renewal line ("Season 4 confirmed · Premieres 4 Mar 2027") goes after the external
     // links, right before .itemDetailsGroup. Only series (and their seasons and episodes) have one.
     function updateRenewal(page, id) {
-        var existing = page.querySelector('.mi-renewal');
+        var existing = page.querySelector('.mi-renewalSection');
         if (existing && existing.getAttribute('data-id') === id) return;
         if (existing) existing.remove();
         if (!renewalCache[id]) {
             renewalCache[id] = fetch(url('MediaInsights/Items/' + id + '/Renewal?language=' + encodeURIComponent(wantedLanguage())), { headers: auth() })
-                .then(function (r) { return r.ok ? r.json() : null; })
-                .catch(function () { return null; });
+                .then(function (r) {
+                    // 404: not a series, or the renewal task hasn't checked it yet.
+                    log('renewal', id, r.status);
+                    return r.ok ? r.json() : null;
+                })
+                .then(function (status) {
+                    if (status && !status.line) log('renewal', id, 'no line to show (state ' + status.state + ', hidden by the settings)');
+                    return status;
+                })
+                .catch(function (e) { log('renewal', id, String(e)); return null; });
         }
         renewalCache[id].then(function (status) {
-            if (!status || !status.line || itemId() !== id || page.querySelector('.mi-renewal')) return;
+            if (!status || !status.line || itemId() !== id || page.querySelector('.mi-renewalSection')) return;
             var group = page.querySelector('.itemDetailsGroup');
-            if (!group || !group.parentNode) return;
+            if (!group || !group.parentNode) { log('renewal', id, 'no .itemDetailsGroup on the page'); return; }
+            // div.detailSectionContent.mi-renewalSection (min-height 0) > p.mi-renewal
+            var section = document.createElement('div');
+            section.className = 'detailSectionContent mi-renewalSection';
+            section.style.minHeight = '0';
+            section.setAttribute('data-id', id);
             var line = document.createElement('p');
             line.className = 'mi-renewal';
-            line.setAttribute('data-id', id);
             if (status.lineLanguage) line.setAttribute('lang', status.lineLanguage);
             line.textContent = status.line;
-            group.parentNode.insertBefore(line, group);
+            // Where a web result was found, as a small linked "(Publisher)". TMDB results get none.
+            if (status.sourceKind !== 'tmdb' && /^https?:\/\//.test(status.source || '')) {
+                var name = status.sourceName;
+                if (!name) { try { name = new URL(status.source).hostname.replace(/^www\./, ''); } catch (e) { name = null; } }
+                if (name) {
+                    var src = document.createElement('span');
+                    src.className = 'mi-renewalSource';
+                    var a = document.createElement('a');
+                    a.href = status.source;
+                    a.target = '_blank';
+                    a.rel = 'noopener';
+                    a.textContent = name;
+                    src.appendChild(document.createTextNode(' ('));
+                    src.appendChild(a);
+                    src.appendChild(document.createTextNode(')'));
+                    line.appendChild(src);
+                }
+            }
+            section.appendChild(line);
+            group.parentNode.insertBefore(section, group);
             log('renewal shown', id);
         });
     }
