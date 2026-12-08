@@ -303,9 +303,43 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
     <script type="text/javascript">
         (function () {
             // One page, two tabs. The Settings tab opens when the URL says so (&tab=settings) or
-            // when the page was opened from the plugin's page under Dashboard > Plugins (its
-            // Settings button), else Overview.
+            // when the page was opened with the Settings button on the plugin's page under
+            // Dashboard > Plugins; the dashboard menu, and anything else, opens Overview.
             var page = document.querySelector('#MediaInsightsPage');
+
+            // The menu entry and the Settings button are both links to this page, so the link
+            // that was clicked tells them apart: one in the navigation drawer means Overview.
+            // The listener stays for the rest of the session (installed on the first visit).
+            function isOurLink(a) {
+                var href = '';
+                try { href = decodeURIComponent(a.getAttribute('href') || ''); } catch (e) { }
+                return /configurationpage\?name=Media Insights(&|$)/i.test(href);
+            }
+            function inMenu(a) {
+                return !!a.closest('.MuiDrawer-root, .mainDrawer, nav, [role="navigation"]');
+            }
+            if (!window.mediaInsightsLinkWatch) {
+                window.mediaInsightsLinkWatch = true;
+                document.addEventListener('click', function (e) {
+                    var a = e.target.closest && e.target.closest('a[href]');
+                    if (!a || !isOurLink(a)) return;
+                    var tab = inMenu(a) ? 'overview' : 'settings';
+                    try { sessionStorage.setItem('mediaInsightsTab', JSON.stringify({ tab: tab, at: Date.now() })); } catch (err) { }
+                    // Already on the page: the router may not show it again, so switch here.
+                    var open = document.querySelector('#MediaInsightsPage');
+                    if (open && open.isConnected && !open.classList.contains('hide') && typeof window.mediaInsightsShowTab === 'function') {
+                        window.mediaInsightsShowTab(tab);
+                    }
+                }, true);
+            }
+
+            function clickedLink() {
+                try {
+                    var v = JSON.parse(sessionStorage.getItem('mediaInsightsTab') || 'null');
+                    sessionStorage.removeItem('mediaInsightsTab');
+                    return v && Date.now() - v.at < 15000 ? v.tab : null;
+                } catch (e) { return null; }
+            }
 
             function show(tab) {
                 page.querySelectorAll('.mi-tab').forEach(function (b) {
@@ -322,7 +356,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     var nav = window.navigation;
                     if (nav && nav.currentEntry && nav.currentEntry.index > 0) {
                         var prev = nav.entries()[nav.currentEntry.index - 1];
-                        return !!prev && /\/dashboard\/plugins\/[^/?#]+/i.test(prev.url || '');
+                        return !!prev && /\/dashboard\/plugins\/(?!repositories\b|catalog\b)[^/?#]+/i.test(prev.url || '');
                     }
                 } catch (e) { }
                 return false;
@@ -334,7 +368,8 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     return m[1].toLowerCase();
                 }
 
-                return fromPluginPage() ? 'settings' : 'overview';
+                // First visit in this browser session (no link seen yet): the previous page decides.
+                return clickedLink() || (fromPluginPage() ? 'settings' : 'overview');
             }
 
             page.addEventListener('click', function (e) {
@@ -344,6 +379,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     window.scrollTo(0, 0);
                 }
             });
+            window.mediaInsightsShowTab = function (tab) { show(tab); window.scrollTo(0, 0); };
             page.addEventListener('pageshow', function () { show(wanted()); });
         })();
     </script>
