@@ -36,6 +36,11 @@
         #MediaInsightsPage .mi-box[open] > summary { margin-bottom: 1em; }
         #MediaInsightsPage .fieldDescription > p { margin: 0; }
         #MediaInsightsPage .fieldDescription > p + p { margin-top: .5em; }
+        /* Lists of related switches use Jellyfin's own boxed list (checkboxList paperList), as in library options. */
+        #MediaInsightsPage .mi-listLabel { font-weight: 600; margin-top: 1em; }
+        #MediaInsightsPage .mi-list .checkboxContainer { margin-bottom: .9em; }
+        #MediaInsightsPage .mi-list .checkboxContainer:last-child { margin-bottom: 0; }
+        #MediaInsightsPage .mi-list > .mi-sub { margin-top: -.4em; margin-bottom: .9em; }
         #MediaInsightsPage .mi-needs { display: none; color: #ff9800; }
         #MediaInsightsPage .mi-missing .mi-needs { display: inline; }
         #MediaInsightsPage .mi-missing { opacity: .6; }
@@ -118,11 +123,10 @@
                     <p class="fieldDescription mi-groupLead">Writes the consensus, mood, heads-up, awards, trivia and plots, as the scheduled task <i>Generate media insights</i>, and for new titles when they are added.</p><p class="fieldDescription mi-schedule" data-task="MediaInsightsGenerate"></p>
                 <h3>What gets written</h3>
                 <p class="fieldDescription mi-lead">Which titles get insights, how many per run, and where they are saved.</p>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label"><input id="EnableMovies" type="checkbox" is="emby-checkbox" /><span>Write insights for films</span></label>
-                </div>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label"><input id="EnableSeries" type="checkbox" is="emby-checkbox" /><span>Write insights for shows</span></label>
+                <div class="checkboxListLabel mi-listLabel">Write insights for</div>
+                <div class="checkboxList paperList checkboxList-paperList mi-list">
+                    <label><input id="EnableMovies" type="checkbox" is="emby-checkbox" /><span>Films</span></label>
+                    <label><input id="EnableSeries" type="checkbox" is="emby-checkbox" /><span>Shows</span></label>
                 </div>
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="TitlesPerRun">Titles per run</label>
@@ -164,7 +168,8 @@
 
                 <h3>Headlines, trivia and awards</h3>
                 <p class="fieldDescription mi-lead">A headline replaces "The quick take" above the consensus when one clearly fits; most titles get none. Turning one off hides it but keeps it stored, so turning it back on restores it.</p>
-                <p class="fieldDescription" style="font-weight:600;margin-bottom:.5em">Consensus headlines that may be used</p>
+                <div class="checkboxListLabel mi-listLabel">Consensus headlines that may be used</div>
+                <div class="checkboxList paperList checkboxList-paperList mi-list">
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="HeadlineModernClassic" data-headline="Classic" data-name="A modern classic" type="checkbox" is="emby-checkbox" /><span>A modern classic <span class="mi-tagId">Classic</span></span></label>
                     <div class="fieldDescription checkboxFieldDescription"><p>Rare. Near-unanimous acclaim on release, and still counted among the best of its year or genre about ten years later.</p><p>Great reviews alone are not enough, and never for recent titles.</p></div>
@@ -195,6 +200,7 @@
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="HeadlineCancelledTooSoon" data-headline="Cut-short" data-name="Cancelled too soon" type="checkbox" is="emby-checkbox" /><span>Cancelled too soon <span class="mi-tagId">Cut-short</span></span></label>
                     <div class="fieldDescription checkboxFieldDescription"><p>Shows only. Cancelled while well liked, with critics or fans wanting more: an unresolved story, or an acclaimed show cut off after a season or two. Not for shows that ended on their makers' terms.</p><p>Needs the renewal check and the TMDb key, which tell it how a show ended.</p></div>
+                </div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription" style="margin-top:1em">
                     <label class="emby-checkbox-label"><input id="HeadlineAsTag" type="checkbox" is="emby-checkbox" /><span>Add the consensus headline as a Jellyfin tag</span></label>
@@ -267,12 +273,15 @@
                     <div id="MediaInsightsFtMissing" class="fieldDescription checkboxFieldDescription" style="display:none;color:#ff9800;">File Transformation is not installed or not loaded, so this setting is unavailable. Install it from the plugin catalog and restart Jellyfin.</div>
                 </div>
                 <div class="mi-sub" data-show-if="ShowInWebUi">
-                    <p class="fieldDescription">Show on detail pages (the consensus always shows):</p>
-                    <div class="checkboxContainer"><label class="emby-checkbox-label"><input id="WebShowMood" type="checkbox" is="emby-checkbox" /><span>Mood line</span></label></div>
-                    <div class="checkboxContainer"><label class="emby-checkbox-label"><input id="WebShowHeadsUp" type="checkbox" is="emby-checkbox" /><span>Heads-up</span></label></div>
-                    <div class="checkboxContainer"><label class="emby-checkbox-label"><input id="WebShowTrivia" type="checkbox" is="emby-checkbox" /><span>Trivia</span></label></div>
-                    <div class="checkboxContainer"><label class="emby-checkbox-label"><input id="WebShowAwards" type="checkbox" is="emby-checkbox" /><span>Awards</span></label></div>
-                    <div class="checkboxContainer"><label class="emby-checkbox-label"><input id="WebShowRenewal" type="checkbox" is="emby-checkbox" /><span>Renewal line on show pages</span></label></div>
+                    <div class="checkboxListLabel mi-listLabel">Show on detail pages</div>
+                    <div class="checkboxList paperList checkboxList-paperList mi-list">
+                        <label><input id="WebShowMood" type="checkbox" is="emby-checkbox" /><span>Mood line</span></label>
+                        <label><input id="WebShowHeadsUp" type="checkbox" is="emby-checkbox" /><span>Heads-up</span></label>
+                        <label><input id="WebShowTrivia" type="checkbox" is="emby-checkbox" /><span>Trivia</span></label>
+                        <label><input id="WebShowAwards" type="checkbox" is="emby-checkbox" /><span>Awards</span></label>
+                        <label><input id="WebShowRenewal" type="checkbox" is="emby-checkbox" /><span>Renewal line on show pages</span></label>
+                    </div>
+                    <div class="fieldDescription">The consensus always shows.</div>
                 </div>
 
                 <details class="mi-box">
