@@ -582,6 +582,24 @@ Check(RenewalPrompts.ParsePageAge("3 days ago") is null && RenewalPrompts.ParseP
 var ages = new Dictionary<string, string>();
 RenewalPrompts.Walk(System.Text.Json.Nodes.JsonNode.Parse("""[{"type":"web_search_tool_result","content":[{"type":"web_search_result","url":"https://bbc.co.uk/x","page_age":"May 12, 2026"}]}]"""), ages);
 Check(ages.TryGetValue("https://bbc.co.uk/x", out var age1) && age1 == "May 12, 2026", "page_age found in the reply");
+
+// Search log: which search found each source, and after which one the outcome was settled.
+var traceSteps = SearchTrace.Steps(System.Text.Json.Nodes.JsonNode.Parse("""
+[{"type":"server_tool_use","id":"s1","name":"web_search","input":{"query":"Example Show season 3"}},
+ {"type":"web_search_tool_result","tool_use_id":"s1","content":[{"type":"web_search_result","url":"https://deadline.com/2026/05/example-show-renewed/"},{"type":"web_search_result","url":"https://example.com/a"}]},
+ {"type":"server_tool_use","id":"s2","name":"web_search","input":{"query":"Example Show cancelled"}},
+ {"type":"web_search_tool_result","tool_use_id":"s2","content":[{"type":"web_search_result","url":"https://example.com/b"}]}]
+"""));
+Check(traceSteps.Count == 2 && traceSteps[0].Query == "Example Show season 3" && traceSteps[0].Results == 2 && traceSteps[1].Results == 1, "search steps read from the reply");
+var traceSources = new List<RenewalSource>
+{
+    new() { Url = "https://deadline.com/2026/05/example-show-renewed/", Kind = "trade", Says = "renewed", Season = 3, Date = "2026-05-12" },
+    new() { Url = "https://example.com/b", Kind = "other", Says = "not_confirmed", Season = 3 },
+};
+var trace = SearchTrace.Build(traceSteps, traceSources, f => RenewalRules.Outcome(RenewalRules.FromWeb(f, 3, now, new DateTime(2026, 3, 1))));
+Check(trace.Used == 2 && trace.DecidedAt == 1 && trace.Searches[0].NewSources == 1 && trace.Searches[1].NewSources == 1 && trace.Outcome.StartsWith("renewed 3"), "outcome settled after the first search: " + trace.DecidedAt + " " + trace.Outcome);
+var none = SearchTrace.Build(traceSteps, new List<RenewalSource>(), f => RenewalRules.Outcome(RenewalRules.FromWeb(f, 3, now, null)));
+Check(none.DecidedAt == 0, "nothing found is settled at 0");
 Check(RenewalRules.FromWeb(undated, 3, now, new DateTime(2025, 11, 1)).State == "finalSeason", "dated by page_age counts");
 var labelled = new List<RenewalSource> { new() { Url = "https://www.bbc.co.uk/mediacentre/2026/show", Kind = "other" }, new() { Url = "https://deadline.com/x", Kind = "other" }, new() { Url = "https://en.wikipedia.org/wiki/X", Kind = "other" }, new() { Url = "https://notdeadline.com/x", Kind = "other" } };
 RenewalPrompts.Classify(labelled);

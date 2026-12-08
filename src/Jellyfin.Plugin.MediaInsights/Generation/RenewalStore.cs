@@ -52,6 +52,29 @@ public class RenewalStore
 
     private string EndsPath => Path.Combine(_dir, "series-end.json");
 
+    private string SearchesPath => Path.Combine(_dir, "searches.jsonl");
+
+    private const int KeepSearches = 3000;
+
+    private static readonly JsonSerializerOptions LineOptions = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+
+    /// <summary>Adds one web check to searches.jsonl, keeping the newest few thousand.</summary>
+    public void AppendSearch(SearchTraceEntry entry)
+    {
+        lock (SearchesLock)
+        {
+            Directory.CreateDirectory(_dir);
+            File.AppendAllText(SearchesPath, JsonSerializer.Serialize(entry, LineOptions) + "\n");
+            var lines = File.ReadAllLines(SearchesPath);
+            if (lines.Length > KeepSearches + 500)
+            {
+                File.WriteAllLines(SearchesPath, lines[^KeepSearches..]);
+            }
+        }
+    }
+
+    private static readonly object SearchesLock = new();
+
     public RenewalStatus? Read(Guid itemId) => ReadFile<RenewalStatus>(PathFor(itemId));
 
     public void Write(Guid itemId, RenewalStatus status)
