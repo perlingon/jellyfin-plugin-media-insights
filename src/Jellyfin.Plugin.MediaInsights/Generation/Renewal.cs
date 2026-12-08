@@ -225,6 +225,29 @@ public class RenewalStatus
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, string>? Lines { get; set; }
 
+    /// <summary>
+    /// For a season TMDB confirmed: when the web was last searched for its details (final season,
+    /// filming, premiere). Searched again every <see cref="RenewalRules.DetailsRecheckDays"/> days
+    /// until an exact premiere date is known, and on any TMDB change.
+    /// </summary>
+    [JsonPropertyName("detailsChecked")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? DetailsChecked { get; set; }
+
+    /// <summary>The web page the added details came from (the renewal itself stays TMDB's).</summary>
+    [JsonPropertyName("detailsSource")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DetailsSource { get; set; }
+
+    [JsonPropertyName("detailsSourceName")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DetailsSourceName { get; set; }
+
+    /// <summary>In an API answer: "Sources" in the line's language, when the line has a details source too.</summary>
+    [JsonPropertyName("sourcesLabel")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SourcesLabel { get; set; }
+
     /// <summary>In an API answer: "Source" in the line's language, for a source label under the line.</summary>
     [JsonPropertyName("sourceLabel")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -314,6 +337,7 @@ public class RenewalStatus
         LineLanguage = RenewalText.Resolve(wanted);
         Line = BuildLine(LineLanguage);
         SourceLabel = UiTexts.Get(LineLanguage).Source;
+        SourcesLabel = DetailsSource is { Length: > 0 } ? UiTexts.Get(LineLanguage).Sources : null;
         Lines = new[] { "en" }.Concat(languages).Select(RenewalText.Resolve).Distinct().ToDictionary(l => l, l => BuildLine(l));
         return this;
     }
@@ -463,6 +487,127 @@ public static class RenewalRules
         }
 
         return (ts, date);
+    }
+
+    /// <summary>Days between web searches for the details of a season TMDB confirmed.</summary>
+    public const int DetailsRecheckDays = 28;
+
+    /// <summary>
+    /// Whether a season TMDB confirmed is due a web search for its details: not while TMDB has an
+    /// exact premiere date; else the first time, after <see cref="DetailsRecheckDays"/> days, or
+    /// when TMDB changed. A web result for the same season counts as the first search.
+    /// </summary>
+    public static bool DetailsDue(RenewalStatus tmdb, RenewalStatus? old, bool tmdbChanged, DateTime now)
+    {
+        if (tmdb.State != RenewalStatus.Renewed || tmdb.Season is null || PremiereLevel(tmdb.Premiere) == Exact)
+        {
+            return false;
+        }
+
+        if (old is null || old.Season != tmdb.Season || tmdbChanged)
+        {
+            return true;
+        }
+
+        var last = old.DetailsChecked ?? (old.SourceKind == "web" ? old.WebChecked : null);
+        return last is not { } d || d.AddDays(DetailsRecheckDays) <= now;
+    }
+
+    /// <summary>
+    /// Adds what a web search found about a season TMDB confirmed: the final-season flag, the
+    /// production status and filming dates, and the premiere when more precise than TMDB's. Only
+    /// a web result that confirms the same season counts; the renewal itself stays TMDB's.
+    /// </summary>
+    public static RenewalStatus AddWebDetails(RenewalStatus tmdb, RenewalStatus web, DateTime now)
+    {
+        tmdb.DetailsChecked = now;
+        tmdb.WebSources = web.WebSources;
+        if (web.State is not (RenewalStatus.Renewed or RenewalStatus.FinalSeason) || web.Season != tmdb.Season)
+        {
+            return tmdb;
+        }
+
+        var added = false;
+        if (web.State == RenewalStatus.FinalSeason)
+        {
+            tmdb.State = RenewalStatus.FinalSeason;
+            added = true;
+        }
+
+        if (web.ProductionStage is { Length: > 0 } || web.FilmingStart is not null || web.FilmingEnd is not null)
+        {
+            tmdb.ProductionStage = web.ProductionStage;
+            tmdb.ProductionYear = web.ProductionYear;
+            tmdb.ProductionSource = web.ProductionSource;
+            tmdb.FilmingStart = web.FilmingStart;
+            tmdb.FilmingEnd = web.FilmingEnd;
+            added = true;
+        }
+
+        if (PremiereLevel(web.Premiere) > PremiereLevel(tmdb.Premiere))
+        {
+            tmdb.Premiere = web.Premiere;
+            tmdb.PremiereLevel = web.PremiereLevel;
+            tmdb.PremiereSource = web.PremiereSource;
+            added = true;
+        }
+
+        if (added)
+        {
+            tmdb.DetailsSource = web.Source;
+            tmdb.DetailsSourceName = web.SourceName;
+        }
+
+        return tmdb;
+    }
+
+    /// <summary>Keeps the details an earlier web search added to the same TMDB-confirmed season.</summary>
+    public static RenewalStatus KeepWebDetails(RenewalStatus tmdb, RenewalStatus? old)
+    {
+        if (old is null || old.Season != tmdb.Season || tmdb.State != RenewalStatus.Renewed)
+        {
+            return tmdb;
+        }
+
+        if (old.DetailsChecked is null)
+        {
+            // Before any details search: a production status found earlier still holds.
+            if (old.ProductionStage is { Length: > 0 } && tmdb.ProductionStage is null)
+            {
+                tmdb.ProductionStage = old.ProductionStage;
+                tmdb.ProductionYear = old.ProductionYear;
+                tmdb.ProductionSource = old.ProductionSource;
+                tmdb.FilmingStart = old.FilmingStart;
+                tmdb.FilmingEnd = old.FilmingEnd;
+            }
+
+            return tmdb;
+        }
+
+        var web = new RenewalStatus
+        {
+            State = old.State == RenewalStatus.FinalSeason ? RenewalStatus.FinalSeason : RenewalStatus.Renewed,
+            Season = old.Season,
+            ProductionStage = old.ProductionStage,
+            ProductionYear = old.ProductionYear,
+            ProductionSource = old.ProductionSource,
+            FilmingStart = old.FilmingStart,
+            FilmingEnd = old.FilmingEnd,
+            Premiere = old.PremiereLevel is "exact" or "window" ? old.Premiere : null,
+            PremiereLevel = old.PremiereLevel is "exact" or "window" ? old.PremiereLevel : null,
+            PremiereSource = old.PremiereSource,
+            Source = old.DetailsSource,
+            SourceName = old.DetailsSourceName,
+            WebSources = old.WebSources,
+        };
+        var kept = AddWebDetails(tmdb, web, old.DetailsChecked.Value);
+        if (old.DetailsSource is null)
+        {
+            kept.DetailsSource = null;
+            kept.DetailsSourceName = null;
+        }
+
+        return kept;
     }
 
     /// <summary>"https://www.themoviedb.org/tv/1" and season 5 → ".../tv/1/season/5".</summary>
@@ -896,8 +1041,8 @@ public static class RenewalRules
     public const int WrapToPremiereMonths = 5;
 
     /// <summary>
-    /// A premiere estimate from the end of filming when known, else from its start ("2027-02"),
-    /// never before next month.
+    /// A premiere estimate from the end of filming when known, else from its start ("2027-02");
+    /// null when that month has already passed.
     /// </summary>
     public static string? EstimateFromFilming(string? filmingStart, DateTime now, int? announcedYear = null, string? filmingEnd = null)
     {
@@ -915,10 +1060,11 @@ public static class RenewalRules
             return null;
         }
 
-        var next = new DateTime(now.Year, now.Month, 1).AddMonths(1);
-        if (guess < next)
+        // Already past without a premiere: this season keeps a longer gap than usual, so the
+        // earlier seasons' rhythm is the better guess.
+        if (guess < new DateTime(now.Year, now.Month, 1).AddMonths(1))
         {
-            guess = next;
+            return null;
         }
 
         if (announcedYear is { } y && guess.Year != y)

@@ -168,6 +168,14 @@ months, are read on TMDB (needs the TMDb key). Ended series, cancelled ones
 and miniseries are not checked for new seasons. A next episode in a *new*
 season, or a regular season listed after the last aired one, means renewed (an
 upcoming finale of the current season doesn't count; specials never count).
+When TMDB confirms a season but has no exact premiere date, one web search
+(within the per-run limit, after the series TMDB doesn't decide) adds what TMDB
+doesn't know: whether it is the final season, filming dates or a wrap, and an
+announced premiere date or window. It never changes the renewal itself. It runs
+when TMDB first confirms the season, then every 28 days and after any TMDB change,
+until an exact date is known. The line then names both sources ("Sources: TMDB,
+Publisher"). A filming-based estimate that has already passed gives way to the
+estimate from earlier seasons' premieres.
 The last aired season is the newer of TMDB's and the library's: when TMDB lags
 behind (a season the library already has), it doesn't decide and the web
 search does.

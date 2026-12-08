@@ -114,6 +114,11 @@ public class RenewalChecker
         if (fromTmdb is not null)
         {
             why.Notes.Add($"TMDB decides it: {fromTmdb.State}, season {fromTmdb.Season}.");
+            why.Notes.Add(RenewalRules.DetailsDue(fromTmdb, why.Stored, false, now)
+                ? "A web search for its details (final season, filming, premiere) is due on the next run."
+                : RenewalRules.PremiereLevel(fromTmdb.Premiere) == RenewalRules.Exact
+                    ? "TMDB has the premiere date: no web search for details."
+                    : $"Details were searched on the web {why.Stored?.DetailsChecked ?? why.Stored?.WebChecked:yyyy-MM-dd}; again after {RenewalRules.DetailsRecheckDays} days or a TMDB change.");
             return why;
         }
 
@@ -248,11 +253,12 @@ public class RenewalChecker
         }
 
         _store.WriteEnds(ends);
-        var webPlanned = Math.Min(webLeft, eligible.Count(p => p.WebDue));
+        var webPlanned = Math.Min(webLeft, eligible.Count(p => p.WebDue || p.DetailsDue));
         var webLimit = webLeft;
         status.Count(c => { c.WebPlanned = webPlanned; c.WebLimit = webLimit; });
         status.Phase("checking", 25, revivals ? 80 : 100, eligible.Count);
-        foreach (var p in eligible)
+        // Series TMDB doesn't decide get the web searches first; details for TMDB's renewals after.
+        foreach (var p in eligible.OrderBy(p => p.DetailsDue))
         {
             ct.ThrowIfCancellationRequested();
             status.Working(p.Series.Name);
@@ -354,7 +360,8 @@ public class RenewalChecker
         RenewalStatus? FromTmdb,
         bool WebDue,
         string? TmdbState,
-        bool ResetWait);
+        bool ResetWait,
+        bool DetailsDue);
 
     /// <summary>
     /// First pass for one series: TMDB and library lookups, clearly ended or not eligible series
@@ -445,13 +452,15 @@ public class RenewalChecker
             || old.NeedsPremiereResearch
             || wc.AddDays(RenewalRules.CurrentWait(old, reset, cfg.RenewalRecheckDays)) <= now
             || old.SourceKind == "tmdb"); // TMDB said renewed before and no longer does: ask the web
-        return (new Prepared(series, old, tmdb, last, lastAired, airing, premieres, fromTmdb, webDue, tmdbState, reset), null, null);
+        // A season TMDB confirmed: one web search now and then for what TMDB doesn't know.
+        var detailsDue = fromTmdb is not null && RenewalRules.DetailsDue(fromTmdb, old, reset, now);
+        return (new Prepared(series, old, tmdb, last, lastAired, airing, premieres, fromTmdb, webDue, tmdbState, reset, detailsDue), null, null);
     }
 
     /// <summary>Second pass for one eligible series: the TMDB answer, or the web when due and allowed.</summary>
     private async Task<(RenewalStatus? Status, bool UsedWeb)> DecideAsync(Prepared p, PluginConfiguration cfg, DateTime now, bool mayUseWeb, CancellationToken ct)
     {
-        var (series, old, _, last, lastAired, airing, premieres, status, due, tmdbState, reset) = p;
+        var (series, old, _, last, lastAired, airing, premieres, status, due, tmdbState, reset, detailsDue) = p;
         var usedWeb = false;
         if (status is null)
         {
@@ -488,15 +497,18 @@ public class RenewalChecker
                 return (null, false); // waits for a web check slot in a later run
             }
         }
-        else if (old is not null && old.Season == status.Season && old.Production is { Length: > 0 } && status.Production is null)
+        else
         {
-            // TMDB decides the status; a production status found on the web earlier still holds.
-            status.Production = old.Production;
-            status.ProductionStage = old.ProductionStage;
-            status.ProductionYear = old.ProductionYear;
-            status.ProductionSource = old.ProductionSource;
-            status.FilmingStart = old.FilmingStart;
-            status.FilmingEnd = old.FilmingEnd;
+            // TMDB decides the renewal; details found on the web earlier still hold, and when due
+            // one search adds the final-season flag, filming and premiere TMDB doesn't have.
+            status = RenewalRules.KeepWebDetails(status, old);
+            if (detailsDue && mayUseWeb && status.Season is { } season)
+            {
+                var web = await WebAsync(series, season, lastAired, cfg, now, ct).ConfigureAwait(false);
+                status = RenewalRules.AddWebDetails(status, web, now);
+                status.Model = cfg.RenewalModel;
+                usedWeb = true;
+            }
         }
 
         if (p.FromTmdb is not null && old is { State: RenewalStatus.Renewed, SeasonTo: { } to } && old.Season == status.Season && status.State == RenewalStatus.Renewed)

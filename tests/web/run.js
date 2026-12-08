@@ -102,6 +102,15 @@ async function scenario(name, answers, test) {
             && (await tab.locator('.mi-renewalSection .mi-source a').getAttribute('href')) === tmdbRenewal.source, 'TMDB results show "Source: TMDB"');
     });
 
+    await scenario('TMDB result with web details', {
+        '/MediaInsights/web/config': config,
+        ['/MediaInsights/Items/' + id + '/Renewal']: Object.assign({}, tmdbRenewal, { source: 'https://www.themoviedb.org/tv/1/season/5', detailsSource: 'https://trade.example/news/1', detailsSourceName: 'Trade', sourcesLabel: 'Sources' }),
+        ['/MediaInsights/Items/' + id]: insights,
+    }, async (tab) => {
+        check((await tab.locator('.mi-renewalSection .mi-source').textContent()) === 'Sources: TMDB, Trade'
+            && await tab.locator('.mi-renewalSection .mi-source a').count() === 2, 'web details add a second source');
+    });
+
     await scenario('hidden status (no line)', {
         '/MediaInsights/web/config': config,
         ['/MediaInsights/Items/' + id + '/Renewal']: { state: 'notConfirmed', season: 9, lineLanguage: 'en' },
