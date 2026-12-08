@@ -32,6 +32,7 @@ if plugin is None:
 
 plugin["description"] = "Uses the Claude API to write a critics' consensus, mood, heads-up, awards summary, trivia and plot summaries for films and series, with translations and localized titles and taglines, and serves them through the Jellyfin API for third-party clients."
 plugin["overview"] = "Critics' consensus, plots, mood, awards and trivia for third-party clients"
+plugin["imageUrl"] = "https://raw.githubusercontent.com/perlingon/jellyfin-plugin-media-insights/main/assets/thumb.png"
 plugin["versions"] = [v for v in plugin["versions"] if v["version"] != version]
 plugin["versions"].insert(0, {
     "version": version,

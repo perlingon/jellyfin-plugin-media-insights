@@ -6,6 +6,7 @@
     "overview": "Critics' consensus, plots, mood, awards and trivia for third-party clients",
     "owner": "perlingon",
     "category": "Metadata",
+    "imageUrl": "https://raw.githubusercontent.com/perlingon/jellyfin-plugin-media-insights/main/assets/thumb.png",
     "versions": [
       {
         "version": "1.7.4.0",

@@ -132,6 +132,7 @@
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="RenewalQualifyMonths">Check series whose last episode aired within (months)</label>
                     <input id="RenewalQualifyMonths" type="number" min="1" is="emby-input" />
+                    <div class="fieldDescription">Series that TMDB still lists as returning or in production stay active for up to three years after their last episode, for shows with long gaps between seasons.</div>
                 </div>
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="HideNotConfirmedMonths">Hide "not yet confirmed" after the finale (months)</label>
@@ -141,7 +142,7 @@
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="RenewalRecheckDays">Search the web again after (days)</label>
                     <input id="RenewalRecheckDays" type="number" min="1" is="emby-input" />
-                    <div class="fieldDescription">For series not yet confirmed; twice as long once renewed. TMDb is read on every run.</div>
+                    <div class="fieldDescription">For series not yet confirmed. Each search that finds nothing new doubles the wait, up to four times this (14, 28, 56 days); it starts over when TMDb changes or a season ends. Twice this once renewed. TMDb is read on every run.</div>
                 </div>
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="RenewalWebChecksPerRun">Series checked on the web per run</label>

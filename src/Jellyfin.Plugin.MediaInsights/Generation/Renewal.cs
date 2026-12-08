@@ -146,6 +146,25 @@ public class RenewalStatus
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTime? WebChecked { get; set; }
 
+    /// <summary>
+    /// Days between web searches for this series right now: doubles while searches find nothing
+    /// new for a "not yet confirmed" series (up to four times the recheck setting), back to the
+    /// setting when TMDB changes or a season ends.
+    /// </summary>
+    [JsonPropertyName("webWaitDays")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? WebWaitDays { get; set; }
+
+    /// <summary>When the web is searched next for this series (null: no web search planned).</summary>
+    [JsonPropertyName("nextWebCheck")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? NextWebCheck { get; set; }
+
+    /// <summary>What TMDB said at the last check (status, seasons, next episode), to notice changes.</summary>
+    [JsonPropertyName("tmdbState")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TmdbState { get; set; }
+
     [JsonPropertyName("model")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Model { get; set; }
@@ -371,6 +390,58 @@ public static class RenewalRules
         return (null, null);
     }
 
+    /// <summary>What TMDB says about a series in one string, so a later check can tell whether anything changed.</summary>
+    public static string? TmdbState(TmdbShow? tmdb) =>
+        tmdb is null ? null : string.Join('|',
+            tmdb.Status ?? string.Empty,
+            tmdb.Seasons.Count.ToString(CultureInfo.InvariantCulture),
+            tmdb.LastSeason?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+            tmdb.NextSeason?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+            tmdb.NextAirDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty);
+
+    /// <summary>
+    /// Whether the wait between web searches starts over: TMDB says something new, or a season
+    /// ended (an episode aired after the last web search and the season isn't airing any more).
+    /// </summary>
+    public static bool ResetsWait(RenewalStatus? old, string? tmdbState, DateTime? lastAired, bool airing) =>
+        old is not null
+        && ((old.TmdbState is not null && tmdbState is not null && old.TmdbState != tmdbState)
+            || (!airing && lastAired is { } aired && old.WebChecked is { } searched && aired > searched));
+
+    /// <summary>The wait in days that applies before the next web search of <paramref name="old"/>.</summary>
+    public static int CurrentWait(RenewalStatus old, bool reset, int recheckDays)
+    {
+        var baseDays = Math.Max(1, recheckDays);
+        if (old.State != RenewalStatus.NotConfirmed)
+        {
+            return old.WebWaitDays ?? baseDays * 2;
+        }
+
+        return reset ? baseDays : old.WebWaitDays ?? baseDays;
+    }
+
+    /// <summary>
+    /// The wait in days after a web search gave <paramref name="status"/>. "Not yet confirmed"
+    /// again with nothing new doubles the wait, up to four times the setting (14, 28, 56 days);
+    /// anything new, or a TMDB change or finished season (<paramref name="reset"/>), starts at the
+    /// setting. Every other result waits twice the setting, with no backoff.
+    /// </summary>
+    public static int NextWait(RenewalStatus? old, RenewalStatus status, bool reset, int recheckDays)
+    {
+        var baseDays = Math.Max(1, recheckDays);
+        if (status.State != RenewalStatus.NotConfirmed)
+        {
+            return baseDays * 2;
+        }
+
+        if (reset || old is null || old.State != RenewalStatus.NotConfirmed || !status.SameNews(old))
+        {
+            return baseDays;
+        }
+
+        return Math.Min((old.WebWaitDays ?? baseDays) * 2, baseDays * 4);
+    }
+
     /// <summary>
     /// Whether to check a series at all: not clearly ended, and either still running
     /// (Jellyfin "Continuing") or last aired within <paramref name="qualifyMonths"/>.
@@ -382,7 +453,16 @@ public static class RenewalRules
             return false;
         }
 
-        return jellyfinContinuing || (lastAired is { } d && d.AddMonths(Math.Max(1, qualifyMonths)) >= now);
+        if (jellyfinContinuing || (lastAired is { } d && d.AddMonths(Math.Max(1, qualifyMonths)) >= now))
+        {
+            return true;
+        }
+
+        // Shows with long gaps between seasons (two-year cycles, British series) are exactly the
+        // ones with announced but unaired seasons: TMDB still listing them as returning keeps them
+        // active for up to three years after the last episode.
+        return tmdb?.Status is "Returning Series" or "In Production" or "Planned"
+            && lastAired is { } last && last.AddMonths(Math.Max(36, qualifyMonths)) >= now;
     }
 
     /// <summary>
