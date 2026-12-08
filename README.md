@@ -115,11 +115,11 @@ something to show.
   "webChecked": "2026-12-08T05:00:12Z",
   "webWaitDays": 28,
   "nextWebCheck": "2027-01-05T05:00:12Z",
-  "line": "Sista säsongen bekräftad · Inspelning 2027 · Beräknad premiär juni 2028",
+  "line": "Säsong 4 bekräftad som sista · Inspelning 2027 · Beräknad premiär mitten av 2028",
   "lineLanguage": "sv",
   "lines": {
-    "en": "Final season confirmed · Filming 2027 · Estimated June 2028",
-    "sv": "Sista säsongen bekräftad · Inspelning 2027 · Beräknad premiär juni 2028"
+    "en": "Season 4 confirmed as final · Filming 2027 · Estimated mid 2028",
+    "sv": "Säsong 4 bekräftad som sista · Inspelning 2027 · Beräknad premiär mitten av 2028"
   }
 }
 ```
@@ -173,7 +173,7 @@ stored results are decided again from the sources the last search found,
 without searching.
 
 Estimated premieres and production periods are written as early, mid or late in
-a year ("Final season confirmed · Filmed mid 2026 · Estimated early 2027");
+a year ("Season 3 confirmed as final · Filmed mid 2026 · Estimated early 2027");
 months and days appear only when a source announces them ("Premieres March
 2027"). When a source says when filming started (or reports that filming has
 begun), the premiere is estimated about 8 months later; otherwise from earlier

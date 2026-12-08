@@ -231,7 +231,7 @@ public class RenewalStatus
                 parts.Add(Season is { } s ? string.Format(inv, t.SeasonConfirmed, s) : t.NewSeasonConfirmed);
                 break;
             case FinalSeason:
-                parts.Add(t.FinalSeasonConfirmed);
+                parts.Add(Season is { } f ? string.Format(inv, t.SeasonConfirmedFinal, f) : t.FinalSeasonConfirmed);
                 break;
             case Cancelled:
                 return Season is { } c ? string.Format(inv, t.CancelledAfter, c) : t.Cancelled;

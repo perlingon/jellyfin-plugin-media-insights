@@ -25,6 +25,7 @@ public sealed class UiText
     [JsonPropertyName("seasonConfirmed")] public string SeasonConfirmed { get; set; } = string.Empty;
     [JsonPropertyName("newSeasonConfirmed")] public string NewSeasonConfirmed { get; set; } = string.Empty;
     [JsonPropertyName("finalSeasonConfirmed")] public string FinalSeasonConfirmed { get; set; } = string.Empty;
+    [JsonPropertyName("seasonConfirmedFinal")] public string SeasonConfirmedFinal { get; set; } = string.Empty;
     [JsonPropertyName("cancelledAfter")] public string CancelledAfter { get; set; } = string.Empty;
     [JsonPropertyName("cancelled")] public string Cancelled { get; set; } = string.Empty;
     [JsonPropertyName("notConfirmed")] public string NotConfirmed { get; set; } = string.Empty;
@@ -56,7 +57,7 @@ public sealed class UiText
         QuickTake = "The quick take", More = "More", AiSummary = "AI summary", Source = "Source",
         MonthNames = "January February March April May June July August September October November December",
         DayFormat = "{d} {mon} {y}", MonthFormat = "{month} {y}",
-        SeasonConfirmed = "Season {0} confirmed", NewSeasonConfirmed = "New season confirmed", FinalSeasonConfirmed = "Final season confirmed",
+        SeasonConfirmed = "Season {0} confirmed", NewSeasonConfirmed = "New season confirmed", FinalSeasonConfirmed = "Final season confirmed", SeasonConfirmedFinal = "Season {0} confirmed as final",
         CancelledAfter = "Cancelled after season {0}", Cancelled = "Cancelled",
         NotConfirmed = "Season {0} not yet confirmed", NextNotConfirmed = "Next season not yet confirmed", RevivalConfirmed = "Revival confirmed",
         PremieresDay = "Premieres {0}", PremieresMonth = "Premieres {0}", PremieresYear = "Premieres {0}", Estimated = "Estimated {0}",
@@ -94,7 +95,7 @@ public sealed class UiText
 
         foreach (var (name, value) in new[]
         {
-            ("seasonConfirmed", SeasonConfirmed), ("cancelledAfter", CancelledAfter), ("notConfirmed", NotConfirmed),
+            ("seasonConfirmed", SeasonConfirmed), ("seasonConfirmedFinal", SeasonConfirmedFinal), ("cancelledAfter", CancelledAfter), ("notConfirmed", NotConfirmed),
             ("premieresDay", PremieresDay), ("premieresMonth", PremieresMonth), ("premieresYear", PremieresYear),
             ("estimated", Estimated), ("filmingYear", FilmingYear), ("filmed", Filmed),
             ("earlyYear", EarlyYear), ("midYear", MidYear), ("lateYear", LateYear),
