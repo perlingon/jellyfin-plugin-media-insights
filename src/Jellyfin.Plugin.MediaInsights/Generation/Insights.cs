@@ -17,6 +17,24 @@ public class Insights
     /// <summary>The tags Claude may set; apps can show them as a headline.</summary>
     public static readonly string[] Labels = { "A modern classic", "Aged like fine wine", "A cult classic", "A mind-bender", "A hidden gem", CancelledTooSoon };
 
+    /// <summary>
+    /// Stable one-word IDs for the headlines, used for Jellyfin tags and the on/off list, so the
+    /// wording can change (or more headlines come) without breaking collections built on them.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> HeadlineIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["A modern classic"] = "Classic",
+        ["Aged like fine wine"] = "Reappraised",
+        ["A cult classic"] = "Cult",
+        ["A mind-bender"] = "Mindbender",
+        ["A hidden gem"] = "Underseen",
+        [CancelledTooSoon] = "Cut-short",
+    };
+
+    /// <summary>The headline's stable ID, or null for no headline (or one the plugin doesn't know).</summary>
+    public static string? HeadlineId(string? label) =>
+        CurrentLabel(label) is { } l && HeadlineIds.TryGetValue(l, out var id) ? id : null;
+
     /// <summary>The series tag that depends on how the series ended.</summary>
     public const string CancelledTooSoon = "Cancelled too soon";
 
@@ -167,6 +185,11 @@ public class Insights
     /// <summary>Headline tag: one of <see cref="Labels"/>, or null.</summary>
     [JsonPropertyName("consensusLabel")]
     public string? Label { get; set; }
+
+    /// <summary>The headline's stable one-word ID (e.g. "Cult"), set only in API answers.</summary>
+    [JsonPropertyName("headlineId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? HeadlineIdValue { get; set; }
 
     /// <summary>Reads the field's name before 1.4.0.3 ("label") from stored files; never written.</summary>
     [JsonPropertyName("label")]

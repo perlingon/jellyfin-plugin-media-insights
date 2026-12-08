@@ -160,12 +160,28 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Set by "Retry unknown titles now": unknown titles written before this are retried on the next run.</summary>
     public DateTime? RetryUnknownAfter { get; set; }
 
-    /// <summary>Headline tags not to show, comma-separated (English names from <see cref="Generation.Insights.Labels"/>). Stored texts keep them.</summary>
+    /// <summary>
+    /// Consensus headlines not to show, comma-separated: headline IDs (<see cref="Generation.Insights.HeadlineIds"/>),
+    /// or the English wording as saved by 1.10.0.0. Stored texts keep them.
+    /// </summary>
     public string DisabledTags { get; set; } = string.Empty;
 
-    /// <summary>Whether a headline tag may be shown.</summary>
-    public bool TagAllowed(string? label) =>
-        label is null || !DisabledTags.Split(',').Any(t => string.Equals(t.Trim(), Generation.Insights.CurrentLabel(label), StringComparison.OrdinalIgnoreCase));
+    /// <summary>Whether a consensus headline may be shown (and tagged).</summary>
+    public bool TagAllowed(string? label)
+    {
+        if (label is null)
+        {
+            return true;
+        }
+
+        var name = Generation.Insights.CurrentLabel(label);
+        var id = Generation.Insights.HeadlineId(label);
+        return !DisabledTags.Split(',').Select(t => t.Trim()).Any(t =>
+            string.Equals(t, name, StringComparison.OrdinalIgnoreCase) || (id is not null && string.Equals(t, id, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>Add the consensus headline's ID (e.g. "Cult") as a Jellyfin tag, and as a &lt;tag&gt; in the .nfo, for collection plugins.</summary>
+    public bool HeadlineAsTag { get; set; }
 
     /// <summary>Web UI: show the mood line.</summary>
     public bool WebShowMood { get; set; } = true;
