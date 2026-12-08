@@ -161,6 +161,23 @@ public class InsightsController : ControllerBase
             answer.Trivia = answer.Trivia.Take(cfg.TriviaLimit()).ToList(); // lowered since it was written
         }
 
+        // Types turned off in the settings are still written and stored, only not served.
+        if (!cfg.WriteConsensus)
+        {
+            answer.Consensus = null;
+            answer.ConsensusShort = null;
+        }
+
+        if (!cfg.WriteMood)
+        {
+            answer.Mood = null;
+        }
+
+        if (!cfg.WriteHeadsUp)
+        {
+            answer.HeadsUp = null;
+        }
+
         if (!cfg.TagAllowed(data.Label))
         {
             answer.Label = null; // turned off in the settings; the stored texts keep it

@@ -103,6 +103,19 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Also write the texts into the title's .nfo file (kept when Jellyfin rewrites it). Off by default: it writes into the media folders.</summary>
     public bool WriteToNfo { get; set; }
 
+    /// <summary>
+    /// Serve the consensus (short and long) and its headline. Off still writes them in the same
+    /// Claude call, so turning it back on brings them back at once; they are only hidden from the
+    /// API and the web UI (the .nfo keeps everything, as the plugin's backup).
+    /// </summary>
+    public bool WriteConsensus { get; set; } = true;
+
+    /// <summary>Serve the mood line; written either way (see <see cref="WriteConsensus"/>).</summary>
+    public bool WriteMood { get; set; } = true;
+
+    /// <summary>Serve the heads-up; written either way (see <see cref="WriteConsensus"/>).</summary>
+    public bool WriteHeadsUp { get; set; } = true;
+
     /// <summary>Draw trivia from the title's English Wikipedia article.</summary>
     public bool FetchWikipediaTrivia { get; set; } = true;
 
@@ -181,6 +194,11 @@ public class PluginConfiguration : BasePluginConfiguration
         if (label is null)
         {
             return true;
+        }
+
+        if (!WriteConsensus)
+        {
+            return false;
         }
 
         var name = Generation.Insights.CurrentLabel(label);

@@ -89,6 +89,7 @@ Check(Trivia.ShortenCastNames("Austin Butler shaved his head.", new[] { "Austin 
 Check(Trivia.CheckFinal(new[] { "short one", string.Join(' ', Enumerable.Repeat("w", 41)), "", "b", "c", "d" }, cfg).SequenceEqual(new[] { "short one", "b", "c" }), "final trivia rules");
 Check(Trivia.CheckFinal(new[] { "a", "b", "c" }, new PluginConfiguration { TriviaMaxItems = 2 }).SequenceEqual(new[] { "a", "b" }), "trivia limit setting");
 Check(new PluginConfiguration { TriviaMaxItems = 0 }.TriviaLimit() == 1 && new PluginConfiguration { TriviaMaxItems = 50 }.TriviaLimit() == 10, "trivia limit clamped");
+Check(!new PluginConfiguration { WriteConsensus = false }.TagAllowed("A cult classic") && new PluginConfiguration().TagAllowed("A cult classic"), "consensus off hides the headline");
 
 // NFO round trip
 var dir = Directory.CreateTempSubdirectory();

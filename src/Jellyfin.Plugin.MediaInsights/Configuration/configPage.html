@@ -861,6 +861,10 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                 ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                     text.concat(numbers).forEach(function (k) { page.querySelector('#' + k).value = config[k]; });
                     checks.forEach(function (k) { page.querySelector('#' + k).checked = config[k]; });
+                    // Before 1.14 one switch turned the whole web UI part off; show that as every part off.
+                    if (config.ShowInWebUi === false) {
+                        page.querySelectorAll('.mi-web input').forEach(function (box) { box.checked = false; });
+                    }
                     if (config.UseTranslations === null || config.UseTranslations === undefined) {
                         // Saved before the switch existed: on when anything was being translated.
                         page.querySelector('#UseTranslations').checked = !!(config.Languages && config.Languages.trim()) || !!config.TranslateUi;
@@ -1097,8 +1101,8 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     numbers.forEach(function (k) { config[k] = parseFloat(page.querySelector('#' + k).value); });
                     checks.forEach(function (k) { config[k] = page.querySelector('#' + k).checked; });
                     // The script is added to the web UI while any part is shown there.
-                    config.ShowInWebUi = ['WebShowConsensus', 'WebShowMood', 'WebShowHeadsUp', 'WebShowTrivia', 'WebShowAwards', 'WebShowRenewal']
-                        .some(function (k) { return config[k]; });
+                    var webParts = { WebShowConsensus: 'WriteConsensus', WebShowMood: 'WriteMood', WebShowHeadsUp: 'WriteHeadsUp', WebShowTrivia: 'FetchWikipediaTrivia', WebShowAwards: 'FetchWikidataAwards', WebShowRenewal: 'EnableRenewalCheck' };
+                    config.ShowInWebUi = Object.keys(webParts).some(function (k) { return config[k] && config[webParts[k]]; });
                     var mode = page.querySelector('#TitleMode').value;
                     config.OriginalTitleForOwnLanguages = mode !== 'library';
                     config.LocalizedTitleAsMain = mode === 'localized';
