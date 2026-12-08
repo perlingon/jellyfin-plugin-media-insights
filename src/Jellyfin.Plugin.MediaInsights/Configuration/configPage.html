@@ -366,7 +366,11 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
 
             function loadStats() {
                 var box = page.querySelector('#MediaInsightsStats');
-                get('MediaInsights/Stats').then(function (s) {
+                Promise.all([
+                    get('MediaInsights/Stats'),
+                    ApiClient.getPluginConfiguration(pluginId).catch(function () { return {}; })
+                ]).then(function (res) {
+                    var s = res[0], renewalOn = res[1].EnableRenewalCheck !== false;
                     var rows = [
                         ['In library', 'inLibrary'],
                         ['Written', 'done'],
@@ -404,7 +408,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                                 return '<tr><td ' + left + '>' + esc(c) + '</td><td ' + left + '>' + esc(x.usedBy.join(', ')) + '</td><td ' + left + '>' + (x.wording ? 'Yes' : 'No (English shown)') + '</td><td ' + left + '>' + (x.translated ? 'Yes' : 'No (add to Languages)') + '</td></tr>';
                             }).join('') + '</table>';
                     }
-                    var r = s.renewal;
+                    var r = renewalOn ? s.renewal : null;
                     if (r) {
                         var rrows = [['Renewed', r.renewed], ['Final season', r.finalSeason], ['Cancelled', r.cancelled],
                             ['Revival', r.revival], ['Not yet confirmed (shown)', r.notConfirmed],
@@ -747,14 +751,19 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                 var box = page.querySelector('#MediaInsightsStatus');
                 clearTimeout(statusTimer);
                 if (!page.isConnected || page.classList.contains('hide')) return; // left the page
-                get('MediaInsights/Status').then(function (s) {
+                Promise.all([
+                    get('MediaInsights/Status'),
+                    ApiClient.getPluginConfiguration(pluginId).catch(function () { return {}; })
+                ]).then(function (res) {
+                    var s = res[0], renewalOn = res[1].EnableRenewalCheck !== false;
                     var running = s.generate.running || s.renewal.running;
                     box.innerHTML = '<div>' + runButton('generate', s.generate) + '<b>Generate media insights.</b> ' + generateLine(s.generate, s.pendingBatch) + '</div>' +
-                        '<div style="margin-top:.5em">' + runButton('renewal', s.renewal) + '<b>Renewal check.</b> ' + renewalLine(s.renewal) + '</div>' +
+                        // The renewal task is hidden while the check is turned off (unless a run is still going).
+                        (renewalOn || s.renewal.running ? '<div style="margin-top:.5em">' + runButton('renewal', s.renewal) + '<b>Renewal check.</b> ' + renewalLine(s.renewal) + '</div>' : '') +
                         // Nothing written yet (a new install): start now instead of waiting for the night.
                         (!running && !s.generate.lastRun && !runNowSent
                             ? '<div style="margin-top:.8em"><button is="emby-button" type="button" class="raised button-submit emby-button mi-runNow" style="width:auto;margin:0">Run now</button>' +
-                              '<span style="margin-left:.8em">Checks renewal status, then writes the first titles, instead of waiting for tonight\'s scheduled runs.</span></div>'
+                              '<span style="margin-left:.8em">' + (renewalOn ? 'Checks renewal status, then writes the first titles' : 'Writes the first titles') + ', instead of waiting for tonight\'s scheduled runs.</span></div>'
                             : '');
                     var runNow = box.querySelector('.mi-runNow');
                     if (runNow) runNow.addEventListener('click', startRunNow);
