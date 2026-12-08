@@ -11,7 +11,7 @@ can show them on their detail pages:
 | `plotShort`, `plotLong` | the plot in a sentence and in a paragraph, without spoilers (`plotSource`: `omdb` or `ai`) |
 | `title`, `akaTitle` | the main title and a second one to show as "aka" (see Plots, titles and taglines) |
 | `tagline` | in the asked language when TMDb has one, else English (`taglineLanguage` says which) |
-| `consensusLabel` | A headline tag when it fits: `A modern classic`, `Aged like fine wine`, `A cult classic`, `A mind-bender`, `A hidden gem` or `Cancelled too soon` (shows) |
+| `consensusLabel` | A consensus headline when it fits: `A modern classic`, `Aged like fine wine`, `A cult classic`, `A mind-bender`, `A hidden gem` or `Cancelled too soon` (shows) |
 | `mood` | one line on the headspace it suits ("tense and gripping") |
 | `headsup` | one line when the tone or weight could surprise |
 | `awards` | one line on the awards it won and was nominated for |
@@ -338,8 +338,7 @@ Off by default: everything is in English. Turn on **Interface words in the serve
 languages** to have the headings, small labels and the renewal line's phrases ("Season 4
 confirmed", month names, date order) in other languages. The setting lists the languages
 found on the server. They are written once per language, not per title; each costs one
-small Claude request on your key. Without a Claude key, a **DeepL API key** (the free
-tier is plenty) writes them instead; DeepL's wording of short phrases can be stiffer.
+small Claude request on your key.
 Month names and date order come from the server's own language data whenever it has
 them, whichever service writes the phrases. The plugin reads which languages
 the server uses: its display and metadata language, each library's metadata language
@@ -374,12 +373,12 @@ Localized titles come from Wikidata labels and localized taglines from TMDb's
 translations (needs a free TMDb key). Neither is ever translated by Claude: where
 no localized one exists, the English one is used. `title` is the
 library's title and `akaTitle` the one in the asked language, or null when
-Wikidata has none or it is the same, so an app can show it as an "aka". With
-**Original title for films in these languages** on, a title whose original
-language (Wikidata) is one of the Translations languages gets its original title
-as `title` and the library's title as `akaTitle` (a Swedish film: "Tillsammans",
-aka "Together"). With **Localized title as main title** on, the title in the
-asked language wins in that language ("Män & höns", aka "Men & Chicken").
+Wikidata has none or it is the same, so an app can show it as an "aka". The
+setting **Main title in these languages** picks one of three: the library's title;
+the **original title** for a title whose original language (Wikidata) is one of the
+Translations languages (`title` is the original, `akaTitle` the library's title); or
+the **localized title**, where the title in the asked language wins in that language
+(else the original title, as before).
 `taglineLanguage` says which language the tagline is in, so an app can hide an
 English tagline on a Swedish page. Titles inside the texts are
 also left as they are in English.
@@ -458,9 +457,23 @@ tabs: **Overview** (status, statistics, costs and a settings summary) and
 **Settings**. The Settings button on the plugin's entry under Dashboard >
 Plugins opens the Settings tab (as does `&tab=settings` in the page's address).
 
-API key, model, effort, films and/or shows, titles per run, whether to write
-into the nfo files, Wikipedia trivia and Wikidata awards on or off, and the trivia ranking
-weights.
+The Settings tab follows the two scheduled tasks: general settings (Claude and
+costs, data source keys, translations), then writing insights, then checking
+renewals, then what the web UI shows. Settings that only matter under another one
+are hidden until it is on. Under each task header the page shows when the task
+runs, with a link to change that under Dashboard > Scheduled Tasks.
+
+Consensus headlines can be turned off one by one; the stored texts keep them, so
+turning one back on brings it back. The web UI can leave out the mood line, the
+heads-up, trivia, awards and the renewal line.
+
+Some values are fixed rather than settings: little-known titles are retried after
+30 days (the Overview tab has **Retry unknown titles now**), texts from older
+versions are always rewritten in leftover slots, current prices are always fetched,
+and the renewal check uses Haiku for its web step, checks shows whose last episode
+aired within 12 months and waits 14 days (doubling) between web searches. Their old
+keys stay in the saved config but are no longer read. The trivia ranking weights
+and a DeepL key can still be set in the plugin's XML config.
 
 ## Build
 

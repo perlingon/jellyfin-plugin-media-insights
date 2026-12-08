@@ -168,7 +168,7 @@ public class GenerateInsightsTask : IScheduledTask
         var perRun = Math.Max(1, cfg.TitlesPerRun);
         var todo = items.Where(_generator.NeedsWork).Take(perRun).ToList();
         var newCount = todo.Count;
-        if (todo.Count < perRun && cfg.UpgradeOldTexts && !_batch.HasPending)
+        if (todo.Count < perRun && !_batch.HasPending)
         {
             // Leftover slots first rewrite titles from an older format; the rewrite also
             // brings the plot, languages and titles, so they need no fill of their own.

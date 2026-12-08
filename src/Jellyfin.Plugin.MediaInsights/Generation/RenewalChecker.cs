@@ -102,7 +102,7 @@ public class RenewalChecker
             return why;
         }
 
-        if (!RenewalRules.Qualifies(jellyfinEnded, series.Status == SeriesStatus.Continuing, tmdb, lastAired, now, cfg.RenewalQualifyMonths) || lastSeason is null)
+        if (!RenewalRules.Qualifies(jellyfinEnded, series.Status == SeriesStatus.Continuing, tmdb, lastAired, now, FixedSettings.RenewalQualifyMonths) || lastSeason is null)
         {
             why.Result = "inactive";
             why.Notes.Add(lastSeason is null ? "No aired season found." : "Not active: the last episode is too long ago and Jellyfin's status isn't Continuing.");
@@ -147,7 +147,7 @@ public class RenewalChecker
         }
         else
         {
-            why.NextWebCheck = wc.AddDays(RenewalRules.CurrentWait(old, reset, cfg.RenewalRecheckDays, now));
+            why.NextWebCheck = wc.AddDays(RenewalRules.CurrentWait(old, reset, FixedSettings.RenewalRecheckDays, now));
             why.Notes.Add(why.NextWebCheck <= now ? "A web search is due on the next run (within the per-run limit)." : "Waiting: the web was searched recently.");
         }
 
@@ -410,7 +410,7 @@ public class RenewalChecker
         // upcoming seasons. A recent TMDB cancellation is still worth a line.
         if (jellyfinEnded || (tmdb?.ClearlyEnded ?? false))
         {
-            if (tmdb?.Status == "Canceled" && lastAired is { } la && la.AddMonths(Math.Max(1, cfg.RenewalQualifyMonths)) >= now)
+            if (tmdb?.Status == "Canceled" && lastAired is { } la && la.AddMonths(Math.Max(1, FixedSettings.RenewalQualifyMonths)) >= now)
             {
                 var cancelled = new RenewalStatus { State = RenewalStatus.Cancelled, Season = lastSeason, SourceKind = "tmdb", SourceName = "TMDB", SourceField = "status", Source = TmdbUrl(series), LastAired = lastAired };
                 return (null, null, Save(series, old, cancelled, now));
@@ -425,7 +425,7 @@ public class RenewalChecker
             return (null, (tmdb, lastAired), old);
         }
 
-        if (!RenewalRules.Qualifies(jellyfinEnded, continuing, tmdb, lastAired, now, cfg.RenewalQualifyMonths) || lastSeason is not { } last)
+        if (!RenewalRules.Qualifies(jellyfinEnded, continuing, tmdb, lastAired, now, FixedSettings.RenewalQualifyMonths) || lastSeason is not { } last)
         {
             if (old is not null)
             {
@@ -462,7 +462,7 @@ public class RenewalChecker
             || (old.SourceKind == "web" && old.Rules < RenewalStatus.CurrentRules && old.WebSources is not { Count: > 0 })
             || (old.SourceKind == "web" && old.State == RenewalStatus.NotConfirmed && old.Rules < RenewalStatus.ResearchNotConfirmedBelow)
             || old.NeedsPremiereResearch
-            || wc.AddDays(RenewalRules.CurrentWait(old, reset, cfg.RenewalRecheckDays, now)) <= now
+            || wc.AddDays(RenewalRules.CurrentWait(old, reset, FixedSettings.RenewalRecheckDays, now)) <= now
             || old.SourceKind == "tmdb"); // TMDB said renewed before and no longer does: ask the web
         // A season TMDB confirmed: one web search now and then for what TMDB doesn't know.
         var detailsDue = fromTmdb is not null && RenewalRules.DetailsDue(fromTmdb, old, reset, now);
@@ -482,8 +482,8 @@ public class RenewalChecker
                 status = await WebAsync(series, last + 1, lastAired, cfg, now, "check", ct).ConfigureAwait(false);
                 status.WebChecked = now;
                 status.Rules = RenewalStatus.CurrentRules;
-                status.Model = cfg.RenewalModel;
-                status.WebWaitDays = RenewalRules.NextWait(old, status, reset, cfg.RenewalRecheckDays, now);
+                status.Model = FixedSettings.RenewalModel;
+                status.WebWaitDays = RenewalRules.NextWait(old, status, reset, FixedSettings.RenewalRecheckDays, now);
                 status.NextWebCheck = now.AddDays(status.WebWaitDays.Value);
                 usedWeb = true;
             }
@@ -495,13 +495,13 @@ public class RenewalChecker
                 status.WebChecked = old.WebChecked;
                 status.Rules = old.NeedsPremiereResearch ? old.Rules : RenewalStatus.CurrentRules; // the search still runs when a slot is free
                 status.Model = old.Model;
-                status.WebWaitDays = RenewalRules.NextWait(null, status, reset, cfg.RenewalRecheckDays, now);
+                status.WebWaitDays = RenewalRules.NextWait(null, status, reset, FixedSettings.RenewalRecheckDays, now);
                 status.NextWebCheck = status.WebChecked?.AddDays(status.WebWaitDays.Value);
             }
             else if (sameTarget)
             {
                 status = old!; // not due yet: keep what the web said last time
-                status.WebWaitDays = RenewalRules.CurrentWait(status, reset, cfg.RenewalRecheckDays, now);
+                status.WebWaitDays = RenewalRules.CurrentWait(status, reset, FixedSettings.RenewalRecheckDays, now);
                 status.NextWebCheck = status.WebChecked?.AddDays(status.WebWaitDays.Value);
             }
             else
@@ -518,7 +518,7 @@ public class RenewalChecker
             {
                 var web = await WebAsync(series, season, lastAired, cfg, now, "details", ct).ConfigureAwait(false);
                 status = RenewalRules.AddWebDetails(status, web, now);
-                status.Model = cfg.RenewalModel;
+                status.Model = FixedSettings.RenewalModel;
                 usedWeb = true;
             }
         }
@@ -785,7 +785,7 @@ public class RenewalChecker
                     SourceName = src.Publisher,
                     SourceDate = src.Date,
                     LastAired = lastAired,
-                    Model = cfg.RenewalModel,
+                    Model = FixedSettings.RenewalModel,
                     WebChecked = now,
                 };
                 if (RenewalRules.PremiereLevel(src.Premiere) > 0)

@@ -2,6 +2,25 @@ using MediaBrowser.Model.Plugins;
 
 namespace Jellyfin.Plugin.MediaInsights.Configuration;
 
+/// <summary>
+/// Values that used to be settings and are now part of the plugin's logic. Their old keys stay in
+/// <see cref="PluginConfiguration"/> so saved configs still load, but they are no longer read.
+/// </summary>
+public static class FixedSettings
+{
+    /// <summary>Titles Claude didn't know are retried after this many days (or now, from the Overview tab).</summary>
+    public const int RetryUnknownDays = 30;
+
+    /// <summary>Model for the renewal check's web step: it only reports what sources say; fixed rules decide.</summary>
+    public const string RenewalModel = "claude-haiku-5-5";
+
+    /// <summary>Shows whose last episode aired within this many months are checked.</summary>
+    public const int RenewalQualifyMonths = 12;
+
+    /// <summary>Base wait in days between web checks of a show not yet confirmed (doubles when nothing new is found).</summary>
+    public const int RenewalRecheckDays = 14;
+}
+
 public class PluginConfiguration : BasePluginConfiguration
 {
     /// <summary>Claude API key. Falls back to the ANTHROPIC_API_KEY environment variable.</summary>
@@ -66,7 +85,7 @@ public class PluginConfiguration : BasePluginConfiguration
     /// </summary>
     public bool UseBatchApi { get; set; }
 
-    /// <summary>Rewrite titles whose texts predate the current format (e.g. no short consensus), after new titles.</summary>
+    /// <summary>No longer read (now fixed, see <see cref="FixedSettings"/>); kept so saved configs load.</summary>
     public bool UpgradeOldTexts { get; set; } = true;
 
     /// <summary>Generate for films.</summary>
@@ -93,16 +112,16 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Check whether series are renewed, cancelled or ending (own scheduled task).</summary>
     public bool EnableRenewalCheck { get; set; } = true;
 
-    /// <summary>Model for the renewal check's web step; a small one is enough.</summary>
+    /// <summary>No longer read (now fixed, see <see cref="FixedSettings"/>); kept so saved configs load.</summary>
     public string RenewalModel { get; set; } = "claude-haiku-5-5";
 
-    /// <summary>Check series still running, or whose last episode aired within this many months.</summary>
+    /// <summary>No longer read (now fixed, see <see cref="FixedSettings"/>); kept so saved configs load.</summary>
     public int RenewalQualifyMonths { get; set; } = 12;
 
     /// <summary>Hide "not yet confirmed" this many months after the finale (checks keep running); 0 never hides.</summary>
     public int HideNotConfirmedMonths { get; set; } = 6;
 
-    /// <summary>Days between web checks of a series that is not yet confirmed (twice that once renewed).</summary>
+    /// <summary>No longer read (now fixed, see <see cref="FixedSettings"/>); kept so saved configs load.</summary>
     public int RenewalRecheckDays { get; set; } = 14;
 
     /// <summary>Check the renewal status of a series about 10 minutes after it is added to the library.</summary>
@@ -129,14 +148,39 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Stop scheduled runs once this month's estimated Claude cost (US dollars) reaches this; 0 turns the cap off.</summary>
     public decimal MonthlyCostCapUsd { get; set; }
 
-    /// <summary>Fetch current Claude prices (prices.json in the plugin's repository) about once a day.</summary>
+    /// <summary>No longer read (now fixed, see <see cref="FixedSettings"/>); kept so saved configs load.</summary>
     public bool FetchPrices { get; set; } = true;
 
     /// <summary>Own prices in the prices.json format, laid over the others (e.g. for a model the plugin doesn't know yet).</summary>
     public string PriceOverrides { get; set; } = string.Empty;
 
-    /// <summary>Titles Claude didn't know are retried after this many days.</summary>
+    /// <summary>No longer read (fixed at <see cref="FixedSettings.RetryUnknownDays"/>); kept so saved configs load.</summary>
     public int RetryUnknownDays { get; set; } = 30;
+
+    /// <summary>Set by "Retry unknown titles now": unknown titles written before this are retried on the next run.</summary>
+    public DateTime? RetryUnknownAfter { get; set; }
+
+    /// <summary>Headline tags not to show, comma-separated (English names from <see cref="Generation.Insights.Labels"/>). Stored texts keep them.</summary>
+    public string DisabledTags { get; set; } = string.Empty;
+
+    /// <summary>Whether a headline tag may be shown.</summary>
+    public bool TagAllowed(string? label) =>
+        label is null || !DisabledTags.Split(',').Any(t => string.Equals(t.Trim(), Generation.Insights.CurrentLabel(label), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Web UI: show the mood line.</summary>
+    public bool WebShowMood { get; set; } = true;
+
+    /// <summary>Web UI: show the heads-up line.</summary>
+    public bool WebShowHeadsUp { get; set; } = true;
+
+    /// <summary>Web UI: show the trivia list.</summary>
+    public bool WebShowTrivia { get; set; } = true;
+
+    /// <summary>Web UI: show the awards line.</summary>
+    public bool WebShowAwards { get; set; } = true;
+
+    /// <summary>Web UI: show the renewal line on show pages.</summary>
+    public bool WebShowRenewal { get; set; } = true;
 
     public int TriviaCandidates { get; set; } = 40;
 

@@ -53,7 +53,8 @@ public class InsightsGenerator
         }
 
         return existing.Skip == "unknown"
-            && (DateTime.UtcNow - existing.Generated).TotalDays >= Config.RetryUnknownDays;
+            && ((DateTime.UtcNow - existing.Generated).TotalDays >= FixedSettings.RetryUnknownDays
+                || (Config.RetryUnknownAfter is { } retry && existing.Generated < retry));
     }
 
     /// <summary>Configured languages this title has English texts for but no translation yet.</summary>
