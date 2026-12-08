@@ -15,7 +15,9 @@
         #MediaInsightsPage .mi-group h2 { margin: 0; font-size: 1.3em; }
         #MediaInsightsPage .mi-group p { margin: .3em 0 0; }
         #MediaInsightsPage .mi-group h2 .mi-reset { font-size: .6em; }
-        #MediaInsightsPage h3 .mi-reset, #MediaInsightsPage .mi-group h2 .mi-reset { float: right; font-size: .75em; font-weight: normal; background: none; border: 1px solid rgba(128,128,128,.4); border-radius: .3em; color: inherit; padding: .25em .7em; cursor: pointer; opacity: .75; }
+        #MediaInsightsPage details > .mi-reset { float: right; margin-top: -3.4em; }
+        #MediaInsightsPage details > .mi-reset + .mi-resetNote { margin: 0 0 1em; }
+        #MediaInsightsPage .mi-reset { float: right; font-size: .75em; font-weight: normal; background: none; border: 1px solid rgba(128,128,128,.4); border-radius: .3em; color: inherit; padding: .25em .7em; cursor: pointer; opacity: .75; }
         #MediaInsightsPage .mi-reset:hover { opacity: 1; }
         #MediaInsightsPage .mi-resetNote { color: #00a4dc; margin: -.8em 0 1em; }
         #MediaInsightsPage .mi-group + h3 { border-top: 0; margin-top: 1em; }
@@ -54,7 +56,7 @@
 
             <form id="MediaInsightsConfigForm">
                 <div class="mi-group"><h2>General settings</h2><p class="fieldDescription">Used by both scheduled tasks.</p></div>
-                <h3>Claude</h3>
+                <h3 data-reset>Claude</h3>
                 <p class="fieldDescription mi-lead">Writes all the texts. Everything else on this page builds on it.</p>
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="ApiKey">API key</label>
@@ -203,7 +205,7 @@
                     <div class="fieldDescription checkboxFieldDescription">From the production, background, design, music and similar sections of the title's English Wikipedia article (CC BY-SA). The article link is returned as triviaSource for attribution.</div>
                 </div>
                 <div class="mi-sub" data-show-if="FetchWikipediaTrivia">
-                    <details class="mi-box">
+                    <details class="mi-box" data-reset>
                         <summary>Trivia ranking (advanced)</summary>
                         <p class="fieldDescription">Each candidate scores the boost for what it is about. Claude then picks 0 to 3 that pass the quality bar.</p>
                         <div class="inputContainer"><label class="inputLabel inputLabelUnfocused" for="TriviaMaxWords">Max words per trivia</label><input id="TriviaMaxWords" type="number" min="10" is="emby-input" /></div>
@@ -227,7 +229,7 @@
                     <div class="fieldDescription">Titles tagged earlier are checked in the next run, without rewriting. 0 turns the limit off. <span class="mi-needs">Needs the OMDb key under Data source keys.</span></div>
                 </div>
 
-                <div class="mi-group"><h2>Checking renewals for shows</h2><p class="fieldDescription">Finds out whether shows are renewed, ending or cancelled. Runs daily as the scheduled task <i>Check renewal status</i>, and for new shows when they are added. Run it before the generate task to get the "Cancelled too soon" tag. Run it from the Overview tab.</p></div>
+                <div class="mi-group" data-reset><h2>Checking renewals for shows</h2><p class="fieldDescription">Finds out whether shows are renewed, ending or cancelled. Runs daily as the scheduled task <i>Check renewal status</i>, and for new shows when they are added. Run it before the generate task to get the "Cancelled too soon" tag. Run it from the Overview tab.</p></div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="EnableRenewalCheck" type="checkbox" is="emby-checkbox" /><span>Check whether shows are renewed, ending or cancelled</span></label>
                     <div class="fieldDescription checkboxFieldDescription">Shows still running or with an episode in the last months are checked on TMDb first (needs the TMDb key); only when TMDb doesn't tell, the web is searched. Ended shows and miniseries are skipped. The result and its source are served as "renewal" in the API.</div>
@@ -913,30 +915,29 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     box.querySelectorAll('input').forEach(function (i) { i.disabled = missing; });
                 });
             }
-            // "Reset to defaults" on every section: fills in the defaults for the settings under
-            // that heading (up to the next heading), except API keys and the language list.
-            // Nothing is saved until Save.
+            // "Reset to defaults" on the sections with tuning values (data-reset): fills in the
+            // defaults for the settings in that section, except API keys. Nothing is saved until Save.
             var keep = ['ApiKey', 'OmdbApiKey', 'TmdbApiKey', 'DeepLApiKey', 'Languages'];
             var defaults = null;
-            // A section starts at an h3, or at a group header with settings right under it.
-            var heads = [];
-            page.querySelectorAll('#MediaInsightsConfigForm h3, #MediaInsightsConfigForm .mi-group').forEach(function (h) {
-                if (h.classList.contains('mi-group') && (!h.nextElementSibling || h.nextElementSibling.tagName === 'H3')) return;
-                if (sectionFields(h).length) heads.push(h);
-            });
-            heads.forEach(function (h) {
+            page.querySelectorAll('#MediaInsightsConfigForm [data-reset]').forEach(function (h) {
                 var b = document.createElement('button');
                 b.type = 'button';
                 b.className = 'mi-reset';
                 b.textContent = 'Reset to defaults';
-                (h.querySelector('h2') || h).appendChild(b);
+                if (h.tagName === 'DETAILS') h.querySelector('summary').insertAdjacentElement('afterend', b);
+                else (h.querySelector('h2') || h).appendChild(b);
                 b.addEventListener('click', function () { resetSection(h); });
             });
+            // A details box holds its own settings; a heading's run to the next heading.
             function sectionFields(h) {
                 var fields = [];
-                for (var el = h.nextElementSibling; el && el.tagName !== 'H3' && !el.classList.contains('mi-group') && !el.querySelector('button[type=submit]'); el = el.nextElementSibling) {
-                    if (el.matches('input, select, textarea')) fields.push(el);
-                    el.querySelectorAll('input, select, textarea').forEach(function (f) { fields.push(f); });
+                if (h.tagName === 'DETAILS') {
+                    h.querySelectorAll('input, select, textarea').forEach(function (f) { fields.push(f); });
+                } else {
+                    for (var el = h.nextElementSibling; el && el.tagName !== 'H3' && !el.classList.contains('mi-group') && !el.querySelector('button[type=submit]'); el = el.nextElementSibling) {
+                        if (el.matches('input, select, textarea')) fields.push(el);
+                        el.querySelectorAll('input, select, textarea').forEach(function (f) { fields.push(f); });
+                    }
                 }
                 return fields.filter(function (f) { return f.id && keep.indexOf(f.id) < 0; });
             }
@@ -956,11 +957,12 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     .catch(function (e) { showNote(h, 'Could not load the defaults (' + e.message + ').'); });
             }
             function showNote(h, text) {
-                var note = h.nextElementSibling && h.nextElementSibling.classList.contains('mi-resetNote') ? h.nextElementSibling : null;
+                var at = h.tagName === 'DETAILS' ? h.querySelector('.mi-reset') : h;
+                var note = at.nextElementSibling && at.nextElementSibling.classList.contains('mi-resetNote') ? at.nextElementSibling : null;
                 if (!note) {
                     note = document.createElement('p');
                     note.className = 'fieldDescription mi-resetNote';
-                    h.parentNode.insertBefore(note, h.nextElementSibling);
+                    at.insertAdjacentElement('afterend', note);
                 }
                 note.textContent = text;
             }
