@@ -22,8 +22,8 @@ public class CheckRenewalTask : IScheduledTask, IConfigurableScheduledTask
     public string Key => "MediaInsightsRenewal";
 
     public string Description =>
-        "Checks whether running and recently ended series are renewed, ending or cancelled: TMDB first, "
-        + "a web search only when TMDB doesn't tell. Optionally watches ended series for revivals.";
+        "Checks whether running and recently ended shows are renewed, ending or cancelled: TMDB first, "
+        + "a web search only when TMDB doesn't tell. Optionally watches ended shows for revivals.";
 
     public string Category => "Media Insights";
 

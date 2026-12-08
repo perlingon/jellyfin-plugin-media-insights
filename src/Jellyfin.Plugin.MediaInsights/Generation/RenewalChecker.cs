@@ -70,7 +70,7 @@ public class RenewalChecker
         }
         else if (string.IsNullOrEmpty(tmdbId))
         {
-            why.Notes.Add("The series has no TMDB id in Jellyfin.");
+            why.Notes.Add("The show has no TMDB id in Jellyfin.");
         }
         else
         {
@@ -329,7 +329,7 @@ public class RenewalChecker
         _store.WriteState(state);
         status.Report(100);
         _logger.LogInformation(
-            "Media Insights: renewal check{Quick} done: {Active} of {Count} series active ({Counts}); {Web} of {Limit} available web checks used, {Waiting} waiting for a later run",
+            "Media Insights: renewal check{Quick} done: {Active} of {Count} shows active ({Counts}); {Web} of {Limit} available web checks used, {Waiting} waiting for a later run",
             tmdbOnly ? " (quick TMDB pass)" : string.Empty,
             eligible.Count,
             series.Count,
@@ -592,7 +592,7 @@ public class RenewalChecker
 
         _store.WriteState(state); // the original is safe on disk before the item changes
         await _libraryManager.UpdateItemAsync(show, show.GetParent(), ItemUpdateType.MetadataEdit, ct).ConfigureAwait(false);
-        _logger.LogInformation("Media Insights: series status: {Change}", text);
+        _logger.LogInformation("Media Insights: show status: {Change}", text);
         progress?.Count(c => c.LastStatusChange = text);
     }
 
@@ -714,7 +714,7 @@ public class RenewalChecker
         {
             status.Count(c => { c.Revivals = found; c.NextRevivalSearch = last.AddDays(7); });
             _logger.LogInformation(
-                "Media Insights: revival watch: {Ended} ended series ({WithTmdb} with a TMDB id), {Changed} changed on TMDB, {Found} revivals found; title search and news search next on {Next:yyyy-MM-dd}",
+                "Media Insights: revival watch: {Ended} ended shows ({WithTmdb} with a TMDB id), {Changed} changed on TMDB, {Found} revivals found; title search and news search next on {Next:yyyy-MM-dd}",
                 ended.Count, byTmdb.Count, changedCount, found, last.AddDays(7));
             return;
         }
@@ -803,7 +803,7 @@ public class RenewalChecker
 
         status.Count(c => { c.Revivals = found; c.NextRevivalSearch = now.AddDays(7); });
         _logger.LogInformation(
-            "Media Insights: revival watch: {Ended} ended series ({WithTmdb} with a TMDB id), {Changed} changed on TMDB, {Looked} looked up by title, news searched; {Found} revivals found",
+            "Media Insights: revival watch: {Ended} ended shows ({WithTmdb} with a TMDB id), {Changed} changed on TMDB, {Looked} looked up by title, news searched; {Found} revivals found",
             ended.Count, byTmdb.Count, changedCount, byTmdb.Count, found);
     }
 }

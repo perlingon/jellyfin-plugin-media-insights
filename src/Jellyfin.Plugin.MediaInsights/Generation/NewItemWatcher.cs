@@ -153,7 +153,7 @@ public sealed class NewItemWatcher : IHostedService, IDisposable
 
             if (series.Count > 0)
             {
-                _logger.LogInformation("Media Insights: checking the renewal status of {Count} new series", series.Count);
+                _logger.LogInformation("Media Insights: checking the renewal status of {Count} new shows", series.Count);
                 await CheckRenewalTask.RunTrackedAsync(_renewal, _usage, _tracker, new Progress<double>(), false, _stop.Token, series).ConfigureAwait(false);
             }
 

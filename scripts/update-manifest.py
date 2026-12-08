@@ -22,7 +22,7 @@ if plugin is None:
     plugin = {
         "guid": GUID,
         "name": "Media Insights",
-        "description": "Uses the Claude API to write a critics' consensus, mood, heads-up, awards summary, trivia and plot summaries for films and series, with translations and localized titles and taglines, and serves them through the Jellyfin API for third-party clients.",
+        "description": "Uses the Claude API to write a critics' consensus, mood, heads-up, awards summary, trivia and plot summaries for films and shows, with translations and localized titles and taglines, and serves them through the Jellyfin API for third-party clients.",
         "overview": "Critics' consensus, plots, mood, awards and trivia for third-party clients",
         "owner": "perlingon",
         "category": "Metadata",
@@ -30,7 +30,7 @@ if plugin is None:
     }
     manifest.append(plugin)
 
-plugin["description"] = "Uses the Claude API to write a critics' consensus, mood, heads-up, awards summary, trivia and plot summaries for films and series, with translations and localized titles and taglines, and serves them through the Jellyfin API for third-party clients."
+plugin["description"] = "Uses the Claude API to write a critics' consensus, mood, heads-up, awards summary, trivia and plot summaries for films and shows, with translations and localized titles and taglines, and serves them through the Jellyfin API for third-party clients."
 plugin["overview"] = "Critics' consensus, plots, mood, awards and trivia for third-party clients"
 plugin["imageUrl"] = "https://raw.githubusercontent.com/perlingon/jellyfin-plugin-media-insights/main/assets/thumb.png"
 plugin["versions"] = [v for v in plugin["versions"] if v["version"] != version]

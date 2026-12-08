@@ -27,7 +27,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     public override string Description =>
         "Generates a short critics' consensus, mood, heads-up, awards summary, trivia and plot "
-        + "summaries for films and series with Claude, with translations and localized titles and "
+        + "summaries for films and shows with Claude, with translations and localized titles and "
         + "taglines, stores them in the .nfo files and serves them through the Jellyfin API for "
         + "third-party clients.";
 

@@ -46,7 +46,7 @@
             </div>
             <div id="MediaInsightsSettingsTab" style="display:none">
 
-            <p>Writes a short critics' consensus, a mood line, a heads-up when the tone could surprise, an awards summary and up to three trivia items for your films and series, using Claude, and checks whether series are renewed. The settings follow the plugin's two scheduled tasks.</p>
+            <p>Writes a short critics' consensus, a mood line, a heads-up when the tone could surprise, an awards summary and up to three trivia items for your films and shows, using Claude, and checks whether shows are renewed. The settings follow the plugin's two scheduled tasks.</p>
 
             <form id="MediaInsightsConfigForm">
                 <div class="mi-group"><h2>Shared setup</h2><p class="fieldDescription">Used by both scheduled tasks.</p></div>
@@ -100,11 +100,11 @@
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="Languages">Languages</label>
                         <input id="Languages" name="Languages" type="text" is="emby-input" placeholder="sv, de" />
-                        <div class="fieldDescription">Language codes to translate the texts into besides English, separated by commas, e.g. <code>sv, de, fr</code>. New titles get them in the same call as the English. Titles already written are translated from their English texts in later runs, only into the languages they lack. Apps get the language they ask for (<code>?language=sv</code>), else the one the browser or app sends, else the library's metadata language, else English. Film and series titles are never translated by Claude: localized titles come from Wikidata and localized taglines from TMDb (needs the TMDb key under Data source keys), and where they have none the English one is used.</div>
+                        <div class="fieldDescription">Language codes to translate the texts into besides English, separated by commas, e.g. <code>sv, de, fr</code>. New titles get them in the same call as the English. Titles already written are translated from their English texts in later runs, only into the languages they lack. Apps get the language they ask for (<code>?language=sv</code>), else the one the browser or app sends, else the library's metadata language, else English. Film and show titles are never translated by Claude: localized titles come from Wikidata and localized taglines from TMDb (needs the TMDb key under Data source keys), and where they have none the English one is used.</div>
                     </div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label"><input id="OriginalTitleForOwnLanguages" type="checkbox" is="emby-checkbox" /><span>Original title for films in these languages</span></label>
-                        <div class="fieldDescription checkboxFieldDescription">A film or series whose original language is one of the languages above (per Wikidata) gets its original title as the main title, with the library's title as aka.</div>
+                        <div class="fieldDescription checkboxFieldDescription">A film or show whose original language is one of the languages above (per Wikidata) gets its original title as the main title, with the library's title as aka.</div>
                     </div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label"><input id="LocalizedTitleAsMain" type="checkbox" is="emby-checkbox" /><span>Localized title as main title</span></label>
@@ -136,14 +136,14 @@
                     <div class="fieldDescription">Used for: localized taglines, the renewal check (TMDb first, the web only when TMDb doesn't tell) and the revival watch. A free API key or read access token from <a is="emby-linkbutton" class="button-link" href="https://www.themoviedb.org/settings/api" target="_blank">themoviedb.org</a>.</div>
                 </div>
 
-                <div class="mi-group"><h2>Generating written media insights</h2><p class="fieldDescription">Writes the consensus, mood, heads-up, awards, trivia and plots. Runs nightly as the scheduled task <i>Generate media insights</i> (Dashboard &gt; Scheduled Tasks), and for new titles when they are added. Run it from the Overview tab.</p></div>
+                <div class="mi-group"><h2>Writing insights for films and shows</h2><p class="fieldDescription">Writes the consensus, mood, heads-up, awards, trivia and plots. Runs nightly as the scheduled task <i>Generate media insights</i> (Dashboard &gt; Scheduled Tasks), and for new titles when they are added. Run it from the Overview tab.</p></div>
                 <h3>What gets written</h3>
                 <p class="fieldDescription mi-lead">Which titles get texts, how many per run, and where they are saved.</p>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="EnableMovies" type="checkbox" is="emby-checkbox" /><span>Films</span></label>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label"><input id="EnableSeries" type="checkbox" is="emby-checkbox" /><span>Series</span></label>
+                    <label class="emby-checkbox-label"><input id="EnableSeries" type="checkbox" is="emby-checkbox" /><span>Shows</span></label>
                 </div>
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="TitlesPerRun">Titles per run</label>
@@ -157,7 +157,7 @@
                 <div class="mi-sub" data-hide-if="UseBatchApi">
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label"><input id="WriteNewTitles" type="checkbox" is="emby-checkbox" /><span>Write new titles when they are added</span></label>
-                        <div class="fieldDescription checkboxFieldDescription">About 10 minutes after films or series are added (a bulk import waits until it is done), a generate run writes them instead of waiting for the night. Hidden while the Batch API is on, which waits for the nightly batch instead.</div>
+                        <div class="fieldDescription checkboxFieldDescription">About 10 minutes after films or shows are added (a bulk import waits until it is done), a generate run writes them instead of waiting for the night. Hidden while the Batch API is on, which waits for the nightly batch instead.</div>
                     </div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
@@ -223,16 +223,15 @@
                     <div class="fieldDescription">Titles tagged earlier are checked in the next run, without rewriting. 0 turns the limit off. <span class="mi-needs">Needs the OMDb key under Data source keys.</span></div>
                 </div>
 
-                <div class="mi-group"><h2>Checking renewal status for shows</h2><p class="fieldDescription">Finds out whether series are renewed, ending or cancelled. Runs daily as the scheduled task <i>Check renewal status</i>, and for new series when they are added. Run it before the generate task to get the "Cancelled too soon" tag. Run it from the Overview tab.</p></div>
-                <h3>Renewal status</h3>
+                <div class="mi-group"><h2>Checking renewals for shows</h2><p class="fieldDescription">Finds out whether shows are renewed, ending or cancelled. Runs daily as the scheduled task <i>Check renewal status</i>, and for new shows when they are added. Run it before the generate task to get the "Cancelled too soon" tag. Run it from the Overview tab.</p></div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label"><input id="EnableRenewalCheck" type="checkbox" is="emby-checkbox" /><span>Check whether series are renewed, ending or cancelled</span></label>
-                    <div class="fieldDescription checkboxFieldDescription">Series still running or with an episode in the last months are checked on TMDb first (needs the TMDb key); only when TMDb doesn't tell, the web is searched. Ended series and miniseries are skipped. The result and its source are served as "renewal" in the API.</div>
+                    <label class="emby-checkbox-label"><input id="EnableRenewalCheck" type="checkbox" is="emby-checkbox" /><span>Check whether shows are renewed, ending or cancelled</span></label>
+                    <div class="fieldDescription checkboxFieldDescription">Shows still running or with an episode in the last months are checked on TMDb first (needs the TMDb key); only when TMDb doesn't tell, the web is searched. Ended shows and miniseries are skipped. The result and its source are served as "renewal" in the API.</div>
                 </div>
                 <div class="mi-sub" data-show-if="EnableRenewalCheck">
                     <div class="checkboxContainer checkboxContainer-withDescription">
-                        <label class="emby-checkbox-label"><input id="CheckNewSeries" type="checkbox" is="emby-checkbox" /><span>Check new series when they are added</span></label>
-                        <div class="fieldDescription checkboxFieldDescription">About 10 minutes after series are added (a bulk import waits until it is done), the renewal check runs for just those series, within the web checks per run.</div>
+                        <label class="emby-checkbox-label"><input id="CheckNewSeries" type="checkbox" is="emby-checkbox" /><span>Check new shows when they are added</span></label>
+                        <div class="fieldDescription checkboxFieldDescription">About 10 minutes after shows are added (a bulk import waits until it is done), the renewal check runs for just those shows, within the web checks per run.</div>
                     </div>
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="RenewalModel">Model for the web step</label>
@@ -240,14 +239,14 @@
                         <div class="fieldDescription">A small model is enough: it only reports what each source says, and the plugin decides by fixed rules (only dated network or trade-press sources count, they must name the next season, specials never count, conflicting sources mean not yet confirmed).</div>
                     </div>
                     <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="RenewalQualifyMonths">Check series whose last episode aired within (months)</label>
+                        <label class="inputLabel inputLabelUnfocused" for="RenewalQualifyMonths">Check shows whose last episode aired within (months)</label>
                         <input id="RenewalQualifyMonths" type="number" min="1" is="emby-input" />
-                        <div class="fieldDescription">Series that TMDB still lists as returning or in production stay active for up to three years after their last episode, for shows with long gaps between seasons.</div>
+                        <div class="fieldDescription">Shows that TMDB still lists as returning or in production stay active for up to three years after their last episode, for shows with long gaps between seasons.</div>
                     </div>
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="RenewalWebChecksPerRun">Web checks per run</label>
                         <input id="RenewalWebChecksPerRun" type="number" min="0" is="emby-input" />
-                        <div class="fieldDescription">A web check looks up one series: one Claude call that makes up to the number of searches set below. Each series is searched again on its own schedule whatever this is, so it mainly sets how fast a backlog clears (first scan, or a recheck after an update). Default 25.</div>
+                        <div class="fieldDescription">A web check looks up one show: one Claude call that makes up to the number of searches set below. Each show is searched again on its own schedule whatever this is, so it mainly sets how fast a backlog clears (first scan, or a recheck after an update). Default 25.</div>
                     </div>
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="RenewalMaxSearches">Searches per web check (1 to 5)</label>
@@ -257,7 +256,7 @@
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="RenewalRecheckDays">Search the web again after (days)</label>
                         <input id="RenewalRecheckDays" type="number" min="1" is="emby-input" />
-                        <div class="fieldDescription">For series not yet confirmed. Each search that finds nothing new doubles the wait, up to four times this (14, 28, 56 days); it starts over when TMDb changes or a season ends. Once a season is confirmed (by the web or TMDb) it is searched for details every 56 days, or every 90 while the premiere is more than 4 months off; a TMDb change or a season ending brings it forward. TMDb is read on every run.</div>
+                        <div class="fieldDescription">For shows not yet confirmed. Each search that finds nothing new doubles the wait, up to four times this (14, 28, 56 days); it starts over when TMDb changes or a season ends. Once a season is confirmed (by the web or TMDb) it is searched for details every 56 days, or every 90 while the premiere is more than 4 months off; a TMDb change or a season ending brings it forward. TMDb is read on every run.</div>
                     </div>
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="HideNotConfirmedMonths">Hide "not yet confirmed" after the finale (months)</label>
@@ -265,12 +264,12 @@
                         <div class="fieldDescription">Checks keep running, so a later renewal still shows. 0 never hides it.</div>
                     </div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
-                        <label class="emby-checkbox-label"><input id="WriteSeriesStatus" type="checkbox" is="emby-checkbox" /><span>Write the result into Jellyfin's series status</span></label>
-                        <div class="fieldDescription checkboxFieldDescription">A confirmed season or revival sets the series to Continuing; a cancellation, or a series TMDb lists as ended, sets it to Ended. "Not yet confirmed" leaves Jellyfin's own status. The original is kept and put back on the next renewal run after this is turned off. Normal metadata refreshes keep the written status; "Replace all metadata" overwrites it until the next run writes it again.</div>
+                        <label class="emby-checkbox-label"><input id="WriteSeriesStatus" type="checkbox" is="emby-checkbox" /><span>Write the result into the show's status in Jellyfin</span></label>
+                        <div class="fieldDescription checkboxFieldDescription">A confirmed season or revival sets the show to Continuing; a cancellation, or a show TMDb lists as ended, sets it to Ended. "Not yet confirmed" leaves Jellyfin's own status. The original is kept and put back on the next renewal run after this is turned off. Normal metadata refreshes keep the written status; "Replace all metadata" overwrites it until the next run writes it again.</div>
                     </div>
                     <div class="checkboxContainer checkboxContainer-withDescription" data-needs="TmdbApiKey">
-                        <label class="emby-checkbox-label"><input id="RevivalWatch" type="checkbox" is="emby-checkbox" /><span>Watch ended series for revivals</span></label>
-                        <div class="fieldDescription checkboxFieldDescription">Daily: TMDb changes to ended series. Weekly: new TMDb entries with the same title, and one news search for announced revivals, matched to your library. <span class="mi-needs">Needs the TMDb key under Data source keys.</span></div>
+                        <label class="emby-checkbox-label"><input id="RevivalWatch" type="checkbox" is="emby-checkbox" /><span>Watch ended shows for revivals</span></label>
+                        <div class="fieldDescription checkboxFieldDescription">Daily: TMDb changes to ended shows. Weekly: new TMDb entries with the same title, and one news search for announced revivals, matched to your library. <span class="mi-needs">Needs the TMDb key under Data source keys.</span></div>
                     </div>
                 </div>
 
@@ -285,7 +284,7 @@
 
                 <details class="mi-box">
                     <summary>Use in other apps (API)</summary>
-                    <p class="fieldDescription">The texts are stored in each title's .nfo file and served by the API, so any Jellyfin client can read them for a film or series. Episodes and seasons return their series. The request needs a signed-in user's token or an API key (Dashboard &gt; API Keys), and users only get titles they have access to.</p>
+                    <p class="fieldDescription">The texts are stored in each title's .nfo file and served by the API, so any Jellyfin client can read them for a film or show. Episodes and seasons return their show. The request needs a signed-in user's token or an API key (Dashboard &gt; API Keys), and users only get titles they have access to.</p>
                     <pre style="white-space:pre-wrap;font-size:.85em;opacity:.85;">GET /MediaInsights/Items/{itemId}
 Authorization: MediaBrowser Token="&lt;token&gt;"
 
@@ -381,7 +380,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                         ['Skipped, too little known (retried later)', 'skippedUnknown'],
                         ['Waiting', 'waiting']
                     ];
-                    var html = '<table style="border-collapse:collapse"><tr><th></th><th ' + cell + '>Films</th><th ' + cell + '>Series</th></tr>' +
+                    var html = '<table style="border-collapse:collapse"><tr><th></th><th ' + cell + '>Films</th><th ' + cell + '>Shows</th></tr>' +
                         rows.map(function (r) {
                             return '<tr><td style="padding:.2em 1.5em .2em 0;white-space:pre">' + r[0] + '</td><td ' + cell + '>' + s.films[r[1]] + '</td><td ' + cell + '>' + s.series[r[1]] + '</td></tr>';
                         }).join('') + '</table>';
@@ -414,7 +413,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                             ['Revival', r.revival], ['Not yet confirmed (shown)', r.notConfirmed],
                             ['Not yet confirmed (hidden: airing, or finale long ago)', r.notConfirmedHidden],
                             ['  with an estimated premiere', r.estimated]];
-                        html += '<p style="margin:1.5em 0 .3em">Renewal status of series:</p><table style="border-collapse:collapse">' +
+                        html += '<p style="margin:1.5em 0 .3em">Renewal status of shows:</p><table style="border-collapse:collapse">' +
                             rrows.map(function (x) { return '<tr><td style="padding:.2em 1.5em .2em 0;white-space:pre">' + x[0] + '</td><td ' + cell + '>' + x[1] + '</td></tr>'; }).join('') + '</table>';
                         if (r.lastRun) {
                             html += '<p>Last renewal check: ' + new Date(r.lastRun).toLocaleString() + '</p>';
@@ -529,7 +528,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     get('MediaInsights/web/config').catch(function () { return {}; })
                 ]).then(function (res) {
                     var c = res[0], web = res[1];
-                    var kinds = [c.EnableMovies ? 'films' : null, c.EnableSeries ? 'series' : null].filter(Boolean).join(' and ') || 'nothing';
+                    var kinds = [c.EnableMovies ? 'films' : null, c.EnableSeries ? 'shows' : null].filter(Boolean).join(' and ') || 'nothing';
                     var plot = !c.FetchPlots ? 'Off' :
                         (c.OmdbApiKey ? 'From OMDb, written by Claude when missing' : 'Written by Claude (no OMDb key)');
                     var overview = { off: 'Not written, Jellyfin\'s overview kept', short: 'Short plot written into Jellyfin\'s overview', long: 'Long plot written into Jellyfin\'s overview' }[c.OverviewMode] || esc(c.OverviewMode);
@@ -557,7 +556,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                         ['Renewal check', !c.EnableRenewalCheck ? 'Off' : 'On, ' + esc(c.RenewalModel) + ' for the web step, at most ' + c.RenewalWebChecksPerRun + ' web checks per run, up to ' + c.RenewalMaxSearches + ' searches each' + (c.TmdbApiKey ? '' : ' (no TMDb key: web only)')],
                         ['"Not yet confirmed" hidden after', c.HideNotConfirmedMonths > 0 ? c.HideNotConfirmedMonths + ' months' : 'Never'],
                         ['Revival watch', onOff(c.RevivalWatch) + (c.RevivalWatch && !c.TmdbApiKey ? ', but no TMDb key' : '')],
-                        ['Series status in Jellyfin', onOff(c.WriteSeriesStatus)]
+                        ['Show status in Jellyfin', onOff(c.WriteSeriesStatus)]
                     ];
                     box.innerHTML = '<table style="border-collapse:collapse">' +
                         rows.map(function (r) { return '<tr><td ' + left + '>' + r[0] + '</td><td ' + left + '>' + r[1] + '</td></tr>'; }).join('') + '</table>';
@@ -663,14 +662,14 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                         (c.webLimit > c.webPlanned ? ', ' + c.webPlanned + ' needed this run' : '') : '';
                     var line;
                     if (t.newSeries && t.newSeries.length) {
-                        // "Checking a newly added series: Example Show · 1 of 25 available web checks used"
-                        line = (t.newSeries.length === 1 ? 'Checking a newly added series: ' : 'Checking ' + t.newSeries.length + ' newly added series: ') +
+                        // "Checking a newly added show: Example Show · 1 of 25 available web checks used"
+                        line = (t.newSeries.length === 1 ? 'Checking a newly added show: ' : 'Checking ' + t.newSeries.length + ' newly added shows: ') +
                             esc(t.newSeries.join(', ')) + (c.webSearches ? ' · ' + webUse(c.webSearches, c.webLimit || c.webPlanned) : '');
                     } else {
-                        line = t.phase === 'screening' ? step(1, 'finding active series on TMDB: ') + t.done + ' of ' + t.total + cur(t)
-                            : t.phase === 'revivals' ? step(3, 'looking for revivals of ended series on TMDB') + (t.total ? ': ' + t.done + ' of ' + t.total + cur(t) : '')
-                            : t.phase === 'revivalNews' ? step(3, 'weekly news search for revivals of ' + plural(c.ended || 0, 'ended series', 'ended series'))
-                            : step(2, 'checking active series: ') + t.done + ' of ' + t.total + cur(t) + web;
+                        line = t.phase === 'screening' ? step(1, 'finding active shows on TMDB: ') + t.done + ' of ' + t.total + cur(t)
+                            : t.phase === 'revivals' ? step(3, 'looking for revivals of ended shows on TMDB') + (t.total ? ': ' + t.done + ' of ' + t.total + cur(t) : '')
+                            : t.phase === 'revivalNews' ? step(3, 'weekly news search for revivals of ' + plural(c.ended || 0, 'ended show', 'ended shows'))
+                            : step(2, 'checking active shows: ') + t.done + ' of ' + t.total + cur(t) + web;
                     }
                     // Series statuses written into Jellyfin as they change.
                     if (c.statusToEnded || c.statusToContinuing || c.statusRestored) {
@@ -680,14 +679,14 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                 }
                 var r = t.lastRun;
                 if (!r) return 'No run recorded yet.';
-                var lines = [(r.series ? r.checked + ' of ' + plural(r.series, 'series', 'series') + ' active' : plural(r.checked, 'series', 'series') + ' checked') + ', ' +
+                var lines = [(r.series ? r.checked + ' of ' + plural(r.series, 'show', 'shows') + ' active' : plural(r.checked, 'show', 'shows') + ' checked') + ', ' +
                     (r.webLimit ? webUse(r.webSearches || 0, r.webLimit) : plural(r.webSearches || 0, 'web check', 'web checks')) + (r.failed ? ', ' + r.failed + ' failed' : '')];
                 if (r.ended != null) {
                     var rev = [];
                     if (r.revivalLookups) rev.push(r.revivalLookups + ' looked up by title');
                     rev.push(r.revivals ? plural(r.revivals, 'revival', 'revivals') + ' found' : 'no revival found');
                     if (r.nextRevivalSearch) rev.push('next news search ' + dayOf(r.nextRevivalSearch));
-                    lines.push(plural(r.ended, 'ended series', 'ended series') + ' watched for revivals: ' + rev.join(', '));
+                    lines.push(plural(r.ended, 'ended show', 'ended shows') + ' watched for revivals: ' + rev.join(', '));
                 }
                 if (r.statusToEnded || r.statusToContinuing || r.statusRestored) lines.push(jellyfinStatus(r));
                 var cost = costNote(r).replace(/^, /, '');
@@ -695,14 +694,14 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     lines.map(function (l) { return '<br>· ' + l; }).join('');
             }
 
-            // "Jellyfin status updated for 2 series (1 to Ended, 1 to Continuing)", plus any put back.
+            // "Jellyfin status updated for 2 shows (1 to Ended, 1 to Continuing)", plus any put back.
             function jellyfinStatus(r) {
                 var parts = [];
                 if (r.statusToEnded) parts.push(r.statusToEnded + ' to Ended');
                 if (r.statusToContinuing) parts.push(r.statusToContinuing + ' to Continuing');
                 var to = (r.statusToEnded || 0) + (r.statusToContinuing || 0);
-                var text = to ? 'Jellyfin status updated for ' + plural(to, 'series', 'series') + ' (' + parts.join(', ') + ')' : '';
-                if (r.statusRestored) text += (text ? ', ' : 'Jellyfin status: ') + plural(r.statusRestored, 'series', 'series') + ' put back';
+                var text = to ? 'Jellyfin status updated for ' + plural(to, 'show', 'shows') + ' (' + parts.join(', ') + ')' : '';
+                if (r.statusRestored) text += (text ? ', ' : 'Jellyfin status: ') + plural(r.statusRestored, 'show', 'shows') + ' put back';
                 return text;
             }
 

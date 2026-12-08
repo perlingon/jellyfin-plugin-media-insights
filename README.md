@@ -1,6 +1,6 @@
 # Media Insights for Jellyfin
 
-Media Insights writes short texts about every film and series in a Jellyfin
+Media Insights writes short texts about every film and show in a Jellyfin
 library and serves them through the Jellyfin API, so that third-party clients
 can show them on their detail pages:
 
@@ -11,7 +11,7 @@ can show them on their detail pages:
 | `plotShort`, `plotLong` | the plot in a sentence and in a paragraph, without spoilers (`plotSource`: `omdb` or `ai`) |
 | `title`, `akaTitle` | the main title and a second one to show as "aka" (see Plots, titles and taglines) |
 | `tagline` | in the asked language when TMDb has one, else English (`taglineLanguage` says which) |
-| `consensusLabel` | A headline tag when it fits: `A modern classic`, `Aged like fine wine`, `A cult classic`, `A mind-bender`, `A hidden gem` or `Cancelled too soon` (series) |
+| `consensusLabel` | A headline tag when it fits: `A modern classic`, `Aged like fine wine`, `A cult classic`, `A mind-bender`, `A hidden gem` or `Cancelled too soon` (shows) |
 | `mood` | one line on the headspace it suits ("tense and gripping") |
 | `headsup` | one line when the tone or weight could surprise |
 | `awards` | one line on the awards it won and was nominated for |
@@ -29,13 +29,13 @@ low. Claude may also write none, if no candidate is good enough.
 ## How it works
 
 - A scheduled task, **Generate media insights** (daily at 04:00 by default),
-  takes the newest films and series that have no insights yet, up to *Titles
+  takes the newest films and shows that have no insights yet, up to *Titles
   per run* each time. **Check renewal status** runs before it (03:00 by default),
-  so the writer knows which series were cancelled. While the renewal check has
+  so the writer knows which shows were cancelled. While the renewal check has
   never run, each generate run starts with a quick TMDB-only renewal pass (no web
   searches).
-- New titles don't wait for the night: about 10 minutes after films or series
-  are added (a bulk import waits until it is done), new series get a renewal
+- New titles don't wait for the night: about 10 minutes after films or shows
+  are added (a bulk import waits until it is done), new shows get a renewal
   check of their own and a generate run writes the new titles. Both can be
   turned off. With the Batch API on, new titles wait for the nightly batch,
   which costs half. OMDb's plots are fetched for new titles right away in either case
@@ -57,8 +57,8 @@ All endpoints need a Jellyfin access token or API key, sent as
 
 ### `GET /MediaInsights/Items/{itemId}`
 
-Returns the insights for a film or series. For an episode or season, the
-series' insights are returned. `404` when there are none yet.
+Returns the insights for a film or show. For an episode or season, the
+show's insights are returned. `404` when there are none yet.
 
 ```json
 {
@@ -101,10 +101,10 @@ heads-up or awards by design, but the plot and trivia are given) or
 
 ### `GET /MediaInsights/Items/{itemId}/Renewal`
 
-Whether a series comes back, from the "Check renewal status" scheduled task
-(an episode or season gives its series). The same object is also returned as
-`renewal` in `GET /MediaInsights/Items/{itemId}` for series, when there is
-something to show. An item without a status (a film, or a series not checked
+Whether a show comes back, from the "Check renewal status" scheduled task
+(an episode or season gives its show). The same object is also returned as
+`renewal` in `GET /MediaInsights/Items/{itemId}` for shows, when there is
+something to show. An item without a status (a film, or a show not checked
 or not active) answers 204 No Content; an unknown item 404.
 
 ```json
@@ -172,13 +172,13 @@ or not active) answers 204 No Content; an unknown item 404.
   not yet confirmed", "Cancelled after season 2", "Revival confirmed · Example Show (2027) ·
   Premieres 12 Oct 2027".
 
-How it decides: series still running, or with an episode in the last 12
-months, are read on TMDB (needs the TMDb key). Ended series, cancelled ones
+How it decides: shows still running, or with an episode in the last 12
+months, are read on TMDB (needs the TMDb key). Ended shows, cancelled ones
 and miniseries are not checked for new seasons. A next episode in a *new*
 season, or a regular season listed after the last aired one, means renewed (an
 upcoming finale of the current season doesn't count; specials never count).
 When TMDB confirms a season but has no exact premiere date, one web search
-(within the per-run limit, after the series TMDB doesn't decide) adds what TMDB
+(within the per-run limit, after the shows TMDB doesn't decide) adds what TMDB
 doesn't know: whether it is the final season, filming dates or a wrap, and an
 announced premiere date or window. It never changes the renewal itself. It runs
 when TMDB first confirms the season, then every 56 days (90 while the premiere is
@@ -226,42 +226,42 @@ filming wrapped, with the wrap date when given ("Filmed late 2025"). A wrap date
 also moves the premiere estimate to about 5 months after it. The words come from the same per-language wording as the rest
 of the line.
 
-The renewal run also notes which series TMDB lists as cancelled or ended, however
+The renewal run also notes which shows TMDB lists as cancelled or ended, however
 long ago (`series-end.json` in the renewal folder). The writer gets that as
-`series_status` when it picks the `Cancelled too soon` tag. Series written
+`series_status` when it picks the `Cancelled too soon` tag. Shows written
 earlier without a tag get one tag-only check in the fill pass once such a note
 exists (miniseries excluded); other tags and texts stay as they are.
 
-With the revival watch on, ended series are watched too: TMDB changes daily,
+With the revival watch on, ended shows are watched too: TMDB changes daily,
 and weekly new TMDB entries with the same title plus one news search, matched
 to the library in code.
 
-With **Write the result into Jellyfin's series status** on (off by default), each
-renewal run sets Jellyfin's own series status: a confirmed season or revival →
-Continuing, a cancellation or a series TMDB lists as ended → Ended; "not yet
+With **Write the result into the show's status in Jellyfin** on (off by default), each
+renewal run sets Jellyfin's own show status: a confirmed season or revival →
+Continuing, a cancellation or a show TMDB lists as ended → Ended; "not yet
 confirmed" leaves it alone. The original status is kept and put back on the
 next run after the setting (or the renewal check) is turned off. Jellyfin has no
 lock for this field: normal metadata refreshes keep it, "Replace all metadata"
 overwrites it until the next run. The last-run summary on the dashboard says how
-many statuses a run changed ("3 series statuses changed (2 to Ended, 1 to
+many statuses a run changed ("3 show statuses changed (2 to Ended, 1 to
 Continuing)") or put back, and says nothing when none changed. Each change is
-written as soon as that series is decided, logged ("Example Show changed to
-Continuing") and shown live in the status box. Each run logs a revival watch line (ended series, how
+written as soon as that show is decided, logged ("Example Show changed to
+Continuing") and shown live in the status box. Each run logs a revival watch line (ended shows, how
 many changed on TMDB, how many were looked up by title, revivals found, and when
 the weekly search runs next); the status box shows the same.
 
 ### `GET /MediaInsights/Items/{itemId}/Renewal/Why` (administrators)
 
-Why a series is or isn't checked: `result` (`active`, `inactive` or `ended`),
+Why a show is or isn't checked: `result` (`active`, `inactive` or `ended`),
 plain-language `notes`, Jellyfin's and TMDB's status, TMDB and library seasons,
 the last aired episode, when the web is searched next (`nextWebCheck`) and the
 stored status. Looks TMDB up fresh and saves nothing.
 
 ### `GET /MediaInsights/Stats` (administrators)
 
-Counts of films and series in the library, written, skipped (poorly reviewed or
+Counts of films and shows in the library, written, skipped (poorly reviewed or
 too little known), waiting and written by an older version, plus how many titles
-carry each tag, and how many series have each renewal status (with "not yet
+carry each tag, and how many shows have each renewal status (with "not yet
 confirmed" split into shown and hidden), and `serverLanguages`: each language in use on the
 server, where it is used (`usedBy`), whether its fixed wording exists (`wording`) and whether it
 is in the Translations setting (`translated`). Shown on the plugin's dashboard page.
@@ -402,7 +402,7 @@ Jellyfin's Scheduled Tasks page shows each run's progress in steps. For
 completing finished items: plots, translations and names), 40 % while a batch is out with
 Claude, 40-90 % saving or writing titles, 90-100 % translations and fills. A step
 with nothing to do hands its share to the next. **Check renewal status** moves
-one series at a time. The plugin's dashboard page has a status box at the top that
+one show at a time. The plugin's dashboard page has a status box at the top that
 follows the same steps every few seconds (for example "Step 2 of 2, generating insights and translations:
 27 prompts sent to Claude as one batch at 16:30, 18 answered so far") and, between runs, sums up the last run with
 its estimated cost. `POST .../Generate` always answers right away.
@@ -444,8 +444,8 @@ with an unknown price don't count towards it.
 
 With **Show insights on detail pages in the web UI** on (the default), the
 plugin adds a small script to the Jellyfin web client that shows the consensus,
-mood, heads-up, awards and trivia under the overview on film and series pages.
-On series pages (and their seasons and episodes) the renewal status `line` is
+mood, heads-up, awards and trivia under the overview on film and show pages.
+On show pages (and their seasons and episodes) the renewal status `line` is
 shown after the external links, in the page's language, when there is one.
 This needs the [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation)
 plugin. Without it the setting is greyed out. Reload the web page after
@@ -458,7 +458,7 @@ tabs: **Overview** (status, statistics, costs and a settings summary) and
 **Settings**. The Settings button on the plugin's entry under Dashboard >
 Plugins opens the Settings tab (as does `&tab=settings` in the page's address).
 
-API key, model, effort, films and/or series, titles per run, whether to write
+API key, model, effort, films and/or shows, titles per run, whether to write
 into the nfo files, Wikipedia trivia and Wikidata awards on or off, and the trivia ranking
 weights.
 

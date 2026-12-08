@@ -13,7 +13,7 @@ build() { # framework abi
   "category": "Metadata",
   "guid": "6f0c3a1e-8d2b-4b7a-9c55-2e4f1d7a9b31",
   "name": "Media Insights",
-  "description": "Generates a short critics' consensus, mood, heads-up, awards summary and trivia for films and series with Claude, and serves them through the Jellyfin API for third-party clients.",
+  "description": "Generates a short critics' consensus, mood, heads-up, awards summary and trivia for films and shows with Claude, and serves them through the Jellyfin API for third-party clients.",
   "overview": "Critics' consensus, mood, awards and trivia for third-party clients",
   "owner": "perlingon",
   "targetAbi": "$2",
