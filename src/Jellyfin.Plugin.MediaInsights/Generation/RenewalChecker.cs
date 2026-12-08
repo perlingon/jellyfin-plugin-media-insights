@@ -362,7 +362,7 @@ public class RenewalChecker
                 continue;
             }
 
-            foreach (var (s, lastAired, _) in ended.Where(e => Insights.SameTitle(e.Series.Name, title) || Insights.SameTitle(e.Series.OriginalTitle, title)))
+            foreach (var (s, _, lastAired) in ended.Where(e => Insights.SameTitle(e.Series.Name, title) || Insights.SameTitle(e.Series.OriginalTitle, title)))
             {
                 var revival = new RenewalStatus
                 {
