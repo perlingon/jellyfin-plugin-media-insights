@@ -87,7 +87,7 @@ public class TaskState
     public DateTime? Started { get; set; }
 
     /// <summary>
-    /// selecting, lookups (plots and titles for written titles), gathering (sources for new titles),
+    /// selecting, lookups (completing finished items: plots and translated names), gathering (sources for new titles),
     /// batch (waiting for Claude), saving (batch results), writing (one title at a time),
     /// filling, overview, checking (renewal), revivals.
     /// </summary>

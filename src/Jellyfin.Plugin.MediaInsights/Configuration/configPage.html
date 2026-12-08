@@ -552,7 +552,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     var line;
                     switch (t.phase) {
                         case 'selecting': line = 'Running: picking titles'; break;
-                        case 'lookups': line = 'Running: looking up plots and titles for written titles' + of(t) + cur(t); break;
+                        case 'lookups': line = 'Completing finished items: plots and translated names' + of(t) + cur(t); break;
                         case 'gathering': line = 'Running: gathering sources' + of(t) + cur(t); break;
                         case 'batch':
                             line = 'Waiting for batch' + (t.batchStage === 'extract' ? ' (trivia step)' : '') + ': ' +
