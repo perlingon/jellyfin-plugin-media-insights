@@ -49,6 +49,18 @@ public class PluginConfiguration : BasePluginConfiguration
     public string Languages { get; set; } = string.Empty;
 
     /// <summary>
+    /// Master switch for everything translated (texts and interface words). Off keeps the
+    /// language list but translates nothing. Null (saved before this setting existed) = on.
+    /// </summary>
+    public bool? UseTranslations { get; set; }
+
+    /// <summary>The languages to translate into, or none when translations are off.</summary>
+    public string TranslationLanguages() => UseTranslations == false ? string.Empty : Languages;
+
+    /// <summary>Whether interface words are translated (needs translations on).</summary>
+    public bool TranslateUiOn() => TranslateUi && UseTranslations != false;
+
+    /// <summary>
     /// Run the "Generate media insights" task through the Message Batches API:
     /// about half the price, results within 24 hours (usually much sooner).
     /// </summary>

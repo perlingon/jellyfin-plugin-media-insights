@@ -505,12 +505,12 @@ public class UiTextStartup : IHostedService
     public static async Task EnsureAllAsync(ServerLanguages languages, UiTextStore store, CancellationToken ct)
     {
         var cfg = Plugin.Instance?.Configuration ?? new PluginConfiguration();
-        if (!cfg.TranslateUi || UiTextStore.Engine(cfg) == "none")
+        if (!cfg.TranslateUiOn() || UiTextStore.Engine(cfg) == "none")
         {
             return;
         }
 
-        var wanted = languages.Detect().Keys.Concat(Insights.ParseLanguages(cfg.Languages));
+        var wanted = languages.Detect().Keys.Concat(Insights.ParseLanguages(cfg.TranslationLanguages()));
         await store.EnsureAsync(wanted, cfg, ct).ConfigureAwait(false);
     }
 }

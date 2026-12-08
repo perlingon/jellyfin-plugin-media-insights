@@ -42,7 +42,7 @@ public class InsightsController : ControllerBase
     public ContentResult GetStats()
     {
         var stats = new InsightsStats();
-        foreach (var lang in Insights.ParseLanguages(Plugin.Instance?.Configuration.Languages))
+        foreach (var lang in Insights.ParseLanguages(Plugin.Instance?.Configuration.TranslationLanguages()))
         {
             stats.Languages[lang] = new LanguageStats();
         }
@@ -92,7 +92,7 @@ public class InsightsController : ControllerBase
 
     private Dictionary<string, ServerLanguageStats> LanguagesInUse()
     {
-        var configured = Insights.ParseLanguages(Plugin.Instance?.Configuration.Languages).Select(UiTexts.Main).ToList();
+        var configured = Insights.ParseLanguages(Plugin.Instance?.Configuration.TranslationLanguages()).Select(UiTexts.Main).ToList();
         var used = _serverLanguages.Detect();
         var result = new Dictionary<string, ServerLanguageStats>();
         foreach (var code in used.Keys.Concat(configured).Append("en").Distinct().OrderBy(c => c))
@@ -155,7 +155,7 @@ public class InsightsController : ControllerBase
         }
 
         var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
-        var answer = data.Localized(wanted, cfg.OriginalTitleForOwnLanguages ? Insights.ParseLanguages(cfg.Languages) : null, cfg.LocalizedTitleAsMain);
+        var answer = data.Localized(wanted, cfg.OriginalTitleForOwnLanguages ? Insights.ParseLanguages(cfg.TranslationLanguages()) : null, cfg.LocalizedTitleAsMain);
         if (item is MediaBrowser.Controller.Entities.TV.Series)
         {
             answer.Renewal = _renewal.Visible(item, wanted);
@@ -241,7 +241,7 @@ public class InsightsController : ControllerBase
 
         if (status.IsVisible(DateTime.UtcNow, cfg.HideNotConfirmedMonths))
         {
-            status.WithLines(wanted, Insights.ParseLanguages(cfg.Languages));
+            status.WithLines(wanted, Insights.ParseLanguages(cfg.TranslationLanguages()));
         }
         else
         {

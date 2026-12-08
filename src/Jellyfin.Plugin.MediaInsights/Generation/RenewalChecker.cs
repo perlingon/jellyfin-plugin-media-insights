@@ -47,7 +47,7 @@ public class RenewalChecker
         }
 
         status.WebSources = null; // diagnostics stay in the stored file and the Renewal endpoint
-        return status.WithLines(language, Insights.ParseLanguages(cfg.Languages));
+        return status.WithLines(language, Insights.ParseLanguages(cfg.TranslationLanguages()));
     }
 
     /// <summary>

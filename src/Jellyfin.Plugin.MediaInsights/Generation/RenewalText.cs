@@ -160,7 +160,7 @@ public static class UiTexts
     /// <summary>The key of the wording to use for a wanted language; "en" when there is none or interface translation is off.</summary>
     public static string Resolve(string? wanted)
     {
-        if (Plugin.Instance is { } plugin && !plugin.Configuration.TranslateUi)
+        if (Plugin.Instance is { } plugin && !plugin.Configuration.TranslateUiOn())
         {
             return "en";
         }

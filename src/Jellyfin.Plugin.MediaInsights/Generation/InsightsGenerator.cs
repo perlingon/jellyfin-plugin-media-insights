@@ -59,7 +59,7 @@ public class InsightsGenerator
     /// <summary>Configured languages this title has English texts for but no translation yet.</summary>
     public List<string> MissingLanguages(BaseItem item)
     {
-        var wanted = Insights.ParseLanguages(Config.Languages);
+        var wanted = Insights.ParseLanguages(Config.TranslationLanguages());
         if (wanted.Count == 0)
         {
             return wanted;
@@ -87,7 +87,7 @@ public class InsightsGenerator
             return false;
         }
 
-        var wanted = Insights.ParseLanguages(cfg.Languages);
+        var wanted = Insights.ParseLanguages(cfg.TranslationLanguages());
         return (cfg.FetchPlots && existing.PlotSource is null)
             || wanted.Any(l => existing.Translations is null || !existing.Translations.TryGetValue(l, out var t)
                 || (cfg.FetchPlots && existing.PlotShort is not null && t.PlotShort is null))
@@ -117,7 +117,7 @@ public class InsightsGenerator
     private static List<string> TaglineLanguages(BaseItem item, Insights existing, PluginConfiguration cfg) =>
         string.IsNullOrWhiteSpace(cfg.TmdbApiKey) || string.IsNullOrEmpty(item.GetProviderId(MetadataProvider.Tmdb))
             ? new()
-            : Insights.ParseLanguages(cfg.Languages).Where(l => existing.TaglinesChecked is null || !existing.TaglinesChecked.Contains(l)).ToList();
+            : Insights.ParseLanguages(cfg.TranslationLanguages()).Where(l => existing.TaglinesChecked is null || !existing.TaglinesChecked.Contains(l)).ToList();
 
     /// <summary>Look up taglines on TMDb and store them in <paramref name="data"/>.</summary>
     private async Task FetchTaglinesAsync(BaseItem item, Insights data, List<string> languages, PluginConfiguration cfg, CancellationToken ct)
@@ -157,7 +157,7 @@ public class InsightsGenerator
             return null;
         }
 
-        var wanted = Insights.ParseLanguages(cfg.Languages);
+        var wanted = Insights.ParseLanguages(cfg.TranslationLanguages());
         var ids = Ids(item);
         var changed = false;
 
@@ -353,7 +353,7 @@ public class InsightsGenerator
         var ids = items.Select(i => (Item: i, Ids: Ids(i))).ToList();
         var found = await _sources.WikidataBulkAsync(
             ids.Select(x => x.Ids).ToList(),
-            Insights.ParseLanguages(cfg.Languages),
+            Insights.ParseLanguages(cfg.TranslationLanguages()),
             article: forWriting && cfg.FetchWikipediaTrivia,
             awards: forWriting && cfg.FetchWikidataAwards,
             ct).ConfigureAwait(false);
@@ -614,7 +614,7 @@ public class InsightsGenerator
             }
         }
 
-        var languages = Insights.ParseLanguages(cfg.Languages);
+        var languages = Insights.ParseLanguages(cfg.TranslationLanguages());
         if (languages.Count > 0)
         {
             try
