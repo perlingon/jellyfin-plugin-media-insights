@@ -168,6 +168,11 @@ public class InsightsController : ControllerBase
             answer.ConsensusShort = null;
         }
 
+        if (!string.IsNullOrEmpty(answer.Awards))
+        {
+            answer.AwardsPlacement = cfg.AwardsPlacement == "trivia" ? "trivia" : "line";
+        }
+
         if (!cfg.WriteMood)
         {
             answer.Mood = null;

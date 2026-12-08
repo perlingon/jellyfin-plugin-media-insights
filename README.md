@@ -13,6 +13,7 @@ can show them on their detail pages:
 | `tagline` | in the asked language when TMDb has one, else English (`taglineLanguage` says which) |
 | `consensusLabel` | A consensus headline when it fits: `A modern classic`, `Aged like fine wine`, `A cult classic`, `A mind-bender`, `A hidden gem` (only under 300 TMDb votes by default) or `Cancelled too soon` (shows) |
 | `headlineId` | The headline's stable one-word ID: `Classic`, `Reappraised`, `Cult`, `Mindbender`, `Underseen` or `Cut-short`. Stays the same when a headline's wording changes |
+| `awardsPlacement` | Where the server's settings place awards: `line` (own line) or `trivia` (last trivia item). A hint; `awards` stays its own field. Only when there are awards |
 | `mood` | one line on the headspace it suits ("tense and gripping") |
 | `headsup` | one line when the tone or weight could surprise |
 | `awards` | one line on the awards it won and was nominated for |

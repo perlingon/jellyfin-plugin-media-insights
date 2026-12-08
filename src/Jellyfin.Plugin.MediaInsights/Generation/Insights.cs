@@ -191,6 +191,14 @@ public class Insights
     [JsonPropertyName("consensusLabel")]
     public string? Label { get; set; }
 
+    /// <summary>
+    /// Where the server's settings place awards: "line" (own line) or "trivia" (last trivia item).
+    /// A hint for apps, set only in API answers when there are awards.
+    /// </summary>
+    [JsonPropertyName("awardsPlacement")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AwardsPlacement { get; set; }
+
     /// <summary>The headline's stable one-word ID (e.g. "Cult"), set only in API answers.</summary>
     [JsonPropertyName("headlineId")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
