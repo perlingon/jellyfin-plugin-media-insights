@@ -49,7 +49,7 @@
             <p>Writes a short critics' consensus, a mood line, a heads-up when the tone could surprise, an awards summary and up to three trivia items for your films and shows, using Claude, and checks whether shows are renewed. The settings follow the plugin's two scheduled tasks.</p>
 
             <form id="MediaInsightsConfigForm">
-                <div class="mi-group"><h2>Shared setup</h2><p class="fieldDescription">Used by both scheduled tasks.</p></div>
+                <div class="mi-group"><h2>General settings</h2><p class="fieldDescription">Used by both scheduled tasks.</p></div>
                 <h3>Claude</h3>
                 <p class="fieldDescription mi-lead">Writes all the texts. Everything else on this page builds on it.</p>
                 <div class="inputContainer">
@@ -90,6 +90,19 @@
                     </div>
                 </details>
 
+                <h3>Data source keys</h3>
+                <p class="fieldDescription mi-lead">Free services the plugin reads facts from. Settings further down that need one of them say so.</p>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="OmdbApiKey">OMDb API key</label>
+                    <input id="OmdbApiKey" name="OmdbApiKey" type="password" is="emby-input" autocomplete="off" />
+                    <div class="fieldDescription">Used for: plot summaries and the "hidden gem" vote limit. A free key from <a is="emby-linkbutton" class="button-link" href="https://www.omdbapi.com/apikey.aspx" target="_blank">omdbapi.com</a> (1,000 requests a day, two per title). Without one, every plot is written by Claude, which costs more.</div>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="TmdbApiKey">TMDb API key</label>
+                    <input id="TmdbApiKey" name="TmdbApiKey" type="password" is="emby-input" autocomplete="off" />
+                    <div class="fieldDescription">Used for: localized taglines, the renewal check (TMDb first, the web only when TMDb doesn't tell) and the revival watch. A free API key or read access token from <a is="emby-linkbutton" class="button-link" href="https://www.themoviedb.org/settings/api" target="_blank">themoviedb.org</a>.</div>
+                </div>
+
                 <h3>Translations</h3>
                 <p class="fieldDescription mi-lead">Everything is written in English. Turn this on to also get the texts, and optionally the interface words, in other languages.</p>
                 <div class="checkboxContainer checkboxContainer-withDescription">
@@ -100,7 +113,7 @@
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="Languages">Languages</label>
                         <input id="Languages" name="Languages" type="text" is="emby-input" placeholder="sv, de" />
-                        <div class="fieldDescription">Language codes to translate the texts into besides English, separated by commas, e.g. <code>sv, de, fr</code>. New titles get them in the same call as the English. Titles already written are translated from their English texts in later runs, only into the languages they lack. Apps get the language they ask for (<code>?language=sv</code>), else the one the browser or app sends, else the library's metadata language, else English. Film and show titles are never translated by Claude: localized titles come from Wikidata and localized taglines from TMDb (needs the TMDb key under Data source keys), and where they have none the English one is used.</div>
+                        <div class="fieldDescription">Language codes to translate the texts into besides English, separated by commas, e.g. <code>sv, de, fr</code>. New titles get them in the same call as the English. Titles already written are translated from their English texts in later runs, only into the languages they lack. Apps get the language they ask for (<code>?language=sv</code>), else the one the browser or app sends, else the library's metadata language, else English. Film and show titles are never translated by Claude: localized titles come from Wikidata and localized taglines from TMDb (needs the TMDb key under Data source keys above), and where they have none the English one is used.</div>
                     </div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label"><input id="OriginalTitleForOwnLanguages" type="checkbox" is="emby-checkbox" /><span>Original title for films in these languages</span></label>
@@ -121,19 +134,6 @@
                             <div class="fieldDescription">Shown because no Claude API key is set: only then are the interface words written with DeepL. A free key from <a is="emby-linkbutton" class="button-link" href="https://www.deepl.com/pro-api" target="_blank">deepl.com</a> (500,000 characters a month; one language takes about 800). Month names and date order always come from the server's own language data. DeepL's wording of short phrases can be stiffer than Claude's.</div>
                         </div>
                     </div>
-                </div>
-
-                <h3>Data source keys</h3>
-                <p class="fieldDescription mi-lead">Free services the plugin reads facts from. Settings further down that need one of them say so.</p>
-                <div class="inputContainer">
-                    <label class="inputLabel inputLabelUnfocused" for="OmdbApiKey">OMDb API key</label>
-                    <input id="OmdbApiKey" name="OmdbApiKey" type="password" is="emby-input" autocomplete="off" />
-                    <div class="fieldDescription">Used for: plot summaries and the "hidden gem" vote limit. A free key from <a is="emby-linkbutton" class="button-link" href="https://www.omdbapi.com/apikey.aspx" target="_blank">omdbapi.com</a> (1,000 requests a day, two per title). Without one, every plot is written by Claude, which costs more.</div>
-                </div>
-                <div class="inputContainer">
-                    <label class="inputLabel inputLabelUnfocused" for="TmdbApiKey">TMDb API key</label>
-                    <input id="TmdbApiKey" name="TmdbApiKey" type="password" is="emby-input" autocomplete="off" />
-                    <div class="fieldDescription">Used for: localized taglines, the renewal check (TMDb first, the web only when TMDb doesn't tell) and the revival watch. A free API key or read access token from <a is="emby-linkbutton" class="button-link" href="https://www.themoviedb.org/settings/api" target="_blank">themoviedb.org</a>.</div>
                 </div>
 
                 <div class="mi-group"><h2>Writing insights for films and shows</h2><p class="fieldDescription">Writes the consensus, mood, heads-up, awards, trivia and plots. Runs nightly as the scheduled task <i>Generate media insights</i> (Dashboard &gt; Scheduled Tasks), and for new titles when they are added. Run it from the Overview tab.</p></div>
