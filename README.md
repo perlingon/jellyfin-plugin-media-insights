@@ -163,7 +163,13 @@ upcoming finale of the current season doesn't count; specials never count).
 Otherwise a web search on a small model (Haiku by default) lists the sources
 and what each says, and the plugin decides by fixed rules: only dated network
 or trade-press sources count, they must name the next season number, specials
-don't count, and renewed against cancelled means not yet confirmed.
+don't count, and renewed against cancelled means not yet confirmed. The
+production company's or studio's own announcement counts like the network's.
+Dated reports from two or more other sites that agree count together (two pages
+of one site are one source), and an undated network, studio or trade report
+counts when a dated report from another site backs it. When these rules change,
+stored results are decided again from the sources the last search found,
+without searching.
 
 With the revival watch on, ended series are watched too: TMDB changes daily,
 and weekly new TMDB entries with the same title plus one news search, matched
