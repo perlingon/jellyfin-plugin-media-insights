@@ -134,7 +134,8 @@ public class RenewalChecker
         }
 
         if (old?.WebChecked is not { } wc || !target || old.SourceKind == "tmdb" || (old.SourceKind == "web" && old.Rules < RenewalStatus.CurrentRules && old.WebSources is not { Count: > 0 })
-            || (old.SourceKind == "web" && old.State == RenewalStatus.NotConfirmed && old.Rules < RenewalStatus.ResearchNotConfirmedBelow))
+            || (old.SourceKind == "web" && old.State == RenewalStatus.NotConfirmed && old.Rules < RenewalStatus.ResearchNotConfirmedBelow)
+            || old.NeedsPremiereResearch)
         {
             why.NextWebCheck = now;
             why.Notes.Add("A web search is due on the next run (within the per-run limit).");
@@ -433,6 +434,7 @@ public class RenewalChecker
             || !target
             || (old.SourceKind == "web" && old.Rules < RenewalStatus.CurrentRules && old.WebSources is not { Count: > 0 })
             || (old.SourceKind == "web" && old.State == RenewalStatus.NotConfirmed && old.Rules < RenewalStatus.ResearchNotConfirmedBelow)
+            || old.NeedsPremiereResearch
             || wc.AddDays(RenewalRules.CurrentWait(old, reset, cfg.RenewalRecheckDays)) <= now
             || old.SourceKind == "tmdb"); // TMDB said renewed before and no longer does: ask the web
         return (new Prepared(series, old, tmdb, last, lastAired, airing, premieres, fromTmdb, webDue, tmdbState, reset), null, null);
@@ -462,7 +464,7 @@ public class RenewalChecker
                 status = RenewalRules.FromWeb(kept, last + 1, now, lastAired);
                 status.WebSources = kept;
                 status.WebChecked = old.WebChecked;
-                status.Rules = RenewalStatus.CurrentRules;
+                status.Rules = old.NeedsPremiereResearch ? old.Rules : RenewalStatus.CurrentRules; // the search still runs when a slot is free
                 status.Model = old.Model;
                 status.WebWaitDays = RenewalRules.NextWait(null, status, reset, cfg.RenewalRecheckDays);
                 status.NextWebCheck = status.WebChecked?.AddDays(status.WebWaitDays.Value);
@@ -734,7 +736,7 @@ public class RenewalChecker
                 if (RenewalRules.PremiereLevel(src.Premiere) > 0)
                 {
                     revival.Premiere = src.Premiere;
-                    revival.PremiereLevel = RenewalRules.PremiereLevel(src.Premiere) == 3 ? "exact" : "window";
+                    revival.PremiereLevel = RenewalRules.PremiereLevel(src.Premiere) == RenewalRules.Exact ? "exact" : "window";
                     revival.PremiereSource = src.Url;
                 }
 
