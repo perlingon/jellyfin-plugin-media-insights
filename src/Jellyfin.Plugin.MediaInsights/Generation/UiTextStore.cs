@@ -204,7 +204,8 @@ public class UiTextStore
         {
             var all = Read();
             var added = new List<string>();
-            foreach (var lang in wanted.Where(l => !all.ContainsKey(l)))
+            // Missing, or stored by an older version that lacked some fields.
+            foreach (var lang in wanted.Where(l => !all.TryGetValue(l, out var stored) || stored.Problem() is not null))
             {
                 for (var attempt = 0; attempt < 2; attempt++)
                 {
@@ -270,7 +271,9 @@ public class UiTextStore
         var prompt =
             $"These are the fixed interface texts of a media server plugin, in English. Write them in {LanguageName(lang)}, "
             + "as short, natural interface wording that a native speaker would expect on a TV app's detail page "
-            + "(headings for mood, heads-up, awards and trivia, and parts of a line about whether a TV series comes back). "
+            + "(headings for mood, heads-up, awards and trivia; quickTake, the default heading of a short critics' summary; "
+            + "more, a link that expands a text; aiSummary, a small note that a text was written by AI; source, as in "
+            + "\"Source: Wikipedia\"; and parts of a line about whether a TV series comes back). "
             + "Keep every placeholder exactly as it is: {0} is a season number, a date or a year. "
             + "monthNames: the 12 month names in order, separated by single spaces, in the form used in dates "
             + "(lower case where the language writes them that way). dayFormat and monthFormat: how a full date and a "

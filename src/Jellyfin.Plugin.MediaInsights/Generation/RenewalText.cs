@@ -15,6 +15,10 @@ public sealed class UiText
     [JsonPropertyName("headsUp")] public string HeadsUp { get; set; } = string.Empty;
     [JsonPropertyName("awards")] public string Awards { get; set; } = string.Empty;
     [JsonPropertyName("trivia")] public string Trivia { get; set; } = string.Empty;
+    [JsonPropertyName("quickTake")] public string QuickTake { get; set; } = string.Empty;
+    [JsonPropertyName("more")] public string More { get; set; } = string.Empty;
+    [JsonPropertyName("aiSummary")] public string AiSummary { get; set; } = string.Empty;
+    [JsonPropertyName("source")] public string Source { get; set; } = string.Empty;
     [JsonPropertyName("monthNames")] public string MonthNames { get; set; } = string.Empty;
     [JsonPropertyName("dayFormat")] public string DayFormat { get; set; } = string.Empty;
     [JsonPropertyName("monthFormat")] public string MonthFormat { get; set; } = string.Empty;
@@ -45,6 +49,7 @@ public sealed class UiText
     public static readonly UiText English = new()
     {
         Mood = "Mood", HeadsUp = "Heads-up", Awards = "Awards", Trivia = "Trivia",
+        QuickTake = "The quick take", More = "More", AiSummary = "AI summary", Source = "Source",
         MonthNames = "January February March April May June July August September October November December",
         DayFormat = "{d} {mon} {y}", MonthFormat = "{month} {y}",
         SeasonConfirmed = "Season {0} confirmed", NewSeasonConfirmed = "New season confirmed", FinalSeasonConfirmed = "Final season confirmed",

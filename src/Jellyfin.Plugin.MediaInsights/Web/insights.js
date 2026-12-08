@@ -59,25 +59,18 @@
     }
 
     // Two sections, Insights and Trivia, each in its own div.detailSectionContent.
-    // Headings and small labels in the languages most likely to be used; English otherwise.
-    var UI = {
-        en: { take: 'The quick take', trivia: 'Trivia', more: 'More', heads: 'Heads-up:', ai: 'AI summary', source: 'Source' },
-        sv: { take: 'Kort sagt', trivia: 'Trivia', more: 'Mer', heads: 'Bra att veta:', ai: 'AI-sammanfattning', source: 'Källa' },
-        da: { take: 'Kort fortalt', trivia: 'Trivia', more: 'Mere', heads: 'Godt at vide:', ai: 'AI-resumé', source: 'Kilde' },
-        nb: { take: 'Kort fortalt', trivia: 'Trivia', more: 'Mer', heads: 'Greit å vite:', ai: 'AI-sammendrag', source: 'Kilde' },
-        no: { take: 'Kort fortalt', trivia: 'Trivia', more: 'Mer', heads: 'Greit å vite:', ai: 'AI-sammendrag', source: 'Kilde' },
-        fi: { take: 'Lyhyesti', trivia: 'Tietoiskut', more: 'Lisää', heads: 'Hyvä tietää:', ai: 'Tekoälyn tiivistelmä', source: 'Lähde' },
-        de: { take: 'Kurz gesagt', trivia: 'Wissenswertes', more: 'Mehr', heads: 'Gut zu wissen:', ai: 'KI-Zusammenfassung', source: 'Quelle' },
-        nl: { take: 'In het kort', trivia: 'Weetjes', more: 'Meer', heads: 'Goed om te weten:', ai: 'AI-samenvatting', source: 'Bron' },
-        fr: { take: 'En bref', trivia: 'Anecdotes', more: 'Plus', heads: 'À savoir :', ai: 'Résumé par IA', source: 'Source' },
-        es: { take: 'En pocas palabras', trivia: 'Curiosidades', more: 'Más', heads: 'Ten en cuenta:', ai: 'Resumen por IA', source: 'Fuente' },
-        it: { take: 'In breve', trivia: 'Curiosità', more: 'Altro', heads: 'Da sapere:', ai: 'Riassunto IA', source: 'Fonte' },
-        pt: { take: 'Em resumo', trivia: 'Curiosidades', more: 'Mais', heads: 'Bom saber:', ai: 'Resumo por IA', source: 'Fonte' }
-    };
-
-    function uiText(lang) {
-        var l = String(lang || 'en').toLowerCase();
-        return UI[l] || UI[l.split('-')[0]] || UI.en;
+    // Headings and small words come from the server in the texts' language (written once per
+    // language the server uses); English when an older plugin version answers without them.
+    function uiText(data) {
+        var u = data.uiText || {};
+        return {
+            take: u.quickTake || 'The quick take',
+            trivia: data.triviaLabel || 'Trivia',
+            more: u.more || 'More',
+            heads: (data.headsupLabel || 'Heads-up') + ':',
+            ai: u.aiSummary || 'AI summary',
+            source: u.source || 'Source'
+        };
     }
 
     function wantedLanguage() {
@@ -85,7 +78,7 @@
     }
 
     function render(data) {
-        var T = uiText(data.language);
+        var T = uiText(data);
         var insights = [];
         var labels = [].concat(data.labels || [], (data.consensusLabel || data.label) ? String(data.consensusLabel || data.label).split(',') : [])
             .map(function (l) { return String(l).trim(); }).filter(Boolean);
