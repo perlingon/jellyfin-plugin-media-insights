@@ -1,8 +1,10 @@
 /* Media Insights: shows the critics' consensus, mood, heads-up, awards and
-   trivia on film and series detail pages in the Jellyfin web client. */
+   trivia on film and series detail pages in the Jellyfin web client, and a
+   series' renewal status line under its external links. */
 (function () {
     'use strict';
     var cache = {};
+    var renewalCache = {};
     var configPromise = null;
 
     function log() {
@@ -130,7 +132,8 @@
         '.mediaInsights .mi-consensus{font-size:1.05em;line-height:1.5}' +
         '.mediaInsights .mi-line{margin:.3em 0}' +
         '.mediaInsights .mi-trivia{margin:0;padding-left:1.2em}.mediaInsights .mi-trivia li{margin:.3em 0}' +
-        '.mediaInsights .mi-source{font-size:.8em;opacity:.6;margin-top:.8em}';
+        '.mediaInsights .mi-source{font-size:.8em;opacity:.6;margin-top:.8em}' +
+        '.mi-renewal{margin:.7em 0;font-weight:500}';
     document.head.appendChild(style);
 
     function place(page, block) {
@@ -149,10 +152,36 @@
         return false;
     }
 
+    // The renewal line ("Season 4 confirmed · Premieres 4 Mar 2027") goes after the external
+    // links, right before .itemDetailsGroup. Only series (and their seasons and episodes) have one.
+    function updateRenewal(page, id) {
+        var existing = page.querySelector('.mi-renewal');
+        if (existing && existing.getAttribute('data-id') === id) return;
+        if (existing) existing.remove();
+        if (!renewalCache[id]) {
+            renewalCache[id] = fetch(url('MediaInsights/Items/' + id + '/Renewal?language=' + encodeURIComponent(wantedLanguage())), { headers: auth() })
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .catch(function () { return null; });
+        }
+        renewalCache[id].then(function (status) {
+            if (!status || !status.line || itemId() !== id || page.querySelector('.mi-renewal')) return;
+            var group = page.querySelector('.itemDetailsGroup');
+            if (!group || !group.parentNode) return;
+            var line = document.createElement('p');
+            line.className = 'mi-renewal';
+            line.setAttribute('data-id', id);
+            if (status.lineLanguage) line.setAttribute('lang', status.lineLanguage);
+            line.textContent = status.line;
+            group.parentNode.insertBefore(line, group);
+            log('renewal shown', id);
+        });
+    }
+
     function update() {
         var id = itemId();
         var page = document.querySelector('.itemDetailPage:not(.hide)') || document.querySelector('#itemDetailPage:not(.hide)');
         if (!id || !page || !token()) return;
+        config().then(function (cfg) { if (cfg.showInWebUi) updateRenewal(page, id); });
         var existing = page.querySelector('.mediaInsights');
         if (existing && existing.getAttribute('data-id') === id) return;
         if (existing) existing.remove();

@@ -20,9 +20,11 @@ public class InsightsController : ControllerBase
     private readonly InsightsGenerator _generator;
     private readonly RenewalChecker _renewal;
     private readonly RenewalStore _renewalStore;
+    private readonly ServerLanguages _serverLanguages;
 
-    public InsightsController(ILibraryManager libraryManager, IUserManager userManager, InsightsStore store, InsightsGenerator generator, RenewalChecker renewal, RenewalStore renewalStore)
+    public InsightsController(ILibraryManager libraryManager, IUserManager userManager, InsightsStore store, InsightsGenerator generator, RenewalChecker renewal, RenewalStore renewalStore, ServerLanguages serverLanguages)
     {
+        _serverLanguages = serverLanguages;
         _renewal = renewal;
         _renewalStore = renewalStore;
         _libraryManager = libraryManager;
@@ -58,6 +60,17 @@ public class InsightsController : ControllerBase
         }
 
         stats.Renewal.LastRun = _renewalStore.ReadState().LastRun;
+        var configured = Insights.ParseLanguages(Plugin.Instance?.Configuration.Languages).Select(UiTexts.Main).ToList();
+        var used = _serverLanguages.Detect();
+        foreach (var code in used.Keys.Concat(configured).Append("en").Distinct().OrderBy(c => c))
+        {
+            stats.ServerLanguages[code] = new ServerLanguageStats
+            {
+                UsedBy = used.GetValueOrDefault(code) ?? new List<string> { "Languages setting" },
+                Wording = UiTexts.All.ContainsKey(code),
+                Translated = code == "en" || configured.Contains(code),
+            };
+        }
 
         return Content(JsonSerializer.Serialize(stats), MediaTypeNames.Application.Json);
     }
@@ -112,7 +125,7 @@ public class InsightsController : ControllerBase
         var answer = data.Localized(wanted, cfg.OriginalTitleForOwnLanguages ? Insights.ParseLanguages(cfg.Languages) : null, cfg.LocalizedTitleAsMain);
         if (item is MediaBrowser.Controller.Entities.TV.Series)
         {
-            answer.Renewal = _renewal.Visible(item);
+            answer.Renewal = _renewal.Visible(item, wanted);
         }
 
         return Json(answer);
@@ -128,7 +141,7 @@ public class InsightsController : ControllerBase
     [Authorize]
     [ProducesResponseType(typeof(RenewalStatus), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult GetRenewal([FromRoute] Guid itemId)
+    public ActionResult GetRenewal([FromRoute] Guid itemId, [FromQuery] string? language = null)
     {
         var item = _libraryManager.GetItemById(itemId);
         if (item is MediaBrowser.Controller.Entities.TV.Episode ep)
@@ -146,7 +159,23 @@ public class InsightsController : ControllerBase
         }
 
         var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
-        status.Line = status.IsVisible(DateTime.UtcNow, cfg.HideNotConfirmedMonths) ? status.BuildLine() : null;
+        var wanted = string.IsNullOrWhiteSpace(language)
+            ? Request.Headers.AcceptLanguage.ToString().Split(',').FirstOrDefault()?.Split(';')[0].Trim()
+            : language;
+        if (string.IsNullOrWhiteSpace(wanted))
+        {
+            wanted = item.GetPreferredMetadataLanguage();
+        }
+
+        if (status.IsVisible(DateTime.UtcNow, cfg.HideNotConfirmedMonths))
+        {
+            status.WithLines(wanted, Insights.ParseLanguages(cfg.Languages));
+        }
+        else
+        {
+            status.Line = null;
+            status.LineLanguage = RenewalText.Resolve(wanted);
+        }
         return new ContentResult
         {
             Content = JsonSerializer.Serialize(status),

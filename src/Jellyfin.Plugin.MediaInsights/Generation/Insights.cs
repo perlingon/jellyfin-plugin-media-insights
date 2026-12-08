@@ -173,22 +173,6 @@ public class Insights
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? TriviaLabel { get; set; }
 
-    /// <summary>Fixed headings (mood, heads-up, awards, trivia) per language; English for others.</summary>
-    internal static readonly Dictionary<string, (string Mood, string HeadsUp, string Awards, string Trivia)> FieldLabels = new()
-    {
-        ["en"] = ("Mood", "Heads-up", "Awards", "Trivia"),
-        ["sv"] = ("Stämning", "Bra att veta", "Priser", "Trivia"),
-        ["da"] = ("Stemning", "Godt at vide", "Priser", "Trivia"),
-        ["nb"] = ("Stemning", "Greit å vite", "Priser", "Trivia"),
-        ["no"] = ("Stemning", "Greit å vite", "Priser", "Trivia"),
-        ["fi"] = ("Tunnelma", "Hyvä tietää", "Palkinnot", "Tietoiskut"),
-        ["de"] = ("Stimmung", "Gut zu wissen", "Auszeichnungen", "Wissenswertes"),
-        ["nl"] = ("Sfeer", "Goed om te weten", "Prijzen", "Weetjes"),
-        ["fr"] = ("Ambiance", "À savoir", "Récompenses", "Anecdotes"),
-        ["es"] = ("Ambiente", "Ten en cuenta", "Premios", "Curiosidades"),
-        ["it"] = ("Atmosfera", "Da sapere", "Premi", "Curiosità"),
-        ["pt"] = ("Clima", "Bom saber", "Prêmios", "Curiosidades"),
-    };
 
     /// <summary>3-5 sentences on how critics received it.</summary>
     [JsonPropertyName("consensus")]
@@ -364,7 +348,8 @@ public class Insights
         copy.TitlesChecked = null;
         copy.Taglines = null;
         copy.TaglinesChecked = null;
-        var labels = FieldLabels.TryGetValue((BestLanguage(wanted) ?? "en").Split('-')[0], out var l) ? l : FieldLabels["en"];
+        // Fixed headings in the texts' language; written once per language the server uses (UiTextStore).
+        var labels = UiTexts.Get(BestLanguage(wanted) ?? "en");
         copy.MoodLabel = labels.Mood;
         copy.HeadsUpLabel = labels.HeadsUp;
         copy.AwardsLabel = labels.Awards;
