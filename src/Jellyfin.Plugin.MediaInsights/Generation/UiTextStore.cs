@@ -141,6 +141,11 @@ public class UiTextStore
     private readonly ILogger<UiTextStore> _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
+    /// <summary>Rough size of one wording request, for the cost estimate on the settings page.</summary>
+    public const long EstimatedInputTokens = 1200;
+
+    public const long EstimatedOutputTokens = 900;
+
     public UiTextStore(IApplicationPaths paths, UsageLog usage, ILogger<UiTextStore> logger)
         : this(Path.Combine(paths.PluginConfigurationsPath, "MediaInsights", "ui-text.json"), logger)
     {
@@ -401,7 +406,7 @@ public class UiTextStartup : IHostedService
     public static async Task EnsureAllAsync(ServerLanguages languages, UiTextStore store, CancellationToken ct)
     {
         var cfg = Plugin.Instance?.Configuration ?? new PluginConfiguration();
-        if (string.IsNullOrWhiteSpace(cfg.ApiKey) && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY")))
+        if (!cfg.TranslateUi || string.IsNullOrWhiteSpace(cfg.ApiKey) && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY")))
         {
             return;
         }

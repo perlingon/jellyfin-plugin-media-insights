@@ -233,3 +233,29 @@ public class ServerLanguageStats
     [JsonPropertyName("translated")]
     public bool Translated { get; set; }
 }
+
+/// <summary>GET /MediaInsights/ServerLanguages: languages in use and the estimated cost of their wording.</summary>
+public class ServerLanguagesAnswer
+{
+    [JsonPropertyName("languages")]
+    public Dictionary<string, ServerLanguageStats> Languages { get; set; } = new();
+
+    /// <summary>The model the wording is written with (the main Model setting).</summary>
+    [JsonPropertyName("model")]
+    public string? Model { get; set; }
+
+    [JsonPropertyName("currency")]
+    public string Currency { get; set; } = "USD";
+
+    /// <summary>Estimated cost of writing one language's wording; null when the model's price is unknown.</summary>
+    [JsonPropertyName("perLanguage")]
+    public decimal? PerLanguage { get; set; }
+
+    /// <summary>Languages in use that have no wording yet.</summary>
+    [JsonPropertyName("missing")]
+    public int Missing { get; set; }
+
+    /// <summary>Estimated cost of writing all missing languages.</summary>
+    [JsonPropertyName("missingTotal")]
+    public decimal? MissingTotal { get; set; }
+}
