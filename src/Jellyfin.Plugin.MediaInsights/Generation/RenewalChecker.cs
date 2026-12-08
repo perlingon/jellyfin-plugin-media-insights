@@ -214,7 +214,9 @@ public class RenewalChecker
         bool Airing,
         List<(int Number, DateTime AirDate)> Premieres,
         RenewalStatus? FromTmdb,
-        bool WebDue);
+        bool WebDue,
+        string? TmdbState,
+        bool ResetWait);
 
     /// <summary>
     /// First pass for one series: TMDB and library lookups, clearly ended or not eligible series
@@ -277,18 +279,20 @@ public class RenewalChecker
 
         // A cancellation names the last season, everything else the next one.
         var target = old is not null && old.Season == (old.State == RenewalStatus.Cancelled ? last : last + 1);
+        var tmdbState = RenewalRules.TmdbState(tmdb);
+        var reset = RenewalRules.ResetsWait(old, tmdbState, lastAired, airing);
         var webDue = fromTmdb is null && (old?.WebChecked is not { } wc
             || !target
             || (old.SourceKind == "web" && old.Rules < RenewalStatus.CurrentRules)
-            || wc.AddDays(Math.Max(1, old.State == RenewalStatus.NotConfirmed ? cfg.RenewalRecheckDays : cfg.RenewalRecheckDays * 2)) <= now
+            || wc.AddDays(RenewalRules.CurrentWait(old, reset, cfg.RenewalRecheckDays)) <= now
             || old.SourceKind == "tmdb"); // TMDB said renewed before and no longer does: ask the web
-        return (new Prepared(series, old, tmdb, last, lastAired, airing, premieres, fromTmdb, webDue), null, null);
+        return (new Prepared(series, old, tmdb, last, lastAired, airing, premieres, fromTmdb, webDue, tmdbState, reset), null, null);
     }
 
     /// <summary>Second pass for one eligible series: the TMDB answer, or the web when due and allowed.</summary>
     private async Task<(RenewalStatus? Status, bool UsedWeb)> DecideAsync(Prepared p, PluginConfiguration cfg, DateTime now, bool mayUseWeb, CancellationToken ct)
     {
-        var (series, old, _, last, lastAired, airing, premieres, status, due) = p;
+        var (series, old, _, last, lastAired, airing, premieres, status, due, tmdbState, reset) = p;
         var usedWeb = false;
         if (status is null)
         {
@@ -299,11 +303,15 @@ public class RenewalChecker
                 status.WebChecked = now;
                 status.Rules = RenewalStatus.CurrentRules;
                 status.Model = cfg.RenewalModel;
+                status.WebWaitDays = RenewalRules.NextWait(old, status, reset, cfg.RenewalRecheckDays);
+                status.NextWebCheck = now.AddDays(status.WebWaitDays.Value);
                 usedWeb = true;
             }
             else if (sameTarget)
             {
                 status = old!; // not due yet: keep what the web said last time
+                status.WebWaitDays = RenewalRules.CurrentWait(status, reset, cfg.RenewalRecheckDays);
+                status.NextWebCheck = status.WebChecked?.AddDays(status.WebWaitDays.Value);
             }
             else
             {
@@ -338,6 +346,7 @@ public class RenewalChecker
 
         status.Airing = airing;
         status.LastAired = lastAired;
+        status.TmdbState = tmdbState;
         return (Save(series, old, status, now), usedWeb);
     }
 

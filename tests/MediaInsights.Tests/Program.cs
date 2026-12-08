@@ -429,6 +429,24 @@ Check(RenewalRules.Qualifies(false, false, Tmdb("""{"status":"Returning Series"}
     && !RenewalRules.Qualifies(false, false, Tmdb("""{"status":"Returning Series"}"""), now.AddMonths(-40), now, 12)
     && !RenewalRules.Qualifies(false, false, null, now.AddMonths(-21), now, 12), "TMDB returning series stays active through a long gap");
 
+// Backoff between web searches for "not yet confirmed".
+var waitOld = new RenewalStatus { State = RenewalStatus.NotConfirmed, Season = 3, WebChecked = now.AddDays(-20), TmdbState = "Returning Series|2|2||" };
+var waitNew = new RenewalStatus { State = RenewalStatus.NotConfirmed, Season = 3 };
+Check(RenewalRules.NextWait(waitOld, waitNew, false, 14) == 28, "backoff: nothing new doubles 14 to 28");
+waitOld.WebWaitDays = 28;
+Check(RenewalRules.NextWait(waitOld, waitNew, false, 14) == 56, "backoff: 28 to 56");
+waitOld.WebWaitDays = 56;
+Check(RenewalRules.NextWait(waitOld, waitNew, false, 14) == 56, "backoff: capped at 56");
+Check(RenewalRules.NextWait(waitOld, waitNew, true, 14) == 14, "backoff: reset starts at 14");
+Check(RenewalRules.NextWait(null, waitNew, false, 14) == 14, "backoff: first search starts at 14");
+Check(RenewalRules.NextWait(waitOld, new RenewalStatus { State = RenewalStatus.Renewed, Season = 3 }, false, 14) == 28, "backoff: confirmed season waits 28, no backoff");
+Check(RenewalRules.CurrentWait(waitOld, false, 14) == 56 && RenewalRules.CurrentWait(waitOld, true, 14) == 14, "backoff: current wait and reset");
+Check(RenewalRules.ResetsWait(waitOld, "Returning Series|3|2|3|2027-01-10", now.AddDays(-60), false), "backoff: TMDB change resets");
+Check(!RenewalRules.ResetsWait(waitOld, "Returning Series|2|2||", now.AddDays(-60), false), "backoff: no TMDB change, no reset");
+Check(RenewalRules.ResetsWait(waitOld, "Returning Series|2|2||", now.AddDays(-2), false), "backoff: a season ending after the last search resets");
+Check(!RenewalRules.ResetsWait(waitOld, "Returning Series|2|2||", now.AddDays(-2), true), "backoff: still airing, no reset");
+Check(RenewalRules.TmdbState(Tmdb("""{"status":"Returning Series"}""")) is { Length: > 0 }, "TMDB state string");
+
 // Parsing Claude's reply.
 var parsed = RenewalPrompts.ParseCheck("""{"sources":[{"url":"https://deadline.com/x","publisher":"Deadline","date":"2026-05-12","kind":"trade","says":"renewed","season":4,"special":false,"premiere":"","production_stage":"filming","production_year":2027}]}""");
 Check(parsed.Count == 1 && parsed[0].Season == 4 && parsed[0].Premiere is null && parsed[0].Production == "Filming 2027", "renewal reply parsed");

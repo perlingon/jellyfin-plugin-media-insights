@@ -111,6 +111,9 @@ something to show.
   "airing": false,
   "changed": "2026-12-08T05:00:12Z",
   "checked": "2026-12-08T05:00:12Z",
+  "webChecked": "2026-12-08T05:00:12Z",
+  "webWaitDays": 28,
+  "nextWebCheck": "2027-01-05T05:00:12Z",
   "line": "Sista säsongen bekräftad · Inspelning 2027 · Beräknad premiär juni 2028",
   "lineLanguage": "sv",
   "lines": {
@@ -120,6 +123,12 @@ something to show.
 }
 ```
 
+- `webChecked`, `webWaitDays`, `nextWebCheck`: the last web search, the days
+  between searches right now, and when the next one is due. For `notConfirmed`
+  each search that finds nothing new doubles the wait, up to four times the
+  recheck setting (14, 28, 56 days by default); it starts over when TMDb
+  changes (status, seasons, next episode) or a season ends. Other results wait
+  twice the setting.
 - `state`: `renewed`, `finalSeason`, `cancelled`, `notConfirmed` or `revival`.
   There is no "rumored" state: rumours, cast or creator statements and
   conflicting reports are `notConfirmed`.
