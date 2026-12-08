@@ -57,10 +57,12 @@ async function scenario(name, answers, test) {
         check((await line.textContent()) === renewal.line, 'renewal line text');
         const placed = await tab.evaluate(() => {
             const l = document.querySelector('.mi-renewal');
+            const box = l && l.parentElement;
             const group = document.querySelector('.itemDetailsGroup');
-            return !!l && l.nextElementSibling === group;
+            return !!box && box.matches('div.detailSectionContent.mi-renewalSection') && box.style.minHeight === '0px'
+                && box.children.length === 1 && box.nextElementSibling === group;
         });
-        check(placed, 'renewal line right before .itemDetailsGroup');
+        check(placed, 'renewal line in div.detailSectionContent (min-height 0) right before .itemDetailsGroup');
         check(await tab.locator('.mediaInsights').count() === 1, 'insights block shown');
         check(seen.some(s => s.startsWith('/MediaInsights/Items/' + id + '/Renewal?language=')), 'renewal asked in the page language');
     });

@@ -148,7 +148,7 @@
     // The renewal line ("Season 4 confirmed · Premieres 4 Mar 2027") goes after the external
     // links, right before .itemDetailsGroup. Only series (and their seasons and episodes) have one.
     function updateRenewal(page, id) {
-        var existing = page.querySelector('.mi-renewal');
+        var existing = page.querySelector('.mi-renewalSection');
         if (existing && existing.getAttribute('data-id') === id) return;
         if (existing) existing.remove();
         if (!renewalCache[id]) {
@@ -165,15 +165,20 @@
                 .catch(function (e) { log('renewal', id, String(e)); return null; });
         }
         renewalCache[id].then(function (status) {
-            if (!status || !status.line || itemId() !== id || page.querySelector('.mi-renewal')) return;
+            if (!status || !status.line || itemId() !== id || page.querySelector('.mi-renewalSection')) return;
             var group = page.querySelector('.itemDetailsGroup');
             if (!group || !group.parentNode) { log('renewal', id, 'no .itemDetailsGroup on the page'); return; }
+            // div.detailSectionContent.mi-renewalSection (min-height 0) > p.mi-renewal
+            var section = document.createElement('div');
+            section.className = 'detailSectionContent mi-renewalSection';
+            section.style.minHeight = '0';
+            section.setAttribute('data-id', id);
             var line = document.createElement('p');
             line.className = 'mi-renewal';
-            line.setAttribute('data-id', id);
             if (status.lineLanguage) line.setAttribute('lang', status.lineLanguage);
             line.textContent = status.line;
-            group.parentNode.insertBefore(line, group);
+            section.appendChild(line);
+            group.parentNode.insertBefore(section, group);
             log('renewal shown', id);
         });
     }
