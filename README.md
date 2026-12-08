@@ -221,8 +221,11 @@ lists the rest in `languages`. The web UI asks for its own interface language.
 
 ### Fixed wording
 
-The headings and the renewal line's phrases ("Season 4 confirmed", month names, date
-order) are written once per language, not per title. The plugin reads which languages
+Off by default: everything is in English. Turn on **Interface words in the server's
+languages** to have the headings, small labels and the renewal line's phrases ("Season 4
+confirmed", month names, date order) in other languages. The setting lists the languages
+found on the server. They are written once per language, not per title; each costs one
+small Claude request on your key. The plugin reads which languages
 the server uses: its display and metadata language, each library's metadata language
 and every user's preferred audio and subtitle language, plus the Translations setting.
 A language without wording gets it from Claude (one small call, checked for every
@@ -230,7 +233,8 @@ placeholder and twelve month names before use) shortly after the server starts, 
 seconds after the plugin settings are saved or a user's or the server's language settings
 change, and at the start of each task run, and keeps it in `MediaInsights/ui-text.json` in the
 plugin configuration folder. Edit that file to change a word; delete a language from it
-to have it written again. English is built in.
+to have it written again. English is built in. `GET /MediaInsights/ServerLanguages`
+(administrators) lists the languages in use.
 
 ## Plots, titles and taglines
 

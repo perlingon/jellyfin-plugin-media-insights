@@ -15,6 +15,12 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Show the insights on detail pages in the Jellyfin web client (needs the File Transformation plugin).</summary>
     public bool ShowInWebUi { get; set; } = true;
 
+    /// <summary>
+    /// Headings, labels and the renewal line in the languages used on the server (written once
+    /// per language by Claude). Off: English everywhere.
+    /// </summary>
+    public bool TranslateUi { get; set; }
+
     /// <summary>Add short and long plot summaries.</summary>
     public bool FetchPlots { get; set; } = true;
 

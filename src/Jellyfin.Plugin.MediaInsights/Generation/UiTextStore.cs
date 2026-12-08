@@ -401,7 +401,7 @@ public class UiTextStartup : IHostedService
     public static async Task EnsureAllAsync(ServerLanguages languages, UiTextStore store, CancellationToken ct)
     {
         var cfg = Plugin.Instance?.Configuration ?? new PluginConfiguration();
-        if (string.IsNullOrWhiteSpace(cfg.ApiKey) && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY")))
+        if (!cfg.TranslateUi || string.IsNullOrWhiteSpace(cfg.ApiKey) && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY")))
         {
             return;
         }

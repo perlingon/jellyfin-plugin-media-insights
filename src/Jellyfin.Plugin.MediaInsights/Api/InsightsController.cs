@@ -60,19 +60,33 @@ public class InsightsController : ControllerBase
         }
 
         stats.Renewal.LastRun = _renewalStore.ReadState().LastRun;
+        stats.ServerLanguages = LanguagesInUse();
+        return Content(JsonSerializer.Serialize(stats), MediaTypeNames.Application.Json);
+    }
+
+    /// <summary>Languages in use on the server, for the settings page (interface translations).</summary>
+    [HttpGet("ServerLanguages")]
+    [Authorize(Policy = "RequiresElevation")]
+    [ProducesResponseType(typeof(Dictionary<string, ServerLanguageStats>), StatusCodes.Status200OK)]
+    public ContentResult GetServerLanguages() =>
+        Content(JsonSerializer.Serialize(LanguagesInUse()), MediaTypeNames.Application.Json);
+
+    private Dictionary<string, ServerLanguageStats> LanguagesInUse()
+    {
         var configured = Insights.ParseLanguages(Plugin.Instance?.Configuration.Languages).Select(UiTexts.Main).ToList();
         var used = _serverLanguages.Detect();
+        var result = new Dictionary<string, ServerLanguageStats>();
         foreach (var code in used.Keys.Concat(configured).Append("en").Distinct().OrderBy(c => c))
         {
-            stats.ServerLanguages[code] = new ServerLanguageStats
+            result[code] = new ServerLanguageStats
             {
-                UsedBy = used.GetValueOrDefault(code) ?? new List<string> { "Languages setting" },
-                Wording = UiTexts.All.ContainsKey(code),
+                UsedBy = used.GetValueOrDefault(code) ?? new List<string> { "Translations setting" },
+                Wording = UiTexts.Resolve(code) == code,
                 Translated = code == "en" || configured.Contains(code),
             };
         }
 
-        return Content(JsonSerializer.Serialize(stats), MediaTypeNames.Application.Json);
+        return result;
     }
 
     /// <summary>

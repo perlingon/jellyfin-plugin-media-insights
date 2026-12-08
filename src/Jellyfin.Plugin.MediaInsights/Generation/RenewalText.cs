@@ -136,9 +136,14 @@ public static class UiTexts
         return main is "no" or "nn" ? "nb" : main;
     }
 
-    /// <summary>The key of the wording to use for a wanted language; "en" when there is none.</summary>
+    /// <summary>The key of the wording to use for a wanted language; "en" when there is none or interface translation is off.</summary>
     public static string Resolve(string? wanted)
     {
+        if (Plugin.Instance is { } plugin && !plugin.Configuration.TranslateUi)
+        {
+            return "en";
+        }
+
         var main = Main(wanted);
         return _all.ContainsKey(main) ? main : "en";
     }

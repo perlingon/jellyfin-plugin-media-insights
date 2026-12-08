@@ -71,7 +71,7 @@
                         html += '<p style="margin:1.5em 0 .3em">Languages in use on this server:</p><table style="border-collapse:collapse"><tr><th ' + left + '>Language</th><th ' + left + '>Used by</th><th ' + left + '>Headings and renewal line</th><th ' + left + '>Texts translated</th></tr>' +
                             sl.map(function (c) {
                                 var x = s.serverLanguages[c];
-                                return '<tr><td ' + left + '>' + esc(c) + '</td><td ' + left + '>' + esc(x.usedBy.join(', ')) + '</td><td ' + left + '>' + (x.wording ? 'Yes' : 'Not yet (English shown)') + '</td><td ' + left + '>' + (x.translated ? 'Yes' : 'No (add to Languages)') + '</td></tr>';
+                                return '<tr><td ' + left + '>' + esc(c) + '</td><td ' + left + '>' + esc(x.usedBy.join(', ')) + '</td><td ' + left + '>' + (x.wording ? 'Yes' : 'No (English shown)') + '</td><td ' + left + '>' + (x.translated ? 'Yes' : 'No (add to Languages)') + '</td></tr>';
                             }).join('') + '</table>';
                     }
                     var r = s.renewal;
