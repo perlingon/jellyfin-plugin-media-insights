@@ -19,7 +19,10 @@ public class RenewalStatus
     public const string Revival = "revival";
 
     /// <summary>Raised when the web rules change, so earlier web results are searched again.</summary>
-    public const int CurrentRules = 5; // 4: the whole answer is read after web searches (1.7.1.0); 5: studios count, corroborated sources (1.7.7.0)
+    public const int CurrentRules = 6; // 4: the whole answer is read after web searches (1.7.1.0); 5: studios count, corroborated sources (1.7.7.0); 6: multi-season orders (1.8.4.0)
+
+    /// <summary>"Not yet confirmed" results decided under older rules than this are searched again (the old search could not see multi-season orders).</summary>
+    public const int ResearchNotConfirmedBelow = 6;
 
     /// <summary>The rules version of the last web search.</summary>
     [JsonPropertyName("rules")]
@@ -378,6 +381,11 @@ public class RenewalSource
     [JsonPropertyName("productionYear")]
     public int? ProductionYear { get; set; }
 
+    /// <summary>For an order of several seasons at once: the last season it covers.</summary>
+    [JsonPropertyName("seasonTo")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? SeasonTo { get; set; }
+
     /// <summary>When that stage started, as the source gives it ("2026-06" or "2026-06-23").</summary>
     [JsonPropertyName("productionDate")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -539,10 +547,13 @@ public static class RenewalRules
         var usable = sources
             .Where(s => !s.Special && s.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
             .Select(s => (Source: s, Date: TmdbShow.Date(s.Date)))
-            .Where(s => s.Date is not { } d || (d <= now.AddDays(1) && d >= oldest))
+            .Where(s => s.Date is not { } d || (d <= now.AddDays(1) && (d >= oldest || s.Source.SeasonTo >= nextSeason)))
             .ToList();
         bool Credible(RenewalSource s) => s.Kind is "network" or "trade" or "production";
-        bool Yes(RenewalSource s) => s.Says is "renewed" or "final_season" && s.Season == nextSeason;
+        // A multi-season order (seasons 16 to 19) confirms every season in it; it was usually
+        // announced well before, so it may be older than the last season's finale.
+        bool Yes(RenewalSource s) => s.Says is "renewed" or "final_season"
+            && (s.Season == nextSeason || (s.Season < nextSeason && s.SeasonTo >= nextSeason));
 
         // Dated reports from the broadcaster, the studio or the trade press count on their own.
         var counted = usable.Where(s => Credible(s.Source) && s.Date is not null).ToList();
@@ -597,7 +608,7 @@ public static class RenewalRules
         var main = Best(all)!;
         var status = new RenewalStatus
         {
-            State = all.Any(s => s.Says == "final_season") ? RenewalStatus.FinalSeason : RenewalStatus.Renewed,
+            State = all.Any(s => s.Says == "final_season" && (s.SeasonTo ?? s.Season) == nextSeason) ? RenewalStatus.FinalSeason : RenewalStatus.Renewed,
             Season = nextSeason,
             SourceKind = "web",
             Source = main.Url,

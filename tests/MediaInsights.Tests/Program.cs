@@ -423,6 +423,14 @@ Check(RenewalRules.FromWeb(new[] { Site("news-a.example", "other", "renewed", 3,
 Check(RenewalRules.FromWeb(new[] { Site("trade.example", "trade", "renewed", 3, null), Site("news-a.example", "other", "renewed", 3, "2026-06-26") }, 3, now, now).State == "renewed", "web: an undated trade report backed by a dated one counts");
 Check(RenewalRules.FromWeb(new[] { Site("news-a.example", "other", "final_season", 3, "2026-06-26"), Site("news-b.example", "other", "final_season", 3, "2026-07-02"), Site("old.example", "other", "not_confirmed", 3, "2025-03-12") }, 3, now, now).State == "finalSeason", "web: an older not-confirmed report doesn't block a confirmation");
 Check(RenewalRules.FromWeb(new[] { Site("news-a.example", "other", "renewed", 4, "2026-06-26"), Site("news-b.example", "other", "renewed", 4, "2026-07-02"), Site("trade.example", "trade", "cancelled", 3, "2026-06-28") }, 4, now, now).State == "notConfirmed", "web: corroborated renewal against a trade cancellation is a conflict");
+var multi = Site("trade.example", "trade", "renewed", 16, "2025-04-02"); multi.SeasonTo = 19;
+Check(RenewalRules.FromWeb(new[] { multi }, 17, now, new DateTime(2026, 5, 17)) is { State: "renewed", Season: 17 }, "web: a multi-season order covers the next season");
+var oldMulti = Site("trade.example", "trade", "renewed", 12, "2022-01-10"); oldMulti.SeasonTo = 18;
+Check(RenewalRules.FromWeb(new[] { oldMulti }, 17, now, new DateTime(2026, 5, 17)).State == "renewed", "web: an older multi-season order still counts");
+var shortMulti = Site("trade.example", "trade", "renewed", 14, "2025-04-02"); shortMulti.SeasonTo = 16;
+Check(RenewalRules.FromWeb(new[] { shortMulti }, 17, now, new DateTime(2026, 5, 17)).State == "notConfirmed", "web: an order that ends before the next season doesn't cover it");
+var finalMulti = Site("trade.example", "trade", "final_season", 16, "2025-04-02"); finalMulti.SeasonTo = 19;
+Check(RenewalRules.FromWeb(new[] { finalMulti }, 17, now, new DateTime(2026, 5, 17)).State == "renewed", "web: a multi-season order ending later makes the next season renewed, not final");
 Check(RenewalRules.FromWeb(new[] { Src("network", "renewed", 16, special: true) }, 16, now, now).State == "notConfirmed", "web: a special is not a season");
 Check(RenewalRules.FromWeb(new[] { Src("trade", "renewed", 3), Src("trade", "cancelled", 2) }, 3, now, now).State == "notConfirmed", "web: conflict means not yet confirmed");
 Check(RenewalRules.FromWeb(new[] { Src("trade", "cancelled", 5, "2014-05-09"), Src("trade", "renewed", 6, "2014-06-30") }, 6, new DateTime(2014, 7, 5), new DateTime(2014, 4, 17)).State == "renewed", "web: a pickup after a cancellation is a renewal");

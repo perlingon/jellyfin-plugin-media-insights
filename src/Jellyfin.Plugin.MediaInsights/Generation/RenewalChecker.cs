@@ -128,7 +128,8 @@ public class RenewalChecker
             why.Notes.Add($"Newer rules: the next run decides again from the stored sources, without searching: {again.State}.");
         }
 
-        if (old?.WebChecked is not { } wc || !target || old.SourceKind == "tmdb" || (old.SourceKind == "web" && old.Rules < RenewalStatus.CurrentRules && old.WebSources is not { Count: > 0 }))
+        if (old?.WebChecked is not { } wc || !target || old.SourceKind == "tmdb" || (old.SourceKind == "web" && old.Rules < RenewalStatus.CurrentRules && old.WebSources is not { Count: > 0 })
+            || (old.SourceKind == "web" && old.State == RenewalStatus.NotConfirmed && old.Rules < RenewalStatus.ResearchNotConfirmedBelow))
         {
             why.NextWebCheck = now;
             why.Notes.Add("A web search is due on the next run (within the per-run limit).");
@@ -400,6 +401,7 @@ public class RenewalChecker
         var webDue = fromTmdb is null && (old?.WebChecked is not { } wc
             || !target
             || (old.SourceKind == "web" && old.Rules < RenewalStatus.CurrentRules && old.WebSources is not { Count: > 0 })
+            || (old.SourceKind == "web" && old.State == RenewalStatus.NotConfirmed && old.Rules < RenewalStatus.ResearchNotConfirmedBelow)
             || wc.AddDays(RenewalRules.CurrentWait(old, reset, cfg.RenewalRecheckDays)) <= now
             || old.SourceKind == "tmdb"); // TMDB said renewed before and no longer does: ask the web
         return (new Prepared(series, old, tmdb, last, lastAired, airing, premieres, fromTmdb, webDue, tmdbState, reset), null, null);

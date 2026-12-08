@@ -173,6 +173,11 @@ counts when a dated report from another site backs it. When these rules change,
 stored results are decided again from the sources the last search found,
 without searching.
 
+An order of several seasons at once ("renewed through season 19") confirms every
+season it covers, however long ago it was announced. Results that were "not yet
+confirmed" under older rules are searched again on the next runs (within the
+per-run limit), since earlier searches did not look for such orders.
+
 Estimated premieres and production periods are written as early, mid or late in
 a year ("Season 3 confirmed as final · Filmed mid 2026 · Estimated early 2027");
 months and days appear only when a source announces them ("Premieres March
