@@ -560,7 +560,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     var line;
                     switch (t.phase) {
                         case 'selecting': line = 'Running: picking titles'; break;
-                        case 'lookups': line = 'Completing finished items: plots and translated names' + of(t) + cur(t); break;
+                        case 'lookups': line = 'Completing finished items: plots, translations and names' + of(t) + cur(t); break;
                         case 'gathering': line = 'Gathering facts for the prompt' + (t.total ? ': ' + t.done + ' of ' + t.total : '') + cur(t); break;
                         case 'batch':
                             // "Step 1 of 2, selecting relevant trivia: 27 prompts sent to Claude as one batch at 21:53, 0 answered so far"

@@ -399,7 +399,7 @@ run collects it.
 
 Jellyfin's Scheduled Tasks page shows each run's progress in steps. For
 **Generate media insights**: 0-5 % picking titles, 5-40 % gathering facts for the prompt (and
-completing finished items: plots and translated names), 40 % while a batch is out with
+completing finished items: plots, translations and names), 40 % while a batch is out with
 Claude, 40-90 % saving or writing titles, 90-100 % translations and fills. A step
 with nothing to do hands its share to the next. **Check renewal status** moves
 one series at a time. The plugin's dashboard page has a status box at the top that
