@@ -98,7 +98,8 @@ public static class RenewalPrompts
             + "List up to 25, each with the original series' title exactly as it is usually written, the source, its date "
             + "and kind (\"network\" for the channel or streamer itself, \"trade\" for trade press such as Deadline, Variety, "
             + "The Hollywood Reporter, TVLine or Broadcast, \"other\" for the rest), whether it is a revival (same story "
-            + "continued) or a reboot, and the premiere when announced. Only official announcements; no rumours or wishes. "
+            + "continued) or a reboot, and the premiere when announced. Only new seasons or series: leave out films, specials "
+            + "and one-off episodes. Only official announcements; no rumours or wishes. "
             + "Reply with the JSON object only.";
         return new ClaudeRequest
         {

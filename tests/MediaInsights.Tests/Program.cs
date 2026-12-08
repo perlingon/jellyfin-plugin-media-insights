@@ -305,6 +305,8 @@ Check(RenewalRules.FromWeb(new[] { Src("trade", "renewed", 39, "2026-01-22") }, 
 Check(RenewalRules.FromWeb(new[] { Src("trade", "renewed", 40, null) }, 40, now, now).State == "notConfirmed", "web: undated source doesn't count");
 Check(RenewalRules.FromWeb(new[] { Src("network", "renewed", 16, special: true) }, 16, now, now).State == "notConfirmed", "web: a special is not a season");
 Check(RenewalRules.FromWeb(new[] { Src("trade", "renewed", 3), Src("trade", "cancelled", 2) }, 3, now, now).State == "notConfirmed", "web: conflict means not yet confirmed");
+Check(RenewalRules.FromWeb(new[] { Src("trade", "cancelled", 5, "2014-05-09"), Src("trade", "renewed", 6, "2014-06-30") }, 6, new DateTime(2014, 7, 5), new DateTime(2014, 4, 17)).State == "renewed", "web: a pickup after a cancellation is a renewal");
+Check(RenewalRules.FromWeb(new[] { Src("trade", "renewed", 3, "2025-08-26"), Src("trade", "cancelled", 3, "2026-08-14") }, 3, now, now).State == "cancelled", "web: a cancellation after a renewal wins");
 var cancelledWeb = RenewalRules.FromWeb(new[] { Src("network", "cancelled", 2) }, 3, now, now);
 Check(cancelledWeb.State == "cancelled" && cancelledWeb.BuildLine() == "Cancelled after season 2", "web: cancelled line");
 Check(RenewalRules.FromWeb(new[] { Src("trade", "renewed", 9, premiere: "2027-05"), Src("network", "renewed", 9, premiere: "2027-05-21") }, 9, now, now).Premiere == "2027-05-21", "web: most precise premiere wins");

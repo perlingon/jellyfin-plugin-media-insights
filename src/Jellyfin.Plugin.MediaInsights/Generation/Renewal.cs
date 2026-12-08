@@ -404,6 +404,21 @@ public static class RenewalRules
 
         var yes = counted.Where(s => s.Source.Says is "renewed" or "final_season" && s.Source.Season == nextSeason).ToList();
         var no = counted.Where(s => s.Source.Says == "cancelled" && (s.Source.Season is null || s.Source.Season == lastSeason || s.Source.Season == nextSeason)).ToList();
+
+        // Not a conflict but a sequence: a pickup elsewhere well after a cancellation (Community
+        // on Yahoo), or a cancellation well after a renewal. Only overlapping reports conflict.
+        if (yes.Count > 0 && no.Count > 0)
+        {
+            var gap = TimeSpan.FromDays(7);
+            if (yes.Min(y => y.Date!.Value) > no.Max(n => n.Date!.Value) + gap)
+            {
+                no.Clear();
+            }
+            else if (no.Min(n => n.Date!.Value) > yes.Max(y => y.Date!.Value) + gap)
+            {
+                yes.Clear();
+            }
+        }
         if ((yes.Count == 0 && no.Count == 0) || (yes.Count > 0 && no.Count > 0))
         {
             return new RenewalStatus { State = RenewalStatus.NotConfirmed, Season = nextSeason, SourceKind = "web", Source = Best(counted.Select(c => c.Source).ToList())?.Url, SourceName = Best(counted.Select(c => c.Source).ToList())?.Publisher };
