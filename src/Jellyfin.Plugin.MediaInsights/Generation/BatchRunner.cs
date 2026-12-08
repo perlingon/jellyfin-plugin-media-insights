@@ -20,6 +20,12 @@ public class PendingBatch
 
     public DateTime Started { get; set; } = DateTime.UtcNow;
 
+    /// <summary>When the current batch was sent (missing in files from before 1.7).</summary>
+    public DateTime? Sent { get; set; }
+
+    /// <summary>How many requests the current batch holds.</summary>
+    public int? Requests { get; set; }
+
     public List<PreparedTitle> Titles { get; set; } = new();
 
     /// <summary>Titles that only need translating, with the languages they lack (batches from 1.3).</summary>
@@ -57,11 +63,24 @@ public class BatchRunner
 
     public bool HasPending => File.Exists(_statePath);
 
+    /// <summary>The batch waiting on disk, for the dashboard; null when there is none or it can't be read.</summary>
+    public PendingBatch? Peek()
+    {
+        try
+        {
+            return File.Exists(_statePath) ? JsonSerializer.Deserialize<PendingBatch>(File.ReadAllText(_statePath)) : null;
+        }
+        catch (Exception e) when (e is IOException or JsonException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>
     /// Finish a batch left from an earlier run, or start one for <paramref name="todo"/>.
     /// Cancelling only stops waiting; the batch keeps going and the next run collects it.
     /// </summary>
-    public async Task RunAsync(IReadOnlyList<BaseItem> todo, IReadOnlyList<FillJob> fill, PluginConfiguration cfg, IProgress<double> progress, CancellationToken ct)
+    public async Task RunAsync(IReadOnlyList<BaseItem> todo, IReadOnlyList<FillJob> fill, PluginConfiguration cfg, RunProgress status, CancellationToken ct)
     {
         var state = Load();
         if (state is null)
@@ -74,17 +93,18 @@ public class BatchRunner
             state = new PendingBatch { Fill = fill.ToList() };
 
             _logger.LogInformation("Media Insights: gathering Wikipedia, Wikidata and plot sources for {Count} titles before sending the batch", todo.Count);
+            status.Phase("gathering", status.Percent, 40, todo.Count);
             var wikidata = await _generator.PrefetchAsync(todo, forWriting: true, ct).ConfigureAwait(false);
 
             // Several titles at a time: each service still gets one request at a time
             // with its pause, but Wikipedia, OMDb and TMDb no longer wait for each other.
             var prepared = new PreparedTitle?[todo.Count];
-            var done = 0;
             using (var slots = new SemaphoreSlim(4))
             {
                 await Task.WhenAll(todo.Select(async (item, i) =>
                 {
                     await slots.WaitAsync(ct).ConfigureAwait(false);
+                    status.Working(item.Name);
                     try
                     {
                         prepared[i] = await _generator.PrepareAsync(item, cfg, ct, wikidata.GetValueOrDefault(item.Id)).ConfigureAwait(false);
@@ -92,7 +112,7 @@ public class BatchRunner
                     finally
                     {
                         slots.Release();
-                        progress.Report(10.0 * Interlocked.Increment(ref done) / todo.Count);
+                        status.Step();
                     }
                 })).ConfigureAwait(false);
             }
@@ -102,6 +122,7 @@ public class BatchRunner
                 if (p.SourcesFailed)
                 {
                     _logger.LogInformation("{Name}: left for the next run", p.Name);
+                    status.Count(c => c.Skipped++);
                 }
                 else
                 {
@@ -136,7 +157,7 @@ public class BatchRunner
                     return;
                 }
 
-                state.BatchId = requests.Count > 0 ? await SubmitAsync(requests, cfg, ct).ConfigureAwait(false) : null;
+                state.BatchId = requests.Count > 0 ? await SubmitAsync(state, requests, cfg, ct).ConfigureAwait(false) : null;
                 if (state.BatchId is null)
                 {
                     state.Stage = "write";
@@ -147,7 +168,7 @@ public class BatchRunner
 
             if (state.BatchId is not null)
             {
-                await WaitAsync(state.BatchId, cfg, progress, 10, 40, ct).ConfigureAwait(false);
+                await WaitAsync(state, "extract", cfg, status, ct).ConfigureAwait(false);
                 await foreach (var r in ClaudeWriter.Client(cfg).Messages.Batches.ResultsStreaming(state.BatchId, cancellationToken: ct).ConfigureAwait(false))
                 {
                     if (!byId.TryGetValue(r.CustomID, out var t))
@@ -198,13 +219,49 @@ public class BatchRunner
                 return;
             }
 
-            state.BatchId = await SubmitAsync(requests, cfg, ct).ConfigureAwait(false);
+            state.BatchId = await SubmitAsync(state, requests, cfg, ct).ConfigureAwait(false);
             Save(state);
         }
 
-        await WaitAsync(state.BatchId, cfg, progress, 50, 45, ct).ConfigureAwait(false);
+        await WaitAsync(state, "write", cfg, status, ct).ConfigureAwait(false);
         int written = 0, failed = 0;
         var fillById = state.Fill.ToDictionary(j => "f" + j.ItemId.ToString("N"));
+
+        // Saving: the new titles take 40-90 %, translations and fills 90-100 %
+        // (either one takes all of 40-100 % when the other has nothing).
+        int titlesTotal = state.Titles.Count, fillsTotal = state.Fill.Count + state.Translate.Count, titlesDone = 0, fillsDone = 0;
+        double titleSpan = fillsTotal > 0 ? 50 : 60, fillSpan = titlesTotal > 0 ? 10 : 60;
+        status.Phase("saving", 40, 40, titlesTotal + fillsTotal);
+        void Saved(bool isTitle, bool ok, string? name)
+        {
+            if (isTitle)
+            {
+                titlesDone++;
+            }
+            else
+            {
+                fillsDone++;
+            }
+
+            status.Count(c =>
+            {
+                if (!ok)
+                {
+                    c.Failed++;
+                }
+                else if (isTitle)
+                {
+                    c.Written++;
+                }
+                else
+                {
+                    c.Filled++;
+                }
+            });
+            status.Step(name);
+            status.Report(40 + (titlesTotal > 0 ? titleSpan * titlesDone / titlesTotal : 0) + (fillsTotal > 0 ? fillSpan * fillsDone / fillsTotal : 0));
+        }
+
         await foreach (var r in ClaudeWriter.Client(cfg).Messages.Batches.ResultsStreaming(state.BatchId, cancellationToken: ct).ConfigureAwait(false))
         {
             if (fillById.TryGetValue(r.CustomID, out var job))
@@ -228,11 +285,13 @@ public class BatchRunner
 
                         await _generator.ApplyFillAsync(fi, job, ClaudeWriter.ParseFill(resp), ct).ConfigureAwait(false);
                         written++;
+                        Saved(false, true, job.Name);
                     }
                     catch (Exception e) when (e is not OperationCanceledException)
                     {
                         _logger.LogWarning("{Name}: not filled in: {Error}", job.Name, e.Message);
                         failed++;
+                        Saved(false, false, job.Name);
                     }
                 }
 
@@ -250,17 +309,20 @@ public class BatchRunner
                         {
                             _generator.SaveTranslations(ti, english, ClaudeWriter.ParseTranslate(tok.Message));
                             written++;
+                            Saved(false, true, ti.Name);
                         }
                         catch (Exception e) when (e is InvalidOperationException or JsonException)
                         {
                             _logger.LogWarning("{Name}: not translated: {Error}", ti.Name, e.Message);
                             failed++;
+                            Saved(false, false, ti.Name);
                         }
                     }
                     else
                     {
                         _logger.LogWarning("{Name}: not translated: {Error}", ti.Name, Describe(r.Result));
                         failed++;
+                        Saved(false, false, ti.Name);
                     }
                 }
 
@@ -292,18 +354,20 @@ public class BatchRunner
                 var saved = _generator.Save(item, t, ClaudeWriter.ParseWrite(resp, cfg), cfg);
                 await _generator.SyncOverviewAsync(item, saved, ct).ConfigureAwait(false);
                 written++;
+                Saved(true, true, t.Name);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 // Left without insights, so the next run tries it again.
                 _logger.LogWarning("{Name}: not written: {Error}", t.Name, e.Message);
                 failed++;
+                Saved(true, false, t.Name);
             }
         }
 
         _logger.LogInformation("Media Insights: batch done, {Written} written, {Failed} failed", written, failed);
         File.Delete(_statePath);
-        progress.Report(100);
+        status.Report(100);
     }
 
     /// <summary>The monthly cap stops a new batch from being sent; the prepared titles wait on disk.</summary>
@@ -323,7 +387,7 @@ public class BatchRunner
         return true;
     }
 
-    private async Task<string> SubmitAsync(List<(string Id, ClaudeRequest Request)> requests, PluginConfiguration cfg, CancellationToken ct)
+    private async Task<string> SubmitAsync(PendingBatch state, List<(string Id, ClaudeRequest Request)> requests, PluginConfiguration cfg, CancellationToken ct)
     {
         var batch = await ClaudeWriter.Client(cfg).Messages.Batches.Create(
             new BatchCreateParams
@@ -332,20 +396,23 @@ public class BatchRunner
             },
             ct).ConfigureAwait(false);
         _logger.LogInformation("Media Insights: sent batch {Id} with {Count} requests", batch.ID, requests.Count);
+        state.Sent = DateTime.UtcNow;
+        state.Requests = requests.Count;
         return batch.ID;
     }
 
-    private async Task WaitAsync(string batchId, PluginConfiguration cfg, IProgress<double> progress, double from, double span, CancellationToken ct)
+    // The progress bar holds at 40 % while a batch is out; the dashboard shows how far Claude is.
+    private async Task WaitAsync(PendingBatch state, string stage, PluginConfiguration cfg, RunProgress status, CancellationToken ct)
     {
+        status.Phase("batch", 40, 40);
+        var sent = state.Sent ?? state.Started;
+        status.Batch(stage, sent, state.Requests ?? 0, 0);
         while (true)
         {
-            var batch = await ClaudeWriter.Client(cfg).Messages.Batches.Retrieve(batchId, cancellationToken: ct).ConfigureAwait(false);
+            var batch = await ClaudeWriter.Client(cfg).Messages.Batches.Retrieve(state.BatchId!, cancellationToken: ct).ConfigureAwait(false);
             var c = batch.RequestCounts;
             var total = c.Processing + c.Succeeded + c.Errored + c.Canceled + c.Expired;
-            if (total > 0)
-            {
-                progress.Report(from + (span * (total - c.Processing) / total));
-            }
+            status.Batch(stage, state.Sent ?? batch.CreatedAt.UtcDateTime, (int)total, (int)(total - c.Processing));
 
             if (batch.ProcessingStatus == ProcessingStatus.Ended)
             {

@@ -457,6 +457,28 @@ Check(renewalStore.Read(someId)?.BuildLine() == est.BuildLine(), "renewal store 
 var renewalJson = JsonSerializer.Serialize(new Insights { Renewal = est });
 Check(renewalJson.Contains("\"renewal\":{") && renewalJson.Contains("\"premiereLevel\":\"estimated\""), "renewal in the API answer");
 
+// Live task progress: phases map onto the progress bar, the bar never goes back, and the last run is kept.
+var progressDir = Directory.CreateTempSubdirectory();
+var reported = new List<double>();
+var tracker = new TaskProgress(new FakePaths(progressDir.FullName), NullLogger<TaskProgress>.Instance);
+var prog = tracker.Begin("generate", new SyncProgress(reported.Add));
+prog.Phase("selecting", 0, 5);
+prog.At(1);
+prog.Phase("gathering", prog.Percent, 40, 4);
+prog.Step("Example Film (2001)");
+Check(Math.Abs(reported[^1] - 13.75) < 0.001 && tracker.Snapshot()["generate"] is { Phase: "gathering", Done: 1, Total: 4, Current: "Example Film (2001)", Running: true }, "gathering 1 of 4 is at 13.75 %");
+prog.Phase("batch", 40, 40);
+prog.Batch("write", DateTime.UtcNow, 27, 18);
+Check(tracker.Snapshot()["generate"] is { Phase: "batch", BatchRequests: 27, BatchDone: 18, Percent: 40 }, "batch waits at 40 %");
+prog.Report(20);
+Check(reported[^1] == 40, "the bar never moves back");
+prog.Count(c => { c.Written = 22; c.Skipped = 3; });
+var progUsage = new UsageLog(new PriceTable());
+prog.Finish("done", null, progUsage);
+Check(reported[^1] == 100 && tracker.Snapshot()["generate"] is { Running: false, LastRun: { Written: 22, Skipped: 3, Status: "done" } }, "finished run summarised");
+var reread = new TaskProgress(new FakePaths(progressDir.FullName), NullLogger<TaskProgress>.Instance);
+Check(reread.Snapshot()["generate"].LastRun?.Written == 22, "last run kept across restarts");
+
 return failures;
 
 class FakePaths : MediaBrowser.Common.Configuration.IApplicationPaths
@@ -498,4 +520,14 @@ class FakeHttpFactory : IHttpClientFactory
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(_answer(request)) });
     }
+}
+
+/// <summary>Reports right away (Progress&lt;T&gt; posts to a thread pool).</summary>
+class SyncProgress : IProgress<double>
+{
+    private readonly Action<double> _report;
+
+    public SyncProgress(Action<double> report) => _report = report;
+
+    public void Report(double value) => _report(value);
 }
