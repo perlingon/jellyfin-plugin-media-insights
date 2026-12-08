@@ -19,7 +19,7 @@
         #MediaInsightsPage .mi-insight { margin-top: 1.6em; }
         #MediaInsightsPage .mi-insight > .emby-checkbox-label { font-weight: 600; }
         #MediaInsightsPage .mi-typesLabel { margin-top: 2em; }
-        #MediaInsightsPage .mi-web { margin-bottom: .8em; }
+        #MediaInsightsPage .mi-web { margin-bottom: 1.2em; }
         #MediaInsightsPage .mi-sub > .mi-reset { float: right; }
         #MediaInsightsPage details > .mi-reset { float: right; margin-top: -3.4em; }
         #MediaInsightsPage details > .mi-reset + .mi-resetNote { margin: 0 0 1em; }
@@ -150,7 +150,7 @@
                     <div class="fieldDescription checkboxFieldDescription">A short critics' consensus, with a longer version behind "More", and a headline when one clearly fits.</div>
                 </div>
                 <div class="mi-sub" data-show-if="WriteConsensus">
-                    <div class="checkboxContainer mi-web"><label class="emby-checkbox-label"><input id="WebShowConsensus" type="checkbox" is="emby-checkbox" /><span>Show in the web UI</span></label></div>
+                    <div class="toggleContainer mi-web"><label><input id="WebShowConsensus" type="checkbox" is="emby-toggle" /><span>Show in the web UI</span></label></div>
                     <p class="fieldDescription mi-listIntro">A headline replaces "The quick take" above the consensus when one clearly fits; most titles get none. Turning one off hides it but keeps it stored, so turning it back on restores it.</p>
                     <div class="checkboxListLabel mi-listLabel">Consensus headlines that may be used</div>
                     <div class="checkboxList paperList checkboxList-paperList mi-list">
@@ -196,21 +196,21 @@
                     <div class="fieldDescription checkboxFieldDescription">One line on the feel of the title, such as "Tense, cold and quietly funny".</div>
                 </div>
                 <div class="mi-sub" data-show-if="WriteMood">
-                    <div class="checkboxContainer mi-web"><label class="emby-checkbox-label"><input id="WebShowMood" type="checkbox" is="emby-checkbox" /><span>Show in the web UI</span></label></div>
+                    <div class="toggleContainer mi-web"><label><input id="WebShowMood" type="checkbox" is="emby-toggle" /><span>Show in the web UI</span></label></div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription mi-insight">
                     <label class="emby-checkbox-label"><input id="WriteHeadsUp" type="checkbox" is="emby-checkbox" /><span>Heads-up</span></label>
                     <div class="fieldDescription checkboxFieldDescription">A warning when the tone or content could surprise, such as graphic violence in a film sold as a comedy. Most titles get none.</div>
                 </div>
                 <div class="mi-sub" data-show-if="WriteHeadsUp">
-                    <div class="checkboxContainer mi-web"><label class="emby-checkbox-label"><input id="WebShowHeadsUp" type="checkbox" is="emby-checkbox" /><span>Show in the web UI</span></label></div>
+                    <div class="toggleContainer mi-web"><label><input id="WebShowHeadsUp" type="checkbox" is="emby-toggle" /><span>Show in the web UI</span></label></div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription mi-insight">
                     <label class="emby-checkbox-label"><input id="FetchWikipediaTrivia" type="checkbox" is="emby-checkbox" /><span>Trivia</span></label>
                     <div class="fieldDescription checkboxFieldDescription">A few items from the production, music and similar sections of the title's English Wikipedia article (CC BY-SA). Claude only keeps items that pass the quality bar.</div>
                 </div>
                 <div class="mi-sub" data-show-if="FetchWikipediaTrivia">
-                    <div class="checkboxContainer mi-web"><label class="emby-checkbox-label"><input id="WebShowTrivia" type="checkbox" is="emby-checkbox" /><span>Show in the web UI</span></label></div>
+                    <div class="toggleContainer mi-web"><label><input id="WebShowTrivia" type="checkbox" is="emby-toggle" /><span>Show in the web UI</span></label></div>
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="TriviaMaxWords">Max words per trivia item</label>
                         <input id="TriviaMaxWords" type="number" step="1" min="10" is="emby-input" />
@@ -227,7 +227,7 @@
                     <div class="fieldDescription checkboxFieldDescription">One line on major wins and nominations, from Wikidata.</div>
                 </div>
                 <div class="mi-sub" data-show-if="FetchWikidataAwards">
-                    <div class="checkboxContainer mi-web"><label class="emby-checkbox-label"><input id="WebShowAwards" type="checkbox" is="emby-checkbox" /><span>Show in the web UI</span></label></div>
+                    <div class="toggleContainer mi-web"><label><input id="WebShowAwards" type="checkbox" is="emby-toggle" /><span>Show in the web UI</span></label></div>
                     <div class="selectContainer" data-show-if="WebShowAwards">
                         <label class="selectLabel" for="AwardsPlacement">Where awards show</label>
                         <select id="AwardsPlacement" is="emby-select">
@@ -268,7 +268,7 @@
                 </div>
                 </div>
                 <div class="mi-sub" data-show-if="EnableRenewalCheck" data-reset>
-                    <div class="checkboxContainer mi-web"><label class="emby-checkbox-label"><input id="WebShowRenewal" type="checkbox" is="emby-checkbox" /><span>Show the renewal line in the web UI</span></label></div>
+                    <div class="toggleContainer mi-web"><label><input id="WebShowRenewal" type="checkbox" is="emby-toggle" /><span>Show the renewal line in the web UI</span></label></div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label"><input id="CheckNewSeries" type="checkbox" is="emby-checkbox" /><span>Check new shows when they are added</span></label>
                         <div class="fieldDescription checkboxFieldDescription">About 10 minutes after shows are added, counted within the web checks per run. A large import is handled once it finishes.</div>
