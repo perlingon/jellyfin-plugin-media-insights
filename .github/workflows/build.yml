@@ -14,6 +14,19 @@ permissions:
   contents: write
 
 jobs:
+  # The web script against a fake Jellyfin detail page, in parallel with the build. The
+  # Playwright image already has Chromium and its system libraries (keep its version equal
+  # to the playwright version in tests/web/package.json).
+  web:
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v1.65.2-noble
+    steps:
+      - uses: actions/checkout@v4
+      - name: Web UI checks (fake Jellyfin page)
+        run: |
+          npm install --prefix tests/web --no-audit --no-fund
+          node tests/web/run.js
+
   build:
     runs-on: ubuntu-latest
     steps:
@@ -23,11 +36,6 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Self-checks
         run: dotnet run --project tests/MediaInsights.Tests
-      - name: Web UI checks (fake Jellyfin page)
-        run: |
-          npm install --prefix tests/web --no-audit --no-fund
-          npx --prefix tests/web playwright install --with-deps chromium
-          node tests/web/run.js
       - name: Package
         run: sh package.sh
       - uses: actions/upload-artifact@v4
