@@ -226,8 +226,9 @@ order) are written once per language, not per title. The plugin reads which lang
 the server uses: its display and metadata language, each library's metadata language
 and every user's preferred audio and subtitle language, plus the Translations setting.
 A language without wording gets it from Claude (one small call, checked for every
-placeholder and twelve month names before use) shortly after the server starts and at
-the start of each task run, and keeps it in `MediaInsights/ui-text.json` in the
+placeholder and twelve month names before use) shortly after the server starts, a few
+seconds after the plugin settings are saved or a user's or the server's language settings
+change, and at the start of each task run, and keeps it in `MediaInsights/ui-text.json` in the
 plugin configuration folder. Edit that file to change a word; delete a language from it
 to have it written again. English is built in.
 
