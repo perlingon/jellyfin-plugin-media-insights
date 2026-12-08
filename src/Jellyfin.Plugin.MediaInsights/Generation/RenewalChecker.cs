@@ -692,7 +692,7 @@ public class RenewalChecker
         state.LastRevivalSearch = now;
         foreach (var (title, src) in RenewalPrompts.ParseRevivals(resp))
         {
-            if (src.Kind is not ("network" or "trade") || TmdbShow.Date(src.Date) is null || src.Says != "revival")
+            if (src.Kind is not ("network" or "trade") || (TmdbShow.Date(src.Date) ?? RenewalPrompts.DateFromUrl(src.Url)) is null || src.Says != "revival")
             {
                 continue;
             }
