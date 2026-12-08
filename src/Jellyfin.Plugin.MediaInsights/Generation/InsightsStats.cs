@@ -89,6 +89,10 @@ public class InsightsStats
     [JsonPropertyName("lastGenerated")]
     public DateTime? LastGenerated { get; set; }
 
+    /// <summary>Renewal statuses of series.</summary>
+    [JsonPropertyName("renewal")]
+    public RenewalStats Renewal { get; set; } = new();
+
     public void Add(bool isSeries, Insights? data)
     {
         (isSeries ? Series : Films).Add(data);
@@ -150,4 +154,62 @@ public class LanguageStats
 
     [JsonPropertyName("tagline")]
     public int Tagline { get; set; }
+}
+
+/// <summary>How many series have each renewal status.</summary>
+public class RenewalStats
+{
+    [JsonPropertyName("renewed")]
+    public int Renewed { get; set; }
+
+    [JsonPropertyName("finalSeason")]
+    public int FinalSeason { get; set; }
+
+    [JsonPropertyName("cancelled")]
+    public int Cancelled { get; set; }
+
+    [JsonPropertyName("revival")]
+    public int Revival { get; set; }
+
+    /// <summary>Not yet confirmed and shown (finale within the hide period).</summary>
+    [JsonPropertyName("notConfirmed")]
+    public int NotConfirmed { get; set; }
+
+    /// <summary>Not yet confirmed but hidden (airing now, or the finale is longer ago).</summary>
+    [JsonPropertyName("notConfirmedHidden")]
+    public int NotConfirmedHidden { get; set; }
+
+    /// <summary>Premiere dates that are estimates.</summary>
+    [JsonPropertyName("estimated")]
+    public int Estimated { get; set; }
+
+    [JsonPropertyName("lastRun")]
+    public DateTime? LastRun { get; set; }
+
+    public void Add(RenewalStatus status, int hideMonths)
+    {
+        switch (status.State)
+        {
+            case RenewalStatus.Renewed: Renewed++; break;
+            case RenewalStatus.FinalSeason: FinalSeason++; break;
+            case RenewalStatus.Cancelled: Cancelled++; break;
+            case RenewalStatus.Revival: Revival++; break;
+            default:
+                if (status.IsVisible(DateTime.UtcNow, hideMonths))
+                {
+                    NotConfirmed++;
+                }
+                else
+                {
+                    NotConfirmedHidden++;
+                }
+
+                break;
+        }
+
+        if (status.PremiereLevel == "estimated")
+        {
+            Estimated++;
+        }
+    }
 }

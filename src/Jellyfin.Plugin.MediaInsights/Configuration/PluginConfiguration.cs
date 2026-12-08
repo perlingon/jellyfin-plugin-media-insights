@@ -69,6 +69,27 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>"A hidden gem" only for titles with fewer IMDb votes than this (needs an OMDb key); 0 = no limit.</summary>
     public int HiddenGemMaxVotes { get; set; } = 25000;
 
+    /// <summary>Check whether series are renewed, cancelled or ending (own scheduled task).</summary>
+    public bool EnableRenewalCheck { get; set; } = true;
+
+    /// <summary>Model for the renewal check's web step; a small one is enough.</summary>
+    public string RenewalModel { get; set; } = "claude-haiku-5-5";
+
+    /// <summary>Check series still running, or whose last episode aired within this many months.</summary>
+    public int RenewalQualifyMonths { get; set; } = 12;
+
+    /// <summary>Hide "not yet confirmed" this many months after the finale (checks keep running); 0 never hides.</summary>
+    public int HideNotConfirmedMonths { get; set; } = 6;
+
+    /// <summary>Days between web checks of a series that is not yet confirmed (twice that once renewed).</summary>
+    public int RenewalRecheckDays { get; set; } = 14;
+
+    /// <summary>Most web searches per run of the renewal task.</summary>
+    public int RenewalWebChecksPerRun { get; set; } = 10;
+
+    /// <summary>Watch ended series for revivals (TMDB changes daily, a news search weekly).</summary>
+    public bool RevivalWatch { get; set; }
+
     /// <summary>Titles Claude didn't know are retried after this many days.</summary>
     public int RetryUnknownDays { get; set; } = 30;
 

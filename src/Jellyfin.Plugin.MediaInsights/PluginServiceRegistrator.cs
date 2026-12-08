@@ -14,6 +14,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<ClaudeWriter>();
         serviceCollection.AddSingleton<InsightsGenerator>();
         serviceCollection.AddSingleton<BatchRunner>();
+        serviceCollection.AddSingleton<RenewalStore>();
+        serviceCollection.AddSingleton<RenewalChecker>();
         serviceCollection.AddHostedService<Web.WebUiInjector>();
         serviceCollection.AddTransient<Microsoft.AspNetCore.Hosting.IStartupFilter, Web.FreshIndexStartupFilter>();
     }
