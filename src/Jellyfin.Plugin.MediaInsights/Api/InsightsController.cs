@@ -160,6 +160,10 @@ public class InsightsController : ControllerBase
         {
             answer.Label = null; // turned off in the settings; the stored texts keep it
         }
+        else
+        {
+            answer.HeadlineIdValue = Insights.HeadlineId(data.Label);
+        }
         if (item is MediaBrowser.Controller.Entities.TV.Series)
         {
             answer.Renewal = _renewal.Visible(item, wanted);

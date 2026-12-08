@@ -456,6 +456,7 @@ public class InsightsGenerator
     /// </summary>
     public async Task SyncOverviewAsync(BaseItem item, Insights? data, CancellationToken ct)
     {
+        await SyncHeadlineTagAsync(item, data, ct).ConfigureAwait(false);
         if (data is null || data.Skip is not null)
         {
             return;
@@ -492,6 +493,63 @@ public class InsightsGenerator
 
         await _libraryManager.UpdateItemAsync(item, item.GetParent(), ItemUpdateType.MetadataEdit, ct).ConfigureAwait(false);
         _store.Write(item, data, Config.WriteToNfo);
+    }
+
+    /// <summary>
+    /// Keep the title's Jellyfin tags in line with its consensus headline (HeadlineAsTag): add the
+    /// headline's ID, and remove the one the plugin added before when the headline changed, was
+    /// turned off, or the setting is off. A tag that was already there is never taken over.
+    /// </summary>
+    public async Task SyncHeadlineTagAsync(BaseItem item, Insights? data, CancellationToken ct)
+    {
+        var cfg = Config;
+        var want = cfg.HeadlineAsTag && data is not null && data.Skip is not "negative" && cfg.TagAllowed(data.Label)
+            ? Insights.HeadlineId(data.Label)
+            : null;
+        var ours = _store.ReadHeadlineTag(item.Id);
+        if (want == ours && (want is null || item.Tags.Contains(want, StringComparer.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        var tags = item.Tags.ToList();
+        var changed = false;
+        if (ours is not null && ours != want)
+        {
+            changed |= tags.RemoveAll(t => string.Equals(t, ours, StringComparison.OrdinalIgnoreCase)) > 0;
+            _store.SetNfoTag(item, null, ours);
+            _store.WriteHeadlineTag(item.Id, null);
+        }
+
+        if (want is not null)
+        {
+            if (ours != want && tags.Contains(want, StringComparer.OrdinalIgnoreCase))
+            {
+                // Someone set this tag already: leave it theirs.
+            }
+            else
+            {
+                if (!tags.Contains(want, StringComparer.OrdinalIgnoreCase))
+                {
+                    tags.Add(want);
+                    changed = true;
+                }
+
+                if (cfg.WriteToNfo)
+                {
+                    _store.SetNfoTag(item, want, null);
+                }
+
+                _store.WriteHeadlineTag(item.Id, want);
+            }
+        }
+
+        if (changed)
+        {
+            item.Tags = tags.ToArray();
+            await _libraryManager.UpdateItemAsync(item, item.GetParent(), ItemUpdateType.MetadataEdit, ct).ConfigureAwait(false);
+            _logger.LogInformation("Media Insights: tags of {Name}: {Tags}", item.Name, want ?? "headline tag removed");
+        }
     }
 
     /// <summary>Add translations to the stored texts of a title.</summary>

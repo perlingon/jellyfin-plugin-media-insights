@@ -691,6 +691,16 @@ Check(reported[^1] == 100 && tracker.Snapshot()["generate"] is { Running: false,
 var reread = new TaskProgress(new FakePaths(progressDir.FullName), NullLogger<TaskProgress>.Instance);
 Check(reread.Snapshot()["generate"].LastRun?.Written == 22, "last run kept across restarts");
 
+// Headline IDs and the nfo <tag> written for collection plugins.
+Check(Insights.HeadlineId("A cult classic") == "Cult" && Insights.HeadlineId("cult favourite") == "Cult" && Insights.HeadlineId(null) is null, "headline IDs, old wording mapped");
+var tagCfg = new Jellyfin.Plugin.MediaInsights.Configuration.PluginConfiguration { DisabledTags = "A mind-bender, Cult" };
+Check(!tagCfg.TagAllowed("A mind-bender") && !tagCfg.TagAllowed("A cult classic") && tagCfg.TagAllowed("A modern classic"), "headlines turned off by wording or by ID");
+var tagNfo = "<?xml version=\"1.0\"?>\n<movie>\n  <title>Example</title>\n  <tag>Cult</tag>\n</movie>\n";
+var withTag = InsightsStore.SetTag(tagNfo, "Classic", "Cult");
+Check(withTag.Contains("<tag>Classic</tag>") && !withTag.Contains("<tag>Cult</tag>") && withTag.TrimEnd().EndsWith("</movie>"), "nfo tag swapped: " + withTag);
+Check(InsightsStore.SetTag(withTag, "Classic", null) == withTag, "nfo tag not added twice");
+Check(!InsightsStore.SetTag(withTag, null, "Classic").Contains("<tag>"), "nfo tag removed");
+
 return failures;
 
 class FakePaths : MediaBrowser.Common.Configuration.IApplicationPaths

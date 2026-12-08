@@ -12,6 +12,7 @@ can show them on their detail pages:
 | `title`, `akaTitle` | the main title and a second one to show as "aka" (see Plots, titles and taglines) |
 | `tagline` | in the asked language when TMDb has one, else English (`taglineLanguage` says which) |
 | `consensusLabel` | A consensus headline when it fits: `A modern classic`, `Aged like fine wine`, `A cult classic`, `A mind-bender`, `A hidden gem` or `Cancelled too soon` (shows) |
+| `headlineId` | The headline's stable one-word ID: `Classic`, `Reappraised`, `Cult`, `Mindbender`, `Underseen` or `Cut-short`. Stays the same when a headline's wording changes |
 | `mood` | one line on the headspace it suits ("tense and gripping") |
 | `headsup` | one line when the tone or weight could surprise |
 | `awards` | one line on the awards it won and was nominated for |
@@ -464,7 +465,10 @@ are hidden until it is on. Under each task header the page shows when the task
 runs, with a link to change that under Dashboard > Scheduled Tasks.
 
 Consensus headlines can be turned off one by one; the stored texts keep them, so
-turning one back on brings it back. The web UI can leave out the mood line, the
+turning one back on brings it back. With **Add the consensus headline as a Jellyfin
+tag** on (off by default), each title with a headline gets its ID as a Jellyfin tag
+and a `<tag>` in the .nfo, so collection plugins can build on it; the plugin only
+ever removes a tag it added itself (kept in `headline-tags.json`). The web UI can leave out the mood line, the
 heads-up, trivia, awards and the renewal line.
 
 Some values are fixed rather than settings: little-known titles are retried after

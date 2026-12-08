@@ -17,6 +17,7 @@
         #MediaInsightsPage .mi-group h2 .mi-reset { font-size: .6em; }
         #MediaInsightsPage details > .mi-reset { float: right; margin-top: -3.4em; }
         #MediaInsightsPage details > .mi-reset + .mi-resetNote { margin: 0 0 1em; }
+        #MediaInsightsPage .mi-tagId { margin-left: .5em; padding: .05em .45em; border-radius: .25em; font-size: .8em; background: rgba(128,128,128,.2); }
         #MediaInsightsPage .mi-reset { float: right; font-size: .75em; font-weight: normal; background: none; border: 1px solid rgba(128,128,128,.4); border-radius: .3em; color: inherit; padding: .25em .7em; cursor: pointer; opacity: .75; }
         #MediaInsightsPage .mi-reset:hover { opacity: 1; }
         #MediaInsightsPage .mi-resetNote { color: #00a4dc; margin: -.8em 0 1em; }
@@ -183,23 +184,23 @@
                 <p class="fieldDescription mi-lead">A headline replaces "The quick take" above the consensus when one clearly fits; most titles get none. Untick a headline to stop showing it: the stored texts keep it, so ticking it again brings it back.</p>
                 <p class="fieldDescription" style="font-weight:600;margin-bottom:.5em">Consensus headlines that may be used</p>
                 <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label"><input id="HeadlineModernClassic" data-headline="A modern classic" type="checkbox" is="emby-checkbox" /><span>A modern classic</span></label>
+                    <label class="emby-checkbox-label"><input id="HeadlineModernClassic" data-headline="Classic" data-name="A modern classic" type="checkbox" is="emby-checkbox" /><span>A modern classic <span class="mi-tagId">Classic</span></span></label>
                     <div class="fieldDescription checkboxFieldDescription">Rare. Near-unanimous acclaim on release and still counted among the best of its year or genre, at least about ten years later. Great reviews alone are not enough; never for recent titles.</div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label"><input id="HeadlineFineWine" data-headline="Aged like fine wine" type="checkbox" is="emby-checkbox" /><span>Aged like fine wine</span></label>
+                    <label class="emby-checkbox-label"><input id="HeadlineFineWine" data-headline="Reappraised" data-name="Aged like fine wine" type="checkbox" is="emby-checkbox" /><span>Aged like fine wine <span class="mi-tagId">Reappraised</span></span></label>
                     <div class="fieldDescription checkboxFieldDescription">Panned or ignored at release, but has since found an audience or been re-evaluated.</div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label"><input id="HeadlineCultClassic" data-headline="A cult classic" type="checkbox" is="emby-checkbox" /><span>A cult classic</span></label>
+                    <label class="emby-checkbox-label"><input id="HeadlineCultClassic" data-headline="Cult" data-name="A cult classic" type="checkbox" is="emby-checkbox" /><span>A cult classic <span class="mi-tagId">Cult</span></span></label>
                     <div class="fieldDescription checkboxFieldDescription">Has become a cult film with a devoted following.</div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label"><input id="HeadlineMindBender" data-headline="A mind-bender" type="checkbox" is="emby-checkbox" /><span>A mind-bender</span></label>
+                    <label class="emby-checkbox-label"><input id="HeadlineMindBender" data-headline="Mindbender" data-name="A mind-bender" type="checkbox" is="emby-checkbox" /><span>A mind-bender <span class="mi-tagId">Mindbender</span></span></label>
                     <div class="fieldDescription checkboxFieldDescription">Surreal, dreamlike or built like a puzzle, where not quite following along is part of the experience. A twist ending alone is not enough. Wins when several headlines fit.</div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label"><input id="HeadlineHiddenGem" data-headline="A hidden gem" type="checkbox" is="emby-checkbox" /><span>A hidden gem</span></label>
+                    <label class="emby-checkbox-label"><input id="HeadlineHiddenGem" data-headline="Underseen" data-name="A hidden gem" type="checkbox" is="emby-checkbox" /><span>A hidden gem <span class="mi-tagId">Underseen</span></span></label>
                     <div class="fieldDescription checkboxFieldDescription">Critics rated it well, but few saw it and it is still little known. Not for famous directors, big stars with a wide release, or major award winners.</div>
                 </div>
                 <div class="mi-sub" data-show-if="HeadlineHiddenGem">
@@ -210,8 +211,12 @@
                     </div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label"><input id="HeadlineCancelledTooSoon" data-headline="Cancelled too soon" type="checkbox" is="emby-checkbox" /><span>Cancelled too soon</span></label>
+                    <label class="emby-checkbox-label"><input id="HeadlineCancelledTooSoon" data-headline="Cut-short" data-name="Cancelled too soon" type="checkbox" is="emby-checkbox" /><span>Cancelled too soon <span class="mi-tagId">Cut-short</span></span></label>
                     <div class="fieldDescription checkboxFieldDescription">Shows only. Cancelled while well liked, with critics or fans wanting more: an unresolved story, or an acclaimed episodic show cut off after a season or two. Not for shows that ended on their makers' terms. Needs the renewal check, which tells it how a show ended.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription" style="margin-top:1em">
+                    <label class="emby-checkbox-label"><input id="HeadlineAsTag" type="checkbox" is="emby-checkbox" /><span>Add the consensus headline as a Jellyfin tag</span></label>
+                    <div class="fieldDescription checkboxFieldDescription">Each title with a headline gets its one-word ID (shown after each name above, e.g. "Cult") as a tag, in Jellyfin and in the .nfo, so other plugins can build collections from it. The ID stays the same if a headline's wording changes. When a headline changes or is turned off, the tag the plugin added is removed; a tag you set yourself is never touched. Applied on the next run of Generate media insights. The API returns it as headlineId.</div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription" style="margin-top:1.5em">
                     <label class="emby-checkbox-label"><input id="FetchWikipediaTrivia" type="checkbox" is="emby-checkbox" /><span>Draw trivia from Wikipedia</span></label>
@@ -851,7 +856,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
             var text = ['ApiKey', 'Model', 'Effort', 'Languages', 'TmdbApiKey', 'OmdbApiKey', 'OverviewMode', 'PriceOverrides'];
             var numbers = ['HideNotConfirmedMonths', 'RenewalWebChecksPerRun', 'RenewalMaxSearches', 'MonthlyCostCapUsd', 'TitlesPerRun', 'HiddenGemMaxVotes', 'TriviaMaxWords'];
             var checks = ['UseTranslations', 'EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'ShowInWebUi', 'TranslateUi', 'UseBatchApi', 'FetchPlots', 'EnableRenewalCheck', 'RevivalWatch', 'WriteSeriesStatus', 'CheckNewSeries', 'WriteNewTitles',
-                'WebShowMood', 'WebShowHeadsUp', 'WebShowTrivia', 'WebShowAwards', 'WebShowRenewal'];
+                'HeadlineAsTag', 'WebShowMood', 'WebShowHeadsUp', 'WebShowTrivia', 'WebShowAwards', 'WebShowRenewal'];
             var page = document.querySelector('#MediaInsightsPage');
 
             page.addEventListener('pageshow', function () {
@@ -866,7 +871,9 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     // Main title: one choice, stored as the two older switches.
                     page.querySelector('#TitleMode').value = config.LocalizedTitleAsMain ? 'localized' : config.OriginalTitleForOwnLanguages ? 'original' : 'library';
                     var off = (config.DisabledTags || '').split(',').map(function (t) { return t.trim().toLowerCase(); });
-                    page.querySelectorAll('[data-headline]').forEach(function (c) { c.checked = off.indexOf(c.getAttribute('data-headline').toLowerCase()) < 0; });
+                    page.querySelectorAll('[data-headline]').forEach(function (c) {
+                        c.checked = off.indexOf(c.getAttribute('data-headline').toLowerCase()) < 0 && off.indexOf(c.getAttribute('data-name').toLowerCase()) < 0;
+                    });
                     refresh();
                     Dashboard.hideLoadingMsg();
                     var names = null;

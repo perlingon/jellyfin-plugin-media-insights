@@ -36,6 +36,113 @@ public partial class InsightsStore
     [GeneratedRegex(@"</(movie|tvshow)>\s*$")]
     private static partial Regex RootEndRegex();
 
+    private static readonly object HeadlineTagLock = new();
+
+    private string HeadlineTagsPath => Path.Combine(_dataDir, "..", "headline-tags.json");
+
+    /// <summary>The headline tag the plugin itself added to a title (so only that one is ever removed).</summary>
+    public string? ReadHeadlineTag(Guid id)
+    {
+        lock (HeadlineTagLock)
+        {
+            return ReadHeadlineTags().GetValueOrDefault(id.ToString("N"));
+        }
+    }
+
+    public void WriteHeadlineTag(Guid id, string? tag)
+    {
+        lock (HeadlineTagLock)
+        {
+            var all = ReadHeadlineTags();
+            if (tag is null)
+            {
+                if (!all.Remove(id.ToString("N")))
+                {
+                    return;
+                }
+            }
+            else
+            {
+                all[id.ToString("N")] = tag;
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(HeadlineTagsPath)!);
+            File.WriteAllText(HeadlineTagsPath + ".tmp", JsonSerializer.Serialize(all, JsonOptions));
+            File.Move(HeadlineTagsPath + ".tmp", HeadlineTagsPath, true);
+        }
+    }
+
+    private Dictionary<string, string> ReadHeadlineTags()
+    {
+        try
+        {
+            return File.Exists(HeadlineTagsPath)
+                ? JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(HeadlineTagsPath)) ?? new()
+                : new();
+        }
+        catch (JsonException)
+        {
+            return new();
+        }
+    }
+
+    /// <summary>Add or remove a &lt;tag&gt; in the title's nfo (exact match only), so a metadata refresh keeps the tag.</summary>
+    public void SetNfoTag(BaseItem item, string? add, string? remove)
+    {
+        var nfo = NfoPath(item);
+        if (nfo is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var (text, bom) = ReadText(nfo);
+            var updated = SetTag(text, add, remove);
+            if (updated == text)
+            {
+                return;
+            }
+
+            var tmp = nfo + ".tmp";
+            using (var fs = File.Create(tmp))
+            {
+                if (bom)
+                {
+                    fs.Write(new byte[] { 0xEF, 0xBB, 0xBF });
+                }
+
+                fs.Write(Encoding.UTF8.GetBytes(updated));
+            }
+
+            File.Move(tmp, nfo, true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning("Media Insights: could not update the tags in {Path}: {Message}", nfo, e.Message);
+        }
+    }
+
+    internal static string SetTag(string text, string? add, string? remove)
+    {
+        if (remove is not null && remove != add)
+        {
+            text = Regex.Replace(text, @"[ \t]*<tag>\s*" + Regex.Escape(remove) + @"\s*</tag>[ \t]*\r?\n?", string.Empty);
+        }
+
+        if (add is not null && !Regex.IsMatch(text, @"<tag>\s*" + Regex.Escape(add) + @"\s*</tag>"))
+        {
+            var ends = RootEndRegex().Matches(text);
+            if (ends.Count > 0)
+            {
+                var pos = ends[^1].Index;
+                text = text[..pos].TrimEnd() + "\n  <tag>" + System.Security.SecurityElement.Escape(add) + "</tag>\n" + text[pos..];
+            }
+        }
+
+        return text;
+    }
+
     public static string? NfoPath(BaseItem item)
     {
         if (string.IsNullOrEmpty(item.Path))
