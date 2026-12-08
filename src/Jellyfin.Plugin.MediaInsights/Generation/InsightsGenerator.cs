@@ -445,7 +445,7 @@ public class InsightsGenerator
         using var forItem = UsageLog.ForItem(item);
         if (prepared.SourcesFailed)
         {
-            throw new InvalidOperationException("Wikipedia or Wikidata could not be reached; the title is left for the next run.");
+            throw new SourcesFailedException();
         }
 
         if (!string.IsNullOrWhiteSpace(prepared.Sections))
@@ -724,4 +724,13 @@ public class PreparedTitle
 
     /// <summary>Trivia candidates drawn from <see cref="Sections"/>, once extracted.</summary>
     public List<TriviaItem>? Raw { get; set; }
+}
+
+/// <summary>A source could not be reached; the title is left for the next run.</summary>
+public class SourcesFailedException : InvalidOperationException
+{
+    public SourcesFailedException()
+        : base("Wikipedia or Wikidata could not be reached; the title is left for the next run.")
+    {
+    }
 }

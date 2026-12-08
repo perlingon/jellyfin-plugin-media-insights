@@ -8,9 +8,11 @@ public class CheckRenewalTask : IScheduledTask
 {
     private readonly RenewalChecker _checker;
     private readonly UsageLog _usage;
+    private readonly TaskProgress _tracker;
 
-    public CheckRenewalTask(RenewalChecker checker, UsageLog usage)
+    public CheckRenewalTask(RenewalChecker checker, UsageLog usage, TaskProgress tracker)
     {
+        _tracker = tracker;
         _checker = checker;
         _usage = usage;
     }
@@ -38,9 +40,10 @@ public class CheckRenewalTask : IScheduledTask
     {
         await _usage.Prices.RefreshAsync(cancellationToken).ConfigureAwait(false);
         using var run = _usage.BeginRun("renewal");
+        var status = _tracker.Begin("renewal", progress);
         try
         {
-            await _checker.RunAsync(progress, cancellationToken).ConfigureAwait(false);
+            await _checker.RunAsync(status, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -51,6 +54,10 @@ public class CheckRenewalTask : IScheduledTask
         {
             run.Status = "failed";
             throw;
+        }
+        finally
+        {
+            status.Finish(run.Status, run.Id, _usage);
         }
     }
 }

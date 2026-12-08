@@ -50,7 +50,7 @@ public class RenewalChecker
         return status.WithLines(language, Insights.ParseLanguages(cfg.Languages));
     }
 
-    public async Task RunAsync(IProgress<double> progress, CancellationToken ct)
+    public async Task RunAsync(RunProgress status, CancellationToken ct)
     {
         var cfg = Config;
         if (!cfg.EnableRenewalCheck)
@@ -79,16 +79,22 @@ public class RenewalChecker
         var webLeft = Math.Max(0, cfg.RenewalWebChecksPerRun);
         var ended = new List<(Series Series, TmdbShow? Tmdb, DateTime? LastAired)>();
         var counts = new Dictionary<string, int>();
+
+        // The series take 0-80 % of the progress bar (0-100 % without the revival watch).
+        var revivals = cfg.RevivalWatch && !string.IsNullOrWhiteSpace(cfg.TmdbApiKey);
+        status.Phase("checking", 0, revivals ? 80 : 100, series.Count);
         for (var i = 0; i < series.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
-            progress.Report(80.0 * i / Math.Max(1, series.Count));
+            status.Working(series[i].Name);
             try
             {
-                var (status, endedShow, usedWeb) = await CheckAsync(series[i], cfg, now, webLeft > 0, ct).ConfigureAwait(false);
+                var (result, endedShow, usedWeb) = await CheckAsync(series[i], cfg, now, webLeft > 0, ct).ConfigureAwait(false);
+                status.Count(c => c.Checked++);
                 if (usedWeb)
                 {
                     webLeft--;
+                    status.Count(c => c.WebSearches++);
                 }
 
                 if (endedShow is { } e)
@@ -96,9 +102,9 @@ public class RenewalChecker
                     ended.Add((series[i], e.Tmdb, e.LastAired));
                 }
 
-                if (status is not null)
+                if (result is not null)
                 {
-                    counts[status.State] = counts.GetValueOrDefault(status.State) + 1;
+                    counts[result.State] = counts.GetValueOrDefault(result.State) + 1;
                 }
             }
             catch (CostCapReachedException e)
@@ -109,12 +115,16 @@ public class RenewalChecker
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 _logger.LogWarning(e, "Media Insights: renewal check failed for {Name}", series[i].Name);
+                status.Count(c => c.Failed++);
             }
+
+            status.Step();
         }
 
         var state = _store.ReadState();
-        if (cfg.RevivalWatch && !string.IsNullOrWhiteSpace(cfg.TmdbApiKey))
+        if (revivals)
         {
+            status.Phase("revivals", 80, 100);
             try
             {
                 await RevivalWatchAsync(ended, state, cfg, now, ct).ConfigureAwait(false);
@@ -131,7 +141,7 @@ public class RenewalChecker
 
         state.LastRun = now;
         _store.WriteState(state);
-        progress.Report(100);
+        status.Report(100);
         _logger.LogInformation(
             "Media Insights: renewal check done for {Count} series ({Counts}); {Web} web searches",
             series.Count,
