@@ -88,6 +88,11 @@ public class RenewalChecker
                     counts[status.State] = counts.GetValueOrDefault(status.State) + 1;
                 }
             }
+            catch (CostCapReachedException e)
+            {
+                _logger.LogWarning("Media Insights: renewal check stopped: {Reason}", e.Message);
+                break;
+            }
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 _logger.LogWarning(e, "Media Insights: renewal check failed for {Name}", series[i].Name);
@@ -100,6 +105,10 @@ public class RenewalChecker
             try
             {
                 await RevivalWatchAsync(ended, state, cfg, now, ct).ConfigureAwait(false);
+            }
+            catch (CostCapReachedException e)
+            {
+                _logger.LogWarning("Media Insights: revival watch skipped: {Reason}", e.Message);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -265,8 +274,12 @@ public class RenewalChecker
     private async Task<RenewalStatus> WebAsync(Series series, int nextSeason, DateTime? lastAired, PluginConfiguration cfg, DateTime now, CancellationToken ct)
     {
         var request = RenewalPrompts.CheckRequest(series.Name, series.ProductionYear, series.Studios?.FirstOrDefault(), nextSeason, lastAired, now, cfg);
-        var resp = await ClaudeWriter.Client(cfg).Messages.Create(request.ToCreateParams(), cancellationToken: ct).ConfigureAwait(false);
-        resp = await _writer.ContinuePausedAsync(request, resp, cfg, ct).ConfigureAwait(false);
+        Anthropic.Models.Messages.Message resp;
+        using (UsageLog.ForItem(series))
+        {
+            resp = await _writer.SendAsync(request, cfg, ct, "renewal").ConfigureAwait(false);
+        }
+
         var sources = RenewalPrompts.ParseCheck(resp);
         var status = RenewalRules.FromWeb(sources, nextSeason, now, lastAired);
         status.WebSources = sources;
@@ -356,8 +369,7 @@ public class RenewalChecker
 
         // 3. One news search a week, matched to the library's ended series in code.
         var request = RenewalPrompts.RevivalNewsRequest(state.LastRevivalSearch ?? now.AddDays(-7), now, cfg);
-        var resp = await ClaudeWriter.Client(cfg).Messages.Create(request.ToCreateParams(), cancellationToken: ct).ConfigureAwait(false);
-        resp = await _writer.ContinuePausedAsync(request, resp, cfg, ct).ConfigureAwait(false);
+        var resp = await _writer.SendAsync(request, cfg, ct, "revival").ConfigureAwait(false);
         state.LastRevivalSearch = now;
         foreach (var (title, src) in RenewalPrompts.ParseRevivals(resp))
         {

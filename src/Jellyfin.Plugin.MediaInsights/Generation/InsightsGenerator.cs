@@ -359,6 +359,7 @@ public class InsightsGenerator
             return;
         }
 
+        using var forItem = UsageLog.ForItem(item);
         var result = await _writer.FillAsync(english, job, item.Overview, Config, ct).ConfigureAwait(false);
         await ApplyFillAsync(item, job, result, ct).ConfigureAwait(false);
     }
@@ -441,6 +442,7 @@ public class InsightsGenerator
     {
         var cfg = Config;
         var prepared = await PrepareAsync(item, cfg, ct, wd).ConfigureAwait(false);
+        using var forItem = UsageLog.ForItem(item);
         if (prepared.SourcesFailed)
         {
             throw new InvalidOperationException("Wikipedia or Wikidata could not be reached; the title is left for the next run.");

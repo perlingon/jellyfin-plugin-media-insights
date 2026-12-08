@@ -16,10 +16,12 @@ public class GenerateInsightsTask : IScheduledTask
     private readonly InsightsGenerator _generator;
     private readonly InsightsStore _store;
     private readonly BatchRunner _batch;
+    private readonly UsageLog _usage;
     private readonly ILogger<GenerateInsightsTask> _logger;
 
-    public GenerateInsightsTask(ILibraryManager libraryManager, InsightsGenerator generator, InsightsStore store, BatchRunner batch, ILogger<GenerateInsightsTask> logger)
+    public GenerateInsightsTask(ILibraryManager libraryManager, InsightsGenerator generator, InsightsStore store, BatchRunner batch, UsageLog usage, ILogger<GenerateInsightsTask> logger)
     {
+        _usage = usage;
         _batch = batch;
         _store = store;
         _libraryManager = libraryManager;
@@ -47,6 +49,26 @@ public class GenerateInsightsTask : IScheduledTask
     }
 
     public async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
+    {
+        await _usage.Prices.RefreshAsync(cancellationToken).ConfigureAwait(false);
+        using var run = _usage.BeginRun("generate");
+        try
+        {
+            await RunAsync(progress, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            run.Status = "cancelled";
+            throw;
+        }
+        catch
+        {
+            run.Status = "failed";
+            throw;
+        }
+    }
+
+    private async Task RunAsync(IProgress<double> progress, CancellationToken cancellationToken)
     {
         var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
         var kinds = new List<BaseItemKind>();
@@ -214,6 +236,11 @@ public class GenerateInsightsTask : IScheduledTask
                 _logger.LogWarning("Media Insights: rate limited by the Claude API; the rest waits for the next run");
                 return;
             }
+            catch (CostCapReachedException e)
+            {
+                _logger.LogWarning("Media Insights: run stopped: {Reason}", e.Message);
+                return;
+            }
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 _logger.LogError(e, "Media Insights: {Name} failed", item.Name);
@@ -230,6 +257,7 @@ public class GenerateInsightsTask : IScheduledTask
             {
                 if (_libraryManager.GetItemById(job.ItemId) is { } item && _store.Read(item) is { } english)
                 {
+                    using var forItem = UsageLog.ForItem(item);
                     var result = await _generator.Writer.FillAsync(english, job, item.Overview, Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration(), cancellationToken).ConfigureAwait(false);
                     await _generator.ApplyFillAsync(item, job, result, cancellationToken).ConfigureAwait(false);
                 }
@@ -237,6 +265,11 @@ public class GenerateInsightsTask : IScheduledTask
             catch (Anthropic.Exceptions.AnthropicRateLimitException)
             {
                 _logger.LogWarning("Media Insights: rate limited by the Claude API; the rest waits for the next run");
+                return;
+            }
+            catch (CostCapReachedException e)
+            {
+                _logger.LogWarning("Media Insights: run stopped: {Reason}", e.Message);
                 return;
             }
             catch (Exception e) when (e is not OperationCanceledException)

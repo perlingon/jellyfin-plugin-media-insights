@@ -11,6 +11,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     {
         serviceCollection.AddSingleton<InsightsStore>();
         serviceCollection.AddSingleton<Sources>();
+        serviceCollection.AddSingleton<PriceTable>();
+        serviceCollection.AddSingleton<UsageLog>();
         serviceCollection.AddSingleton<ClaudeWriter>();
         serviceCollection.AddSingleton<InsightsGenerator>();
         serviceCollection.AddSingleton<BatchRunner>();

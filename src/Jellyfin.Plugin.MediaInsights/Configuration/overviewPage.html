@@ -11,6 +11,8 @@
             <h2>Media Insights</h2>
             <h3>Statistics</h3>
             <div id="MediaInsightsStats" class="fieldDescription">Loading…</div>
+            <h3>Costs <span style="font-weight:normal;font-size:.8em;opacity:.7">estimates, US dollars</span></h3>
+            <div id="MediaInsightsCosts" class="fieldDescription">Loading…</div>
             <h3>Settings</h3>
             <div id="MediaInsightsSummary" class="fieldDescription">Loading…</div>
             <p><a is="emby-linkbutton" class="raised button-submit emby-button" href="#/configurationpage?name=Media%20Insights" style="display:inline-block;margin-top:1em"><span>Change settings</span></a></p>
@@ -83,6 +85,99 @@
                 }).catch(function (e) { box.textContent = 'Could not load statistics (' + e.message + ').'; });
             }
 
+            var taskNames = { generate: 'Generate media insights', renewal: 'Check renewal status', manual: 'Outside scheduled runs' };
+            var statusNames = { done: 'Done', cancelled: 'Cancelled', failed: 'Failed', cap: 'Stopped by the monthly cap', running: 'Running', interrupted: 'Interrupted' };
+            var partCols = [['Extract', 'extract'], ['Write', 'write'], ['Translate', 'translate'], ['Renewal', 'renewal'], ['Revival', 'revival'], ['Web search', 'webSearch']];
+
+            function usd(v) {
+                if (v === null || v === undefined) return '–';
+                if (v === 0) return '$0';
+                if (v >= 1) return '$' + v.toFixed(2);
+                if (v >= 0.01) return '$' + v.toFixed(3);
+                return v < 0.0001 ? '<$0.0001' : '$' + v.toFixed(4);
+            }
+
+            function when(d) { return d ? new Date(d).toLocaleString() : '–'; }
+
+            // Only the part columns that have any cost in these rows.
+            function usedParts(rows) {
+                return partCols.filter(function (p) { return rows.some(function (r) { return r.parts[p[1]] > 0; }); });
+            }
+
+            function unknownNote(n) {
+                return n ? ' <span title="Calls to a model without a known price are not in the total">(+' + n + ' call' + (n === 1 ? '' : 's') + ', price unknown)</span>' : '';
+            }
+
+            function runTable(runs, withTask) {
+                if (!runs.length) return '<p>No runs recorded yet.</p>';
+                var parts = usedParts(runs);
+                return '<table style="border-collapse:collapse"><tr>' + (withTask ? '<th ' + left + '>Task</th>' : '') +
+                    '<th ' + left + '>Started</th><th ' + left + '>Status</th><th ' + cell + '>Total</th><th ' + cell + '>Titles</th><th ' + cell + '>Per title</th>' +
+                    parts.map(function (p) { return '<th ' + cell + '>' + p[0] + '</th>'; }).join('') + '</tr>' +
+                    runs.map(function (r) {
+                        return '<tr>' + (withTask ? '<td ' + left + '>' + esc(taskNames[r.task] || r.task) + '</td>' : '') +
+                            '<td ' + left + '>' + when(r.started) + '</td><td ' + left + '>' + esc(statusNames[r.status] || r.status) + '</td>' +
+                            '<td ' + cell + '>' + usd(r.total) + unknownNote(r.unknownCalls) + '</td><td ' + cell + '>' + r.titles + '</td><td ' + cell + '>' + usd(r.perTitle) + '</td>' +
+                            parts.map(function (p) { return '<td ' + cell + '>' + usd(r.parts[p[1]]) + '</td>'; }).join('') + '</tr>';
+                    }).join('') + '</table>';
+            }
+
+            function titleTable(titles) {
+                if (!titles.length) return '<p>None yet.</p>';
+                var parts = usedParts(titles);
+                return '<table style="border-collapse:collapse"><tr><th ' + left + '>Title</th><th ' + cell + '>Total</th><th ' + cell + '>Calls</th>' +
+                    parts.map(function (p) { return '<th ' + cell + '>' + p[0] + '</th>'; }).join('') + '<th ' + left + '>Last</th></tr>' +
+                    titles.map(function (t) {
+                        return '<tr><td ' + left + '>' + esc(t.title || t.item) + '</td><td ' + cell + '>' + usd(t.total) + (t.someUnpriced ? ' *' : '') + '</td><td ' + cell + '>' + t.calls + '</td>' +
+                            parts.map(function (p) { return '<td ' + cell + '>' + usd(t.parts[p[1]]) + '</td>'; }).join('') +
+                            '<td ' + left + '>' + new Date(t.last).toLocaleDateString() + '</td></tr>';
+                    }).join('') + '</table>';
+            }
+
+            function loadCosts() {
+                var box = page.querySelector('#MediaInsightsCosts');
+                get('MediaInsights/Costs').then(function (c) {
+                    var m = c.month;
+                    var monthName = new Date(c.monthStart).toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+                    var html = '<p style="margin:.3em 0">Worked out from the token counts Claude reports and the prices below. Your Anthropic invoice is what counts.</p>';
+                    html += '<p style="margin:1em 0 .3em"><b>' + esc(monthName) + ':</b> ' + usd(m.total) + unknownNote(m.unknownCalls) + ', ' + m.calls + ' Claude calls' +
+                        (m.batchCalls ? ' (' + m.batchCalls + ' in batches)' : '') + ', ' + m.webSearches + ' web searches, ' + m.titles + ' titles' +
+                        (m.perTitle !== null ? ', ' + usd(m.perTitle) + ' per title' : '') + '.</p>';
+                    if (c.monthlyCap > 0) {
+                        html += '<p style="margin:.3em 0">Monthly cap: ' + usd(m.total) + ' of ' + usd(c.monthlyCap) + (c.capReached ? ', <b>reached</b>: scheduled runs send nothing more to Claude this month.' : '.') + '</p>';
+                    }
+                    var tasks = Object.keys(c.monthByTask || {});
+                    var parts = usedParts([m]);
+                    if (m.calls) {
+                        html += '<table style="border-collapse:collapse;margin-top:.5em"><tr><th ' + left + '>By part</th><th ' + cell + '></th></tr>' +
+                            parts.map(function (p) { return '<tr><td ' + left + '>' + p[0] + '</td><td ' + cell + '>' + usd(m.parts[p[1]]) + '</td></tr>'; }).join('') +
+                            '<tr><th ' + left + '>By task</th><th ' + cell + '></th></tr>' +
+                            tasks.map(function (t) { return '<tr><td ' + left + '>' + esc(taskNames[t] || t) + '</td><td ' + cell + '>' + usd(c.monthByTask[t]) + '</td></tr>'; }).join('') +
+                            '<tr><th ' + left + '>By model</th><th ' + cell + '></th></tr>' +
+                            c.monthByModel.map(function (x) {
+                                return '<tr><td ' + left + '>' + esc(x.name || x.model) + ' (' + x.calls + ' calls)</td><td ' + cell + '>' + (x.priced ? usd(x.total) : 'price unknown' + (x.total > 0 ? ' (web search ' + usd(x.total) + ')' : '')) + '</td></tr>';
+                            }).join('') + '</table>';
+                    }
+                    var lastRuns = ['generate', 'renewal'].map(function (t) { return c.lastRun[t]; }).filter(Boolean);
+                    html += '<p style="margin:1.5em 0 .3em"><b>Last run</b> of each task:</p>' + runTable(lastRuns, true);
+                    if (c.recentRuns.length > lastRuns.length) {
+                        html += '<details style="margin-top:.5em"><summary>Recent runs</summary>' + runTable(c.recentRuns, true) + '</details>';
+                    }
+                    html += '<p style="margin:1.5em 0 .3em"><b>Most expensive titles</b> this month:</p>' + titleTable(c.topTitlesMonth);
+                    if (c.topTitles.length) {
+                        html += '<details style="margin-top:.5em"><summary>Most expensive titles since ' + (c.since ? new Date(c.since).toLocaleDateString() : 'the start') + '</summary>' + titleTable(c.topTitles) + '</details>';
+                    }
+                    if (c.topTitles.some(function (t) { return t.someUnpriced; })) {
+                        html += '<p>* Some calls for this title used a model without a known price.</p>';
+                    }
+                    html += '<p style="margin-top:1.5em">Prices: ' + (c.pricesFrom === 'online' ? 'prices.json from the plugin repository' : 'built into this version') +
+                        (c.pricesUpdated ? ', updated ' + esc(c.pricesUpdated) : '') + (c.priceOverrides ? ', with your own prices on top' : '') +
+                        '. Batches ' + Math.round(c.batchDiscount * 100) + '% off tokens; web search ' + usd(c.webSearchPer1000) + ' per 1,000 searches. ' +
+                        'Batch results count in the run that collects them.</p>';
+                    box.innerHTML = html;
+                }).catch(function (e) { box.textContent = 'Could not load costs (' + e.message + ').'; });
+            }
+
             function onOff(v) { return v ? 'On' : 'Off'; }
 
             function loadSummary() {
@@ -104,6 +199,7 @@
                         ['Claude', esc(c.Model) + ', ' + esc(c.Effort) + ' effort' + (c.ApiKey ? '' : ' (API key from the server environment)')],
                         ['Writes for', kinds + ', ' + c.TitlesPerRun + ' titles per run'],
                         ['Batch API', onOff(c.UseBatchApi)],
+                        ['Monthly cost cap', c.MonthlyCostCapUsd > 0 ? '$' + c.MonthlyCostCapUsd : 'Off'],
                         ['Rewrite older texts', onOff(c.UpgradeOldTexts)],
                         ['Languages', 'English' + (c.Languages ? ', ' + esc(c.Languages) : '')],
                         ['Titles', titleRules.length ? titleRules.join('; ') : 'English title as main title'],
@@ -127,6 +223,7 @@
 
             page.addEventListener('pageshow', function () {
                 loadStats();
+                loadCosts();
                 loadSummary();
             });
         })();

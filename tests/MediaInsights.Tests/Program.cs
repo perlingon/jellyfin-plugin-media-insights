@@ -220,6 +220,56 @@ Check(seen.Any(x => x == "POST /v1/messages/batches ok-body") && got.ProcessingS
 Check(results.SequenceEqual(new[] { "a:Short.", "b:failed" }), "batch results read (" + string.Join(", ", results) + ")");
 
 
+// Cost statistics: prices, usage and per-run totals
+var builtIn = PriceTable.Defaults;
+Check(builtIn.Models?.Count > 10 && builtIn.Find("claude-sonnet-5-5")?.Input == 2m, "built-in prices.json read");
+Check(builtIn.Find("claude-haiku-4-5-20251001")?.Input == 1m, "dated model id found");
+Check(builtIn.Find("claude-opus-4-20250514")?.Input == 15m, "model alias found");
+Check(builtIn.Find("claude-example-9") is null, "unknown model has no price");
+var usageMsg = JsonSerializer.Deserialize<Message>("""
+{"id":"msg_2","type":"message","role":"assistant","model":"claude-sonnet-5-5","content":[{"type":"text","text":"{}"}],"stop_reason":"end_turn","stop_sequence":null,
+ "usage":{"input_tokens":100000,"output_tokens":10000,"cache_creation_input_tokens":3000,"cache_read_input_tokens":20000,
+  "cache_creation":{"ephemeral_5m_input_tokens":2000,"ephemeral_1h_input_tokens":1000},"server_tool_use":{"web_search_requests":3}}}
+""")!;
+var ue = UsageEntry.From(usageMsg, "write", batch: false);
+Check(ue.Input == 100000 && ue.Output == 10000 && ue.CacheWrite == 2000 && ue.CacheWrite1h == 1000 && ue.CacheRead == 20000 && ue.WebSearches == 3 && ue.Model == "claude-sonnet-5-5", "usage read from a response");
+// 0.1M*2 + 0.01M*10 + 2000*2.5/1M + 1000*4/1M + 20000*0.1/1M = 0.2 + 0.1 + 0.005 + 0.004 + 0.002
+Check(builtIn.TokenCost(ue) == 0.311m, "token cost " + builtIn.TokenCost(ue));
+Check(builtIn.SearchCost(3) == 0.03m, "web search fee");
+ue.Batch = true;
+Check(builtIn.TokenCost(ue) == 0.1555m, "batch half price");
+var haikuLong = new UsageEntry { Model = "claude-haiku-5-5", Input = 150000, Output = 1000 };
+var haikuShort = new UsageEntry { Model = "claude-haiku-5-5", Input = 50000, Output = 1000 };
+Check(builtIn.TokenCost(haikuLong) == 0.0775m && builtIn.TokenCost(haikuShort) == 0.0055m, "long prompt prices");
+Check(builtIn.TokenCost(new UsageEntry { Model = "claude-example-9", Input = 1000 }) is null, "price unknown, not guessed");
+var over = PriceFile.Parse("""{"models":{"claude-example-9":{"input":1,"output":2}, "claude-sonnet-5-5":{"output":12}}, "futureField":{"x":1}}""");
+var merged = builtIn.With(over);
+Check(merged.Find("claude-example-9")?.Input == 1m && merged.Find("claude-sonnet-5-5") is { Input: 2m, Output: 12m }, "overrides laid over, unknown fields ignored");
+var usageLog = new UsageLog(new PriceTable());
+var run1 = usageLog.BeginRun("generate");
+var titleId = Guid.NewGuid();
+using (UsageLog.ForItem(titleId, "Example Film (2001)"))
+{
+    usageLog.Record(usageMsg, "extract");
+    usageLog.Record(usageMsg, "write");
+}
+
+usageLog.Record(usageMsg, "translate", batch: true, item: Guid.NewGuid(), title: "Example Show (2010)");
+run1.Dispose();
+usageLog.Record(usageMsg, "write");
+var costCfg = new PluginConfiguration { MonthlyCostCapUsd = 1m };
+var report = CostReport.Build(usageLog.Entries(), builtIn, costCfg, DateTime.UtcNow);
+var last = report.LastRun.GetValueOrDefault("generate");
+Check(last is { Calls: 3, Titles: 2, BatchCalls: 1, Status: "done", WebSearches: 9 } && last.Parts.Extract == 0.311m && last.Parts.Translate == 0.1555m && last.Parts.WebSearch == 0.09m, "run totals by part");
+Check(report.Month.Calls == 4 && report.MonthByTask.ContainsKey("manual") && report.TopTitles[0].Title == "Example Film (2001)", "month totals and top titles");
+Check(report.Month.Total > 1m && report.CapReached && usageLog.CapReached(costCfg), "monthly cap reached");
+var capRun = usageLog.BeginRun("renewal");
+var capped = false;
+try { usageLog.CheckCap(costCfg); } catch (CostCapReachedException) { capped = true; }
+capRun.Dispose();
+Check(capped && CostReport.Build(usageLog.Entries(), builtIn, costCfg, DateTime.UtcNow).LastRun["renewal"].Status == "cap", "cap stops a run");
+Check(UsageLog.Run is null, "run scope ended");
+
 // Bulk Wikidata lookup, against canned answers
 var sparqlSeen = new List<string>();
 var fakeHttp = new FakeHttpFactory(req =>

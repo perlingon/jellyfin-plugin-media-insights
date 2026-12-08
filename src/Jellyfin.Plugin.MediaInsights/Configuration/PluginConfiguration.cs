@@ -90,6 +90,15 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Watch ended series for revivals (TMDB changes daily, a news search weekly).</summary>
     public bool RevivalWatch { get; set; }
 
+    /// <summary>Stop scheduled runs once this month's estimated Claude cost (US dollars) reaches this; 0 turns the cap off.</summary>
+    public decimal MonthlyCostCapUsd { get; set; }
+
+    /// <summary>Fetch current Claude prices (prices.json in the plugin's repository) about once a day.</summary>
+    public bool FetchPrices { get; set; } = true;
+
+    /// <summary>Own prices in the prices.json format, laid over the others (e.g. for a model the plugin doesn't know yet).</summary>
+    public string PriceOverrides { get; set; } = string.Empty;
+
     /// <summary>Titles Claude didn't know are retried after this many days.</summary>
     public int RetryUnknownDays { get; set; } = 30;
 

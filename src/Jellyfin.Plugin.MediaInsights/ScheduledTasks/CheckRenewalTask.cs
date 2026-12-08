@@ -7,10 +7,12 @@ namespace Jellyfin.Plugin.MediaInsights.ScheduledTasks;
 public class CheckRenewalTask : IScheduledTask
 {
     private readonly RenewalChecker _checker;
+    private readonly UsageLog _usage;
 
-    public CheckRenewalTask(RenewalChecker checker)
+    public CheckRenewalTask(RenewalChecker checker, UsageLog usage)
     {
         _checker = checker;
+        _usage = usage;
     }
 
     public string Name => "Check renewal status";
@@ -32,6 +34,23 @@ public class CheckRenewalTask : IScheduledTask
         };
     }
 
-    public Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken) =>
-        _checker.RunAsync(progress, cancellationToken);
+    public async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
+    {
+        await _usage.Prices.RefreshAsync(cancellationToken).ConfigureAwait(false);
+        using var run = _usage.BeginRun("renewal");
+        try
+        {
+            await _checker.RunAsync(progress, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            run.Status = "cancelled";
+            throw;
+        }
+        catch
+        {
+            run.Status = "failed";
+            throw;
+        }
+    }
 }
