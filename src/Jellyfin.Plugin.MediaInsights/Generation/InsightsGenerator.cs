@@ -465,7 +465,7 @@ public class InsightsGenerator
         return existing is not null
             && ((existing.Skip is null && existing.Version < Insights.CurrentVersion(item is Series))
                 // Poorly reviewed titles skipped before they got a plot and trivia.
-                || (existing.Skip == "negative" && existing.PlotSource is null));
+                || (existing.Skip is "negative" or "unknown" && existing.PlotSource is null));
     }
 
     /// <summary>Generate and store insights for one title, right away.</summary>
@@ -652,9 +652,30 @@ public class InsightsGenerator
     public static List<TriviaItem> Candidates(PreparedTitle p, PluginConfiguration cfg) =>
         Trivia.Select(p.Raw ?? new(), cfg, p.Directors, p.Cast, p.Crew);
 
+    /// <summary>
+    /// True when a rewrite came back "unknown" for a title that already has texts,
+    /// so the earlier texts should be kept rather than replaced with nothing.
+    /// </summary>
+    internal static bool KeepsEarlierTexts(Insights? earlier, Insights result) =>
+        result.Skip == "unknown"
+        && earlier is { Skip: null }
+        && (!string.IsNullOrWhiteSpace(earlier.Consensus) || !string.IsNullOrWhiteSpace(earlier.ConsensusShort));
+
     /// <summary>Store what Claude wrote for a prepared title.</summary>
     public Insights Save(BaseItem item, PreparedTitle p, Insights result, PluginConfiguration cfg)
     {
+        var earlier = _store.Read(item);
+        if (KeepsEarlierTexts(earlier, result))
+        {
+            // A rewrite (e.g. after a format change) that comes back "unknown" would
+            // replace good texts with nothing. Keep them, marked as current so the
+            // title isn't rewritten again on every run.
+            earlier!.Version = Insights.CurrentVersion(item is Series);
+            _store.Write(item, earlier, cfg.WriteToNfo);
+            _logger.LogInformation("{Name}: rewrite came back unknown; earlier texts kept", p.Name);
+            return earlier;
+        }
+
         result.TriviaSource = result.Trivia.Count > 0 && p.Raw is { Count: > 0 } ? p.ArticleUrl : null;
         result.Version = Insights.CurrentVersion(item is Series);
         result.EndTagChecked = p.EndTagChecked;
@@ -663,8 +684,14 @@ public class InsightsGenerator
             // Poorly reviewed: no verdict at all, only the plot and trivia.
             result.ClearVerdict();
         }
+        else if (result.Skip == "unknown")
+        {
+            // Reception too thinly covered to sum up: no verdict, but the facts
+            // (plot, trivia, awards) are still kept.
+            result.ClearVerdict(keepAwards: true);
+        }
 
-        if (result.Skip is null or "negative")
+        if (result.Skip is null or "negative" or "unknown")
         {
             if (p.OmdbShort is not null || p.OmdbLong is not null)
             {
@@ -679,9 +706,9 @@ public class InsightsGenerator
                 result.PlotSource = result.PlotShort is null ? "none" : "ai";
             }
 
-            if (result.Skip == "negative")
+            if (result.Skip is "negative" or "unknown")
             {
-                // Marks a poorly reviewed title as written with plot and trivia.
+                // Marks a skipped title as written with plot and trivia.
                 result.PlotSource ??= "none";
             }
 

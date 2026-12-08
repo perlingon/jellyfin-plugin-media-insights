@@ -83,7 +83,7 @@ One snippet of 1–2 sentences summarising major wins and nominations (Oscars, B
 
 - **Mostly negative reception, with no reappraisal:** set `skip` to `negative` and leave the label, consensus, consensus_short, mood, headsup and awards empty. Still pick the trivia and write the plot (when asked to), with their translations: people who own the film may still enjoy those.
 - **Mixed or polarising:** write the text. Lead with the positives, and turn the weaknesses into a cheeky wink rather than a judgement ("trades nuance for slasher chases in the second half, and isn't sorry").
-- **Reception you don't know well enough** (obscure, very new, little coverage) even after a web search: set `skip` to `unknown`. Never invent a critical reception.
+- **Reception you don't know well enough** (obscure, very new, little coverage) even after a web search: set `skip` to `unknown` and leave the label, consensus, consensus_short, mood and headsup empty. Never invent a critical reception. Still pick the trivia, write the awards (they are facts, not a verdict) and write the plot (when asked to), with their translations.
 - **Series:** write about the show as a whole. If seasons were received very differently, say so in one sentence.
 - **Never spoil the plot.**
 - **Language:** English.
