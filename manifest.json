@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/perlingon/jellyfin-plugin-media-insights/main/assets/thumb.png",
     "versions": [
       {
+        "version": "1.12.0.0",
+        "changelog": "Settings: collapsible sections, audit of descriptions and defaults (#37)",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.12.0.0/MediaInsights_1.12.0.0_jellyfin-12.zip",
+        "checksum": "15605a367c103a5ff6e1d5f1d8a87128",
+        "timestamp": "2026-12-08T22:39:38Z"
+      },
+      {
         "version": "1.11.0.1",
         "changelog": "Plugin page buttons: Jellyfin theme classes throughout (1.11.0.1) (#36)",
         "targetAbi": "12.0.0.0",
