@@ -19,10 +19,23 @@ public class RenewalStatus
     public const string Revival = "revival";
 
     /// <summary>Raised when the web rules change, so earlier web results are searched again.</summary>
-    public const int CurrentRules = 7; // 7: dates from URLs, orders "through season N" (1.8.4.1); 4: the whole answer is read after web searches (1.7.1.0); 5: studios count, corroborated sources (1.7.7.0); 6: multi-season orders (1.8.4.0)
+    public const int CurrentRules = 8; // 8: announced parts of a year ("midseason 2027" = early 2027) (1.8.5.1); 7: dates from URLs, orders "through season N" (1.8.4.1); 4: the whole answer is read after web searches (1.7.1.0); 5: studios count, corroborated sources (1.7.7.0); 6: multi-season orders (1.8.4.0)
 
     /// <summary>"Not yet confirmed" results decided under older rules than this are searched again (the old search could not see multi-season orders).</summary>
     public const int ResearchNotConfirmedBelow = 6;
+
+    /// <summary>
+    /// Confirmed results from rules older than this whose sources gave only a premiere year are
+    /// searched again: earlier searches did not ask for an announced part of the year.
+    /// </summary>
+    public const int ResearchYearOnlyBelow = 8;
+
+    /// <summary>A confirmed web result whose sources named only the premiere year, from rules before <see cref="ResearchYearOnlyBelow"/>.</summary>
+    [JsonIgnore]
+    public bool NeedsPremiereResearch =>
+        SourceKind == "web" && State is Renewed or FinalSeason && Rules < ResearchYearOnlyBelow
+        && WebSources is { Count: > 0 } ws
+        && ws.Any(w => RenewalRules.PremiereLevel(w.Premiere) == 1) && ws.All(w => RenewalRules.PremiereLevel(w.Premiere) <= 1);
 
     /// <summary>The rules version of the last web search.</summary>
     [JsonPropertyName("rules")]
@@ -266,6 +279,8 @@ public class RenewalStatus
                 return Season is { } n ? string.Format(inv, t.NotConfirmed, n) : t.NextNotConfirmed;
         }
 
+        var confirmed = parts.Count;
+
         // Structured production status in any language; an older free-text one only in English.
         if ((RenewalText.Production(ProductionStage, ProductionYear, lang, FilmingStart, DateTime.UtcNow) ?? (lang == "en" ? Production : null)) is { Length: > 0 } p)
         {
@@ -275,6 +290,13 @@ public class RenewalStatus
         if (RenewalText.Premiere(Premiere, PremiereLevel, lang) is { } when)
         {
             parts.Add(when);
+        }
+
+        // A line for several seasons says which season the details belong to:
+        // "Seasons 17–19 confirmed · Season 17 estimated late 2027".
+        if (State == Renewed && Season is { } first && SeasonTo > first && parts.Count > confirmed)
+        {
+            parts[confirmed] = string.Format(inv, t.SeasonDetail, first, RenewalText.LowerFirst(parts[confirmed], lang));
         }
 
         return string.Join(" · ", parts);
@@ -655,7 +677,7 @@ public static class RenewalRules
         if (premiere is not null)
         {
             status.Premiere = premiere.Premiere;
-            status.PremiereLevel = PremiereLevel(premiere.Premiere) == 3 ? "exact" : "window";
+            status.PremiereLevel = PremiereLevel(premiere.Premiere) == Exact ? "exact" : "window";
             status.PremiereSource = premiere.Url;
         }
 
@@ -691,15 +713,75 @@ public static class RenewalRules
 
         if (DateTime.TryParseExact(p, "yyyy-MM-dd", inv, DateTimeStyles.None, out _))
         {
-            return 3;
+            return Exact;
         }
 
         if (DateTime.TryParseExact(p, "yyyy-MM", inv, DateTimeStyles.None, out _))
+        {
+            return 3;
+        }
+
+        if (PartOfYear(p) is not null)
         {
             return 2;
         }
 
         return DateTime.TryParseExact(p, "yyyy", inv, DateTimeStyles.None, out _) ? 1 : 0;
+    }
+
+    /// <summary>Premiere level of an exact date (see <see cref="PremiereLevel"/>).</summary>
+    internal const int Exact = 4;
+
+    /// <summary>"2027-early" → a date in that part of the year (February, June or October).</summary>
+    internal static DateTime? PartOfYear(string? p)
+    {
+        var m = p is null ? null : System.Text.RegularExpressions.Regex.Match(p, @"^((?:19|20)\d\d)-(early|mid|late)$");
+        if (m is not { Success: true })
+        {
+            return null;
+        }
+
+        var month = m.Groups[2].Value switch { "early" => 2, "mid" => 6, _ => 10 };
+        return new DateTime(int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), month, 1, 0, 0, 0, DateTimeKind.Utc);
+    }
+
+    /// <summary>
+    /// A premiere as sources word it, made into one of the stored forms: "2027-01-12", "2027-01",
+    /// "2027", or "2027-early/mid/late" for an announced part of the year. US slots map to a part:
+    /// midseason, winter and spring are early, summer is mid, fall and autumn are late.
+    /// </summary>
+    internal static string? NormalizePremiere(string? p)
+    {
+        if (string.IsNullOrWhiteSpace(p))
+        {
+            return null;
+        }
+
+        var text = p.Trim().ToLowerInvariant();
+        if (PremiereLevel(text) > 0)
+        {
+            return text;
+        }
+
+        var year = System.Text.RegularExpressions.Regex.Match(text, @"(?:19|20)\d\d");
+        var part = System.Text.RegularExpressions.Regex.Match(text, @"mid-?season|early|mid|late|winter|spring|summer|fall|autumn");
+        if (!year.Success)
+        {
+            return null;
+        }
+
+        if (!part.Success)
+        {
+            return year.Value;
+        }
+
+        var name = part.Value.Replace("-", string.Empty, StringComparison.Ordinal) switch
+        {
+            "midseason" or "winter" or "spring" or "early" => "early",
+            "summer" or "mid" => "mid",
+            _ => "late",
+        };
+        return year.Value + "-" + name;
     }
 
     /// <summary>

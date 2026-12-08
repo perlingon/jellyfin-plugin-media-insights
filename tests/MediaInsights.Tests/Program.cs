@@ -44,7 +44,7 @@ var uiTexts = new Dictionary<string, UiText>
         t.Mood = "Stämning"; t.HeadsUp = "Bra att veta"; t.Awards = "Priser"; t.Trivia = "Trivia"; t.More = "Mer";
         t.MonthNames = "januari februari mars april maj juni juli augusti september oktober november december";
         t.DayFormat = "{d} {month} {y}"; t.MonthFormat = "{month} {y}";
-        t.SeasonConfirmed = "Säsong {0} bekräftad"; t.FinalSeasonConfirmed = "Sista säsongen bekräftad"; t.SeasonConfirmedFinal = "Säsong {0} bekräftad som sista"; t.SeasonsConfirmed = "Säsong {0}–{1} bekräftade"; t.SeasonsConfirmedFinal = "Säsong {0}–{1} bekräftade som sista";
+        t.SeasonConfirmed = "Säsong {0} bekräftad"; t.FinalSeasonConfirmed = "Sista säsongen bekräftad"; t.SeasonConfirmedFinal = "Säsong {0} bekräftad som sista"; t.SeasonsConfirmed = "Säsong {0}–{1} bekräftade"; t.SeasonsConfirmedFinal = "Säsong {0}–{1} bekräftade som sista"; t.SeasonDetail = "Säsong {0} {1}";
         t.Estimated = "Beräknad premiär {0}"; t.FilmingYear = "Inspelning {0}";
         t.Filmed = "Inspelad {0}"; t.EarlyYear = "början av {0}"; t.MidYear = "mitten av {0}"; t.LateYear = "slutet av {0}";
     }),
@@ -454,6 +454,15 @@ var multiStatus = RenewalRules.FromWeb(new[] { multi }, 17, now, new DateTime(20
 Check(multiStatus.SeasonTo == 19 && multiStatus.BuildLine() == "Seasons 17–19 confirmed", "line: multi-season order: " + multiStatus.BuildLine());
 var finalMultiStatus = RenewalRules.FromWeb(new[] { finalMulti }, 17, now, new DateTime(2026, 5, 17));
 Check(finalMultiStatus.FinalOrder && finalMultiStatus.BuildLine() == "Seasons 17–19 confirmed as final", "line: final multi-season order: " + finalMultiStatus.BuildLine());
+Check(new RenewalStatus { State = "renewed", Season = 17, SeasonTo = 19, Premiere = "2027-10", PremiereLevel = "estimated" }.BuildLine() == "Seasons 17–19 confirmed · Season 17 estimated late 2027", "line: multi-season details name their season");
+Check(new RenewalStatus { State = "renewed", Season = 17, SeasonTo = 19, Premiere = "2027-early", PremiereLevel = "window" }.BuildLine() == "Seasons 17–19 confirmed · Season 17 premieres early 2027", "line: announced part of the year");
+Check(new RenewalStatus { State = "renewed", Season = 5, Premiere = "2027-mid", PremiereLevel = "window" }.BuildLine() == "Season 5 confirmed · Premieres mid 2027", "line: announced part of the year, one season");
+Check(RenewalRules.NormalizePremiere("Midseason 2027") == "2027-early" && RenewalRules.NormalizePremiere("fall 2026") == "2026-late" && RenewalRules.NormalizePremiere("2027-mid") == "2027-mid"
+    && RenewalRules.NormalizePremiere("2027") == "2027" && RenewalRules.NormalizePremiere("2027-03") == "2027-03" && RenewalRules.NormalizePremiere("TBA") is null, "premiere slots map to early, mid or late");
+var slotSources = new[] { Src("trade", "renewed", 9, premiere: "2027"), Src("network", "renewed", 9, premiere: "2027-early") };
+Check(RenewalRules.FromWeb(slotSources, 9, now, now) is { Premiere: "2027-early", PremiereLevel: "window" }, "web: an announced part of the year beats a bare year");
+Check(new RenewalStatus { State = "renewed", SourceKind = "web", Rules = 7, WebSources = new() { Src("trade", "renewed", 9, premiere: "2027") } }.NeedsPremiereResearch
+    && !new RenewalStatus { State = "renewed", SourceKind = "web", Rules = 8, WebSources = new() { Src("trade", "renewed", 9, premiere: "2027") } }.NeedsPremiereResearch, "a year-only premiere from older rules is searched again once");
 var carried = RenewalRules.CarryOver(new RenewalStatus { State = "renewed", Season = 17, SeasonTo = 19, Premiere = "2026-09-27", PremiereLevel = "exact" }, 18)!;
 Check(carried.Season == 18 && carried.SeasonTo == 19 && carried.Premiere is null && carried.BuildLine() == "Seasons 18–19 confirmed", "carry-over: the order covers the next season: " + carried.BuildLine());
 var carriedLast = RenewalRules.CarryOver(carried, 19)!;

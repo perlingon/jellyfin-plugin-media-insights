@@ -185,12 +185,15 @@ per-run limit), since earlier searches did not look for such orders.
 The line names the whole order ("Seasons 17–19 confirmed · Estimated early
 2027", or "… confirmed as final" when the order was announced as the last). As
 each season airs, the order carries over to the next one without a new search:
-"Seasons 18–19 confirmed", then "Season 19 confirmed".
+"Seasons 18–19 confirmed", then "Season 19 confirmed". Details then name the
+season they belong to: "Seasons 17–19 confirmed · Season 17 estimated late 2027".
 
 Estimated premieres and production periods are written as early, mid or late in
 a year ("Season 3 confirmed as final · Filmed mid 2026 · Estimated early 2027");
 months and days appear only when a source announces them ("Premieres March
-2027"). When a source says when filming started (or reports that filming has
+2027"). An announced slot becomes a part of the year ("midseason 2027" →
+"Premieres early 2027"; winter and spring are early, summer mid, fall late) and
+beats an estimate. When a source says when filming started (or reports that filming has
 begun), the premiere is estimated about 8 months later; otherwise from earlier
 seasons' premieres. "Filming 2026" becomes "Filmed mid 2026" about 3 months after
 filming started. The words come from the same per-language wording as the rest

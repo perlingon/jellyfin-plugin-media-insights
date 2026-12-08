@@ -28,6 +28,7 @@ public sealed class UiText
     [JsonPropertyName("seasonConfirmedFinal")] public string SeasonConfirmedFinal { get; set; } = string.Empty;
     [JsonPropertyName("seasonsConfirmed")] public string SeasonsConfirmed { get; set; } = string.Empty;
     [JsonPropertyName("seasonsConfirmedFinal")] public string SeasonsConfirmedFinal { get; set; } = string.Empty;
+    [JsonPropertyName("seasonDetail")] public string SeasonDetail { get; set; } = string.Empty;
     [JsonPropertyName("cancelledAfter")] public string CancelledAfter { get; set; } = string.Empty;
     [JsonPropertyName("cancelled")] public string Cancelled { get; set; } = string.Empty;
     [JsonPropertyName("notConfirmed")] public string NotConfirmed { get; set; } = string.Empty;
@@ -60,7 +61,7 @@ public sealed class UiText
         MonthNames = "January February March April May June July August September October November December",
         DayFormat = "{d} {mon} {y}", MonthFormat = "{month} {y}",
         SeasonConfirmed = "Season {0} confirmed", NewSeasonConfirmed = "New season confirmed", FinalSeasonConfirmed = "Final season confirmed", SeasonConfirmedFinal = "Season {0} confirmed as final",
-        SeasonsConfirmed = "Seasons {0}–{1} confirmed", SeasonsConfirmedFinal = "Seasons {0}–{1} confirmed as final",
+        SeasonsConfirmed = "Seasons {0}–{1} confirmed", SeasonsConfirmedFinal = "Seasons {0}–{1} confirmed as final", SeasonDetail = "Season {0} {1}",
         CancelledAfter = "Cancelled after season {0}", Cancelled = "Cancelled",
         NotConfirmed = "Season {0} not yet confirmed", NextNotConfirmed = "Next season not yet confirmed", RevivalConfirmed = "Revival confirmed",
         PremieresDay = "Premieres {0}", PremieresMonth = "Premieres {0}", PremieresYear = "Premieres {0}", Estimated = "Estimated {0}",
@@ -110,7 +111,7 @@ public sealed class UiText
             }
         }
 
-        foreach (var (name, value) in new[] { ("seasonsConfirmed", SeasonsConfirmed), ("seasonsConfirmedFinal", SeasonsConfirmedFinal) })
+        foreach (var (name, value) in new[] { ("seasonsConfirmed", SeasonsConfirmed), ("seasonsConfirmedFinal", SeasonsConfirmedFinal), ("seasonDetail", SeasonDetail) })
         {
             if (!Has(value, "{0}") || !Has(value, "{1}")
                 || value.Replace("{0}", string.Empty, StringComparison.Ordinal).Replace("{1}", string.Empty, StringComparison.Ordinal).Contains('{', StringComparison.Ordinal))
@@ -177,6 +178,27 @@ public static class RenewalText
 
     /// <summary>Production status as a short phrase: stage plus year for filming.</summary>
     /// <summary>"early 2027", "mid 2027" or "late 2027" (January-April, May-August, September-December).</summary>
+    /// <summary>"Estimated late 2027" → "estimated late 2027", to follow "Season 17".</summary>
+    internal static string LowerFirst(string text, string lang)
+    {
+        if (text.Length == 0 || lang.StartsWith("de", StringComparison.OrdinalIgnoreCase))
+        {
+            return text; // German capitalises nouns: leave it as written
+        }
+
+        CultureInfo culture;
+        try
+        {
+            culture = CultureInfo.GetCultureInfo(lang);
+        }
+        catch (CultureNotFoundException)
+        {
+            culture = CultureInfo.InvariantCulture;
+        }
+
+        return char.ToLower(text[0], culture) + text[1..];
+    }
+
     internal static string PartOfYear(DateTime date, string lang)
     {
         var p = UiTexts.Get(lang);
@@ -350,6 +372,11 @@ public static class RenewalText
             text = CultureDate(lang, month, false) ?? FormatDate(p, p.MonthFormat, month);
             template = p.PremieresMonth;
         }
+        else if (RenewalRules.PartOfYear(premiere) is { } part)
+        {
+            text = PartOfYear(part, lang);
+            template = p.PremieresYear;
+        }
         else
         {
             text = premiere;
@@ -361,7 +388,7 @@ public static class RenewalText
             // An estimate never names a month: early, mid or late in the year.
             var when = DateTime.TryParseExact(premiere, "yyyy-MM-dd", inv, DateTimeStyles.None, out var d) ? d
                 : DateTime.TryParseExact(premiere, "yyyy-MM", inv, DateTimeStyles.None, out var m) ? m
-                : (DateTime?)null;
+                : RenewalRules.PartOfYear(premiere);
             return string.Format(inv, p.Estimated, when is { } w ? PartOfYear(w, lang) : premiere);
         }
 
