@@ -173,6 +173,11 @@ public class Insights
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? TriviaLabel { get; set; }
 
+    /// <summary>In an API answer: small interface words in the answer's language (default heading, "More", "AI summary", "Source").</summary>
+    [JsonPropertyName("uiText")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public InsightsUiText? Ui { get; set; }
+
 
     /// <summary>3-5 sentences on how critics received it.</summary>
     [JsonPropertyName("consensus")]
@@ -354,6 +359,7 @@ public class Insights
         copy.HeadsUpLabel = labels.HeadsUp;
         copy.AwardsLabel = labels.Awards;
         copy.TriviaLabel = labels.Trivia;
+        copy.Ui = new InsightsUiText { QuickTake = labels.QuickTake, More = labels.More, AiSummary = labels.AiSummary, Source = labels.Source };
         copy.OriginalLanguages = null;
         copy.OriginalTitle = null;
         copy.AkaTitle = TitleIn(wanted);
@@ -438,4 +444,24 @@ public class InsightsText
 
     [JsonPropertyName("trivia")]
     public List<string> Trivia { get; set; } = new();
+}
+
+/// <summary>Small interface words for apps that show the texts, in the answer's language.</summary>
+public class InsightsUiText
+{
+    /// <summary>Default heading when the title has no tag ("The quick take").</summary>
+    [JsonPropertyName("quickTake")]
+    public string QuickTake { get; set; } = string.Empty;
+
+    /// <summary>Link that shows the long consensus ("More").</summary>
+    [JsonPropertyName("more")]
+    public string More { get; set; } = string.Empty;
+
+    /// <summary>Note under AI-written texts ("AI summary").</summary>
+    [JsonPropertyName("aiSummary")]
+    public string AiSummary { get; set; } = string.Empty;
+
+    /// <summary>Word before a source name ("Source").</summary>
+    [JsonPropertyName("source")]
+    public string Source { get; set; } = string.Empty;
 }
