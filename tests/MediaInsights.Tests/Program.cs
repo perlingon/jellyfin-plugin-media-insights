@@ -14,6 +14,20 @@ void Check(bool ok, string what)
 
 var cfg = new PluginConfiguration();
 
+// A rewrite that comes back "unknown" keeps the texts a title already had.
+Check(InsightsGenerator.KeepsEarlierTexts(new Insights { Consensus = "Good." }, new Insights { Skip = "unknown" })
+    && !InsightsGenerator.KeepsEarlierTexts(null, new Insights { Skip = "unknown" })
+    && !InsightsGenerator.KeepsEarlierTexts(new Insights { Skip = "unknown" }, new Insights { Skip = "unknown" })
+    && !InsightsGenerator.KeepsEarlierTexts(new Insights { Consensus = "Good." }, new Insights { Skip = "negative" })
+    && !InsightsGenerator.KeepsEarlierTexts(new Insights { Consensus = "Good." }, new Insights { Consensus = "New." }), "unknown rewrite keeps earlier texts");
+
+var unk = new Insights { Consensus = "C.", Mood = "M.", Awards = "Won an award.", Trivia = new() { "T." }, Translations = new() { ["sv"] = new InsightsText { Consensus = "K.", Awards = "Vann." } } };
+unk.ClearVerdict(keepAwards: true);
+var neg = new Insights { Consensus = "C.", Awards = "Won an award." };
+neg.ClearVerdict();
+Check(unk.Consensus is null && unk.Mood is null && unk.Awards == "Won an award." && unk.Trivia.Count == 1 && unk.Translations!["sv"].Consensus is null && unk.Translations["sv"].Awards == "Vann."
+    && neg.Consensus is null && neg.Awards is null, "unknown keeps awards and trivia, negative drops awards");
+
 // Fixed wording: English is built in, other languages are written by Claude once per language the
 // server uses and kept in ui-text.json. Load test wording for sv, de and nb the same way.
 UiText Wording(Action<UiText> set)

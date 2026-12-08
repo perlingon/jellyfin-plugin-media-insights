@@ -99,8 +99,9 @@ public class Insights
     public string? Model { get; set; }
 
     /// <summary>
-    /// Set when no texts were written: "negative" (critics disliked it, the
-    /// brief says to stay quiet) or "unknown" (too little known; retried later).
+    /// Set when no verdict was written: "negative" (critics disliked it, the
+    /// brief says to stay quiet; plot and trivia only) or "unknown" (reception too
+    /// thinly covered; plot, trivia and awards only; retried later).
     /// </summary>
     [JsonPropertyName("skip")]
     public string? Skip { get; set; }
@@ -130,13 +131,25 @@ public class Insights
         return true;
     }
 
-    /// <summary>Removes everything that judges the title (for poorly reviewed ones), keeping plot and trivia.</summary>
-    public void ClearVerdict()
+    /// <summary>
+    /// Removes everything that judges the title, keeping plot and trivia: poorly
+    /// reviewed titles lose the awards too, titles with too little coverage keep them.
+    /// </summary>
+    public void ClearVerdict(bool keepAwards = false)
     {
-        Label = Consensus = ConsensusShort = Mood = HeadsUp = Awards = null;
+        Label = Consensus = ConsensusShort = Mood = HeadsUp = null;
+        if (!keepAwards)
+        {
+            Awards = null;
+        }
+
         foreach (var t in Translations?.Values ?? Enumerable.Empty<InsightsText>())
         {
-            t.Label = t.Consensus = t.ConsensusShort = t.Mood = t.HeadsUp = t.Awards = null;
+            t.Label = t.Consensus = t.ConsensusShort = t.Mood = t.HeadsUp = null;
+            if (!keepAwards)
+            {
+                t.Awards = null;
+            }
         }
     }
 
