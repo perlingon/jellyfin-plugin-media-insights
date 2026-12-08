@@ -183,7 +183,15 @@ of the line.
 
 With the revival watch on, ended series are watched too: TMDB changes daily,
 and weekly new TMDB entries with the same title plus one news search, matched
-to the library in code. Each run logs a revival watch line (ended series, how
+to the library in code.
+
+With **Write the result into Jellyfin's series status** on (off by default), each
+renewal run sets Jellyfin's own series status: a confirmed season or revival →
+Continuing, a cancellation or a series TMDB lists as ended → Ended; "not yet
+confirmed" leaves it alone. The original status is kept and put back on the
+next run after the setting (or the renewal check) is turned off. Jellyfin has no
+lock for this field: normal metadata refreshes keep it, "Replace all metadata"
+overwrites it until the next run. Each run logs a revival watch line (ended series, how
 many changed on TMDB, how many were looked up by title, revivals found, and when
 the weekly search runs next); the status box shows the same.
 

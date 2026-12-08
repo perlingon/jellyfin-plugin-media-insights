@@ -99,6 +99,12 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Watch ended series for revivals (TMDB changes daily, a news search weekly).</summary>
     public bool RevivalWatch { get; set; }
 
+    /// <summary>
+    /// Write the renewal result into Jellyfin's series status (renewed → Continuing, cancelled or
+    /// ended → Ended); the original is kept and put back when this is turned off.
+    /// </summary>
+    public bool WriteSeriesStatus { get; set; }
+
     /// <summary>Stop scheduled runs once this month's estimated Claude cost (US dollars) reaches this; 0 turns the cap off.</summary>
     public decimal MonthlyCostCapUsd { get; set; }
 

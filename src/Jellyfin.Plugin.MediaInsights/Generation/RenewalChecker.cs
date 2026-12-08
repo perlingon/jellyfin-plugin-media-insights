@@ -148,6 +148,13 @@ public class RenewalChecker
         if (!cfg.EnableRenewalCheck)
         {
             _logger.LogInformation("Media Insights: the renewal check is turned off");
+            var off = _store.ReadState();
+            if (off.OriginalSeriesStatus.Count > 0)
+            {
+                await SyncSeriesStatusAsync(new List<Series>(), new HashSet<Guid>(), off, cfg, ct).ConfigureAwait(false);
+                _store.WriteState(off);
+            }
+
             return;
         }
 
@@ -268,6 +275,7 @@ public class RenewalChecker
             }
         }
 
+        await SyncSeriesStatusAsync(series, ended.Select(e => e.Series.Id).ToHashSet(), state, cfg, ct).ConfigureAwait(false);
         state.LastRun = now;
         _store.WriteState(state);
         status.Report(100);
@@ -460,6 +468,69 @@ public class RenewalChecker
         status.LastAired = lastAired;
         status.TmdbState = tmdbState;
         return (Save(series, old, status, now), usedWeb);
+    }
+
+    /// <summary>
+    /// With WriteSeriesStatus on, writes each series' renewal result into Jellyfin's own status
+    /// field, keeping the original; with it off (or the renewal check off), puts every original back.
+    /// Jellyfin has no lock for this field: a normal metadata refresh keeps it, a full replace
+    /// overwrites it until the next run writes it again.
+    /// </summary>
+    private async Task SyncSeriesStatusAsync(List<Series> series, HashSet<Guid> clearlyEnded, RenewalState state, PluginConfiguration cfg, CancellationToken ct)
+    {
+        var write = cfg.WriteSeriesStatus && cfg.EnableRenewalCheck;
+        var changed = 0;
+        var restored = 0;
+        var seen = new HashSet<string>();
+        foreach (var show in series)
+        {
+            ct.ThrowIfCancellationRequested();
+            var key = show.Id.ToString("N");
+            seen.Add(key);
+            var target = write ? RenewalRules.SeriesStatusFor(_store.Read(show.Id), clearlyEnded.Contains(show.Id)) : null;
+            if (target is { } t)
+            {
+                if (show.Status == t)
+                {
+                    continue;
+                }
+
+                state.OriginalSeriesStatus.TryAdd(key, show.Status?.ToString() ?? string.Empty);
+                show.Status = t;
+                changed++;
+            }
+            else if (state.OriginalSeriesStatus.Remove(key, out var original))
+            {
+                show.Status = Enum.TryParse<SeriesStatus>(original, out var o) ? o : null;
+                restored++;
+            }
+            else
+            {
+                continue;
+            }
+
+            await _libraryManager.UpdateItemAsync(show, show.GetParent(), ItemUpdateType.MetadataEdit, ct).ConfigureAwait(false);
+        }
+
+        // Turned off: series not in this run's list (or no list at all) get their original back too.
+        if (!write)
+        {
+            foreach (var key in state.OriginalSeriesStatus.Keys.Where(k => !seen.Contains(k)).ToList())
+            {
+                state.OriginalSeriesStatus.Remove(key, out var original);
+                if (Guid.TryParse(key, out var id) && _libraryManager.GetItemById(id) is Series show)
+                {
+                    show.Status = Enum.TryParse<SeriesStatus>(original, out var o) ? o : null;
+                    await _libraryManager.UpdateItemAsync(show, show.GetParent(), ItemUpdateType.MetadataEdit, ct).ConfigureAwait(false);
+                    restored++;
+                }
+            }
+        }
+
+        if (changed > 0 || restored > 0)
+        {
+            _logger.LogInformation("Media Insights: series status in Jellyfin: {Changed} written, {Restored} put back", changed, restored);
+        }
     }
 
     private static string? TmdbUrl(BaseItem series) =>

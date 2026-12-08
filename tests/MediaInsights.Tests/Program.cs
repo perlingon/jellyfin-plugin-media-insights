@@ -473,6 +473,14 @@ Check(labelled.Select(l => l.Kind).SequenceEqual(new[] { "network", "trade", "ot
 var sv = new RenewalStatus { State = "finalSeason", Season = 4, ProductionStage = "filming", ProductionYear = 2027, Premiere = "2028-06", PremiereLevel = "estimated" };
 Check(sv.BuildLine("sv-SE") == "Säsong 4 bekräftad som sista · Inspelning 2027 · Beräknad premiär mitten av 2028", "Swedish line: " + sv.BuildLine("sv-SE"));
 Check(sv.BuildLine("en") == "Season 4 confirmed as final · Filming 2027 · Estimated mid 2028", "English line from structured production");
+// Series status written into Jellyfin.
+Check(RenewalRules.SeriesStatusFor(new RenewalStatus { State = "renewed" }, false) == MediaBrowser.Model.Entities.SeriesStatus.Continuing
+    && RenewalRules.SeriesStatusFor(new RenewalStatus { State = "finalSeason" }, false) == MediaBrowser.Model.Entities.SeriesStatus.Continuing, "series status: confirmed season → Continuing");
+Check(RenewalRules.SeriesStatusFor(new RenewalStatus { State = "cancelled" }, false) == MediaBrowser.Model.Entities.SeriesStatus.Ended, "series status: cancelled → Ended");
+Check(RenewalRules.SeriesStatusFor(null, true) == MediaBrowser.Model.Entities.SeriesStatus.Ended, "series status: ended on TMDB → Ended");
+Check(RenewalRules.SeriesStatusFor(new RenewalStatus { State = "revival" }, true) == MediaBrowser.Model.Entities.SeriesStatus.Continuing, "series status: revival of an ended series → Continuing");
+Check(RenewalRules.SeriesStatusFor(new RenewalStatus { State = "notConfirmed" }, false) is null && RenewalRules.SeriesStatusFor(null, false) is null, "series status: not yet confirmed leaves Jellyfin's own");
+
 // Filming start: estimate and wording.
 var filmingSources = new[]
 {

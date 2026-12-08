@@ -16,6 +16,13 @@ public class RenewalState
 
     [JsonPropertyName("lastRun")]
     public DateTime? LastRun { get; set; }
+
+    /// <summary>
+    /// Jellyfin's own series status before the plugin wrote one (series id → "Continuing",
+    /// "Ended", "Unreleased" or "" for none), so it can be put back.
+    /// </summary>
+    [JsonPropertyName("originalSeriesStatus")]
+    public Dictionary<string, string> OriginalSeriesStatus { get; set; } = new();
 }
 
 /// <summary>

@@ -176,6 +176,10 @@
                     <label class="emby-checkbox-label"><input id="RevivalWatch" type="checkbox" is="emby-checkbox" /><span>Watch ended series for revivals</span></label>
                     <div class="fieldDescription checkboxFieldDescription">Needs the TMDb key. Daily: TMDb changes to ended series. Weekly: new TMDb entries with the same title, and one news search for announced revivals, matched to your library.</div>
                 </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label"><input id="WriteSeriesStatus" type="checkbox" is="emby-checkbox" /><span>Write the result into Jellyfin's series status</span></label>
+                    <div class="fieldDescription checkboxFieldDescription">A confirmed season or revival sets the series to Continuing; a cancellation, or a series TMDb lists as ended, sets it to Ended. "Not yet confirmed" leaves Jellyfin's own status. The original is kept and put back on the next renewal run after this is turned off. Normal metadata refreshes keep the written status; "Replace all metadata" overwrites it until the next run writes it again.</div>
+                </div>
                 <h3>Costs</h3>
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="MonthlyCostCapUsd">Monthly cost cap (US dollars)</label>
@@ -486,7 +490,8 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                         ['Shown in the web UI', webUi],
                         ['Renewal check', !c.EnableRenewalCheck ? 'Off' : 'On, ' + esc(c.RenewalModel) + ' for the web step, at most ' + c.RenewalWebChecksPerRun + ' series searched on the web per run' + (c.TmdbApiKey ? '' : ' (no TMDb key: web only)')],
                         ['"Not yet confirmed" hidden after', c.HideNotConfirmedMonths > 0 ? c.HideNotConfirmedMonths + ' months' : 'Never'],
-                        ['Revival watch', onOff(c.RevivalWatch) + (c.RevivalWatch && !c.TmdbApiKey ? ', but no TMDb key' : '')]
+                        ['Revival watch', onOff(c.RevivalWatch) + (c.RevivalWatch && !c.TmdbApiKey ? ', but no TMDb key' : '')],
+                        ['Series status in Jellyfin', onOff(c.WriteSeriesStatus)]
                     ];
                     box.innerHTML = '<table style="border-collapse:collapse">' +
                         rows.map(function (r) { return '<tr><td ' + left + '>' + r[0] + '</td><td ' + left + '>' + r[1] + '</td></tr>'; }).join('') + '</table>';
@@ -636,7 +641,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
             var numbers = ['RenewalQualifyMonths', 'HideNotConfirmedMonths', 'RenewalRecheckDays', 'RenewalWebChecksPerRun', 'MonthlyCostCapUsd', 'TitlesPerRun', 'HiddenGemMaxVotes', 'RetryUnknownDays', 'TriviaMaxWords',
                 'BoostHiddenDetail', 'BoostTheme', 'BoostOnScreen', 'BoostCraft', 'BoostProduction',
                 'BoostFranchise', 'BoostOffScreen', 'TriviaProminentBoost'];
-            var checks = ['EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'ShowInWebUi', 'TranslateUi', 'UpgradeOldTexts', 'UseBatchApi', 'FetchPlots', 'OriginalTitleForOwnLanguages', 'LocalizedTitleAsMain', 'EnableRenewalCheck', 'RevivalWatch', 'FetchPrices'];
+            var checks = ['EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'ShowInWebUi', 'TranslateUi', 'UpgradeOldTexts', 'UseBatchApi', 'FetchPlots', 'OriginalTitleForOwnLanguages', 'LocalizedTitleAsMain', 'EnableRenewalCheck', 'RevivalWatch', 'WriteSeriesStatus', 'FetchPrices'];
             var page = document.querySelector('#MediaInsightsPage');
 
             page.addEventListener('pageshow', function () {
