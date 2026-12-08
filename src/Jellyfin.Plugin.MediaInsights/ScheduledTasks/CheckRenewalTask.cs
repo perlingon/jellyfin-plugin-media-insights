@@ -4,7 +4,7 @@ using MediaBrowser.Model.Tasks;
 namespace Jellyfin.Plugin.MediaInsights.ScheduledTasks;
 
 /// <summary>Checks whether series are renewed, ending, cancelled or revived.</summary>
-public class CheckRenewalTask : IScheduledTask
+public class CheckRenewalTask : IScheduledTask, IConfigurableScheduledTask
 {
     private readonly RenewalChecker _checker;
     private readonly UsageLog _usage;
@@ -22,10 +22,17 @@ public class CheckRenewalTask : IScheduledTask
     public string Key => "MediaInsightsRenewal";
 
     public string Description =>
-        "Checks whether running and recently ended series are renewed, ending or cancelled: TMDB first, "
-        + "a web search only when TMDB doesn't tell. Optionally watches ended series for revivals.";
+        "Checks whether running and recently ended shows are renewed, ending or cancelled: TMDB first, "
+        + "a web search only when TMDB doesn't tell. Optionally watches ended shows for revivals.";
 
     public string Category => "Media Insights";
+
+    /// <summary>Hidden from Dashboard &gt; Scheduled Tasks while the renewal check is turned off.</summary>
+    public bool IsHidden => Plugin.Instance?.Configuration.EnableRenewalCheck == false;
+
+    public bool IsEnabled => true;
+
+    public bool IsLogged => true;
 
     public IEnumerable<TaskTriggerInfo> GetDefaultTriggers()
     {

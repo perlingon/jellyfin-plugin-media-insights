@@ -44,7 +44,7 @@ public class GenerateInsightsTask : IScheduledTask
     public string Key => "MediaInsightsGenerate";
 
     public string Description =>
-        "Writes a critics' consensus, mood, heads-up, awards summary and trivia for new films and series. "
+        "Writes a critics' consensus, mood, heads-up, awards summary and trivia for new films and shows. "
         + "Newest titles first, up to the number per run set on the plugin page.";
 
     public string Category => "Media Insights";

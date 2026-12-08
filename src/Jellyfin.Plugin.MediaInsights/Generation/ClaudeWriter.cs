@@ -693,7 +693,7 @@ public class ClaudeWriter
     private static ClaudeRequest WriteRequest(Dictionary<string, object?> payload, PluginConfiguration cfg)
     {
         var type = payload["type"];
-        var languages = Insights.ParseLanguages(cfg.Languages);
+        var languages = Insights.ParseLanguages(cfg.TranslationLanguages());
         var prompt = $"Write the detail-page texts for this {type}. Use web search to check how critics "
             + "received it unless you know it well. "
             + (cfg.FetchPlots
