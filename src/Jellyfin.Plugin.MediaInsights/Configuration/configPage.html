@@ -14,6 +14,10 @@
         #MediaInsightsPage .mi-group:first-child { margin-top: 1em; }
         #MediaInsightsPage .mi-group h2 { margin: 0; font-size: 1.3em; }
         #MediaInsightsPage .mi-group p { margin: .3em 0 0; }
+        #MediaInsightsPage .mi-group h2 .mi-reset { font-size: .6em; }
+        #MediaInsightsPage h3 .mi-reset, #MediaInsightsPage .mi-group h2 .mi-reset { float: right; font-size: .75em; font-weight: normal; background: none; border: 1px solid rgba(128,128,128,.4); border-radius: .3em; color: inherit; padding: .25em .7em; cursor: pointer; opacity: .75; }
+        #MediaInsightsPage .mi-reset:hover { opacity: 1; }
+        #MediaInsightsPage .mi-resetNote { color: #00a4dc; margin: -.8em 0 1em; }
         #MediaInsightsPage .mi-group + h3 { border-top: 0; margin-top: 1em; }
         #MediaInsightsPage .mi-lead { margin: -.4em 0 1.2em; }
         #MediaInsightsPage .mi-sub { margin-left: 1.6em; padding-left: 1em; border-left: 2px solid rgba(128,128,128,.3); }
@@ -909,6 +913,61 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     box.querySelectorAll('input').forEach(function (i) { i.disabled = missing; });
                 });
             }
+            // "Reset to defaults" on every section: fills in the defaults for the settings under
+            // that heading (up to the next heading), except API keys and the language list.
+            // Nothing is saved until Save.
+            var keep = ['ApiKey', 'OmdbApiKey', 'TmdbApiKey', 'DeepLApiKey', 'Languages'];
+            var defaults = null;
+            // A section starts at an h3, or at a group header with settings right under it.
+            var heads = [];
+            page.querySelectorAll('#MediaInsightsConfigForm h3, #MediaInsightsConfigForm .mi-group').forEach(function (h) {
+                if (h.classList.contains('mi-group') && (!h.nextElementSibling || h.nextElementSibling.tagName === 'H3')) return;
+                if (sectionFields(h).length) heads.push(h);
+            });
+            heads.forEach(function (h) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'mi-reset';
+                b.textContent = 'Reset to defaults';
+                (h.querySelector('h2') || h).appendChild(b);
+                b.addEventListener('click', function () { resetSection(h); });
+            });
+            function sectionFields(h) {
+                var fields = [];
+                for (var el = h.nextElementSibling; el && el.tagName !== 'H3' && !el.classList.contains('mi-group') && !el.querySelector('button[type=submit]'); el = el.nextElementSibling) {
+                    if (el.matches('input, select, textarea')) fields.push(el);
+                    el.querySelectorAll('input, select, textarea').forEach(function (f) { fields.push(f); });
+                }
+                return fields.filter(function (f) { return f.id && keep.indexOf(f.id) < 0; });
+            }
+            function resetSection(h) {
+                (defaults ? Promise.resolve(defaults) : fetch(ApiClient.getUrl('MediaInsights/ConfigDefaults'), { headers: { Authorization: 'MediaBrowser Token="' + ApiClient.accessToken() + '"' } }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }))
+                    .then(function (d) {
+                        defaults = d;
+                        sectionFields(h).forEach(function (f) {
+                            var v = d[f.id];
+                            if (f.id === 'UseTranslations' && (v === null || v === undefined)) v = !!page.querySelector('#Languages').value.trim();
+                            if (v === undefined) return;
+                            if (f.type === 'checkbox') f.checked = !!v; else f.value = v === null ? '' : v;
+                        });
+                        refresh();
+                        showNote(h, 'Defaults filled in. Press Save to keep them.');
+                    })
+                    .catch(function (e) { showNote(h, 'Could not load the defaults (' + e.message + ').'); });
+            }
+            function showNote(h, text) {
+                var note = h.nextElementSibling && h.nextElementSibling.classList.contains('mi-resetNote') ? h.nextElementSibling : null;
+                if (!note) {
+                    note = document.createElement('p');
+                    note.className = 'fieldDescription mi-resetNote';
+                    h.parentNode.insertBefore(note, h.nextElementSibling);
+                }
+                note.textContent = text;
+            }
+            page.querySelector('#MediaInsightsConfigForm').addEventListener('submit', function () {
+                page.querySelectorAll('.mi-resetNote').forEach(function (n) { n.remove(); });
+            });
+
             page.querySelector('#MediaInsightsConfigForm').addEventListener('change', refresh);
             page.querySelector('#MediaInsightsConfigForm').addEventListener('input', refresh);
 
