@@ -44,7 +44,7 @@ var uiTexts = new Dictionary<string, UiText>
         t.Mood = "Stämning"; t.HeadsUp = "Bra att veta"; t.Awards = "Priser"; t.Trivia = "Trivia"; t.More = "Mer";
         t.MonthNames = "januari februari mars april maj juni juli augusti september oktober november december";
         t.DayFormat = "{d} {month} {y}"; t.MonthFormat = "{month} {y}";
-        t.SeasonConfirmed = "Säsong {0} bekräftad"; t.FinalSeasonConfirmed = "Sista säsongen bekräftad"; t.SeasonConfirmedFinal = "Säsong {0} bekräftad som sista";
+        t.SeasonConfirmed = "Säsong {0} bekräftad"; t.FinalSeasonConfirmed = "Sista säsongen bekräftad"; t.SeasonConfirmedFinal = "Säsong {0} bekräftad som sista"; t.SeasonsConfirmed = "Säsong {0}–{1} bekräftade"; t.SeasonsConfirmedFinal = "Säsong {0}–{1} bekräftade som sista";
         t.Estimated = "Beräknad premiär {0}"; t.FilmingYear = "Inspelning {0}";
         t.Filmed = "Inspelad {0}"; t.EarlyYear = "början av {0}"; t.MidYear = "mitten av {0}"; t.LateYear = "slutet av {0}";
     }),
@@ -435,6 +435,12 @@ var lastAired = new DateTime(2026, 8, 9);
 var web = RenewalRules.FromWeb(new[] { Src("trade", "final_season", 4, premiere: "2028", production: "Filming 2027"), Src("other", "renewed", 4) }, 4, now, lastAired);
 Check(web is { State: "finalSeason", Season: 4, Production: "Filming 2027", Premiere: "2028", PremiereLevel: "window" }, "web: final season with production status and a year");
 Check(web.SourceName == "trade" && web.Source!.Contains("trade"), "web: source kept");
+// TMDB behind the library: seasons 1 and 2 on TMDB (2 undated), the library has aired 1 to 3.
+var lagging = new TmdbShow { Status = "Returning Series", LastSeason = 1, LastAirDate = new DateTime(2019, 9, 25), Seasons = new() { (1, new DateTime(2019, 8, 1), 8), (2, null, 0) } };
+var lib = new List<(int Number, DateTime? Premiere, DateTime? LastEpisode)> { (1, new DateTime(2019, 8, 1), new DateTime(2019, 9, 25)), (2, new DateTime(2022, 3, 1), new DateTime(2022, 4, 5)), (3, new DateTime(2025, 3, 1), new DateTime(2025, 4, 5)) };
+Check(RenewalRules.LastAired(lagging, lib, now) == (3, new DateTime(2025, 4, 5)), "last aired: the library is ahead of TMDB");
+Check(RenewalRules.FromTmdb(lagging, now, RenewalRules.LibraryLastSeason(lib, now)) is null, "TMDB: a season the library already has is not upcoming");
+Check(RenewalRules.FromTmdb(lagging, now) is { Season: 2 }, "TMDB alone still reads its own seasons");
 Check(RenewalRules.FromWeb(new[] { Src("other", "renewed", 40, "2026-01-22") }, 40, now, now).State == "notConfirmed", "web: aggregator alone doesn't count");
 Check(RenewalRules.FromWeb(new[] { Src("trade", "renewed", 39, "2026-01-22") }, 40, now, now).State == "notConfirmed", "web: must name the next season");
 Check(RenewalRules.FromWeb(new[] { Src("trade", "renewed", 40, null) }, 40, now, now).State == "notConfirmed", "web: undated source doesn't count");
@@ -446,6 +452,43 @@ Check(RenewalRules.FromWeb(new[] { Site("news-a.example", "other", "renewed", 3,
 Check(RenewalRules.FromWeb(new[] { Site("trade.example", "trade", "renewed", 3, null), Site("news-a.example", "other", "renewed", 3, "2026-06-26") }, 3, now, now).State == "renewed", "web: an undated trade report backed by a dated one counts");
 Check(RenewalRules.FromWeb(new[] { Site("news-a.example", "other", "final_season", 3, "2026-06-26"), Site("news-b.example", "other", "final_season", 3, "2026-07-02"), Site("old.example", "other", "not_confirmed", 3, "2025-03-12") }, 3, now, now).State == "finalSeason", "web: an older not-confirmed report doesn't block a confirmation");
 Check(RenewalRules.FromWeb(new[] { Site("news-a.example", "other", "renewed", 4, "2026-06-26"), Site("news-b.example", "other", "renewed", 4, "2026-07-02"), Site("trade.example", "trade", "cancelled", 3, "2026-06-28") }, 4, now, now).State == "notConfirmed", "web: corroborated renewal against a trade cancellation is a conflict");
+var multi = Site("trade.example", "trade", "renewed", 16, "2025-04-02"); multi.SeasonTo = 19;
+Check(RenewalRules.FromWeb(new[] { multi }, 17, now, new DateTime(2026, 5, 17)) is { State: "renewed", Season: 17 }, "web: a multi-season order covers the next season");
+var oldMulti = Site("trade.example", "trade", "renewed", 12, "2022-01-10"); oldMulti.SeasonTo = 18;
+Check(RenewalRules.FromWeb(new[] { oldMulti }, 17, now, new DateTime(2026, 5, 17)).State == "renewed", "web: an older multi-season order still counts");
+var shortMulti = Site("trade.example", "trade", "renewed", 14, "2025-04-02"); shortMulti.SeasonTo = 16;
+Check(RenewalRules.FromWeb(new[] { shortMulti }, 17, now, new DateTime(2026, 5, 17)).State == "notConfirmed", "web: an order that ends before the next season doesn't cover it");
+var finalMulti = Site("trade.example", "trade", "final_season", 16, "2025-04-02"); finalMulti.SeasonTo = 19;
+Check(RenewalRules.FromWeb(new[] { finalMulti }, 17, now, new DateTime(2026, 5, 17)).State == "renewed", "web: a multi-season order ending later makes the next season renewed, not final");
+// An order only the URLs date: trades without a date field, one site that names only the last season.
+var urlDated = new List<RenewalSource>
+{
+    new() { Url = "https://trade.example/2025/tv/news/example-show-renewed-four-seasons", Publisher = "Trade A", Kind = "trade", Says = "renewed", Season = 16, SeasonTo = 19 },
+    new() { Url = "https://other-trade.example/2025/04/example-show-renewed-1234/", Publisher = "Trade B", Kind = "trade", Says = "renewed", Season = 16, SeasonTo = 19 },
+    new() { Url = "https://fans.example/article/2025-04-02/example-show-renewed-through-season-19/", Publisher = "Fan site", Date = "2025-04-02", Kind = "other", Says = "renewed", SeasonTo = 19 },
+};
+var urlDatedStatus = RenewalRules.FromWeb(urlDated, 17, now, new DateTime(2026, 5, 17));
+Check(urlDatedStatus is { State: "renewed", Season: 17, SeasonTo: 19 } && urlDatedStatus.SourceDate == "2025-04-01", "web: a trade dated by its URL confirms a multi-season order: " + urlDatedStatus.State + " " + urlDatedStatus.SourceDate);
+Check(RenewalRules.FromWeb(new[] { urlDated[2], new RenewalSource { Url = "https://fans2.example/2025/04/03/x", Publisher = "Fans 2", Kind = "other", Says = "renewed", SeasonTo = 19 } }, 17, now, new DateTime(2026, 5, 17)).State == "renewed", "web: \"renewed through season 19\" without a first season covers the next one");
+Check(RenewalPrompts.DateFromUrl("https://x.example/2025/04/02/y") == new DateTime(2025, 4, 2) && RenewalPrompts.DateFromUrl("https://x.example/a/2025-04-02/") == new DateTime(2025, 4, 2)
+    && RenewalPrompts.DateFromUrl("https://x.example/2025/04/y-1236356360/") == new DateTime(2025, 4, 1) && RenewalPrompts.DateFromUrl("https://x.example/2025/tv/news/y") is null
+    && RenewalPrompts.DateFromUrl("https://x.example/news/y-1236907508/") is null, "dates from URLs");
+var multiStatus = RenewalRules.FromWeb(new[] { multi }, 17, now, new DateTime(2026, 5, 17));
+Check(multiStatus.SeasonTo == 19 && multiStatus.BuildLine() == "Seasons 17–19 confirmed", "line: multi-season order: " + multiStatus.BuildLine());
+var finalMultiStatus = RenewalRules.FromWeb(new[] { finalMulti }, 17, now, new DateTime(2026, 5, 17));
+Check(finalMultiStatus.FinalOrder && finalMultiStatus.BuildLine() == "Seasons 17–19 confirmed as final", "line: final multi-season order: " + finalMultiStatus.BuildLine());
+var carried = RenewalRules.CarryOver(new RenewalStatus { State = "renewed", Season = 17, SeasonTo = 19, Premiere = "2026-09-27", PremiereLevel = "exact" }, 18)!;
+Check(carried.Season == 18 && carried.SeasonTo == 19 && carried.Premiere is null && carried.BuildLine() == "Seasons 18–19 confirmed", "carry-over: the order covers the next season: " + carried.BuildLine());
+var carriedLast = RenewalRules.CarryOver(carried, 19)!;
+Check(carriedLast.SeasonTo is null && carriedLast.BuildLine() == "Season 19 confirmed", "carry-over: one season left: " + carriedLast.BuildLine());
+var carriedFinal = RenewalRules.CarryOver(RenewalRules.CarryOver(finalMultiStatus, 18), 19)!;
+Check(carriedFinal.State == "finalSeason" && carriedFinal.BuildLine() == "Season 19 confirmed as final", "carry-over: last season of a final order: " + carriedFinal.BuildLine());
+Check(RenewalRules.CarryOver(carriedLast, 20) == carriedLast && RenewalRules.CarryOver(carried, 18) == carried, "carry-over: nothing to carry");
+Check(UiTextStore.RestorePlaceholders(UiTextStore.ProtectPlaceholders("Seasons {0}–{1} confirmed")) == "Seasons {0}–{1} confirmed", "DeepL placeholders: two seasons");
+var noRange = System.Text.Json.JsonSerializer.Deserialize<UiText>(System.Text.Json.JsonSerializer.Serialize(UiText.English))!;
+Check(noRange.Problem() is null, "wording: English passes the check");
+noRange.SeasonsConfirmed = "Seasons {0} confirmed";
+Check(noRange.Problem() == "seasonsConfirmed needs exactly the placeholders {0} and {1}", "wording: a range needs {1}: " + noRange.Problem());
 Check(RenewalRules.FromWeb(new[] { Src("network", "renewed", 16, special: true) }, 16, now, now).State == "notConfirmed", "web: a special is not a season");
 Check(RenewalRules.FromWeb(new[] { Src("trade", "renewed", 3), Src("trade", "cancelled", 2) }, 3, now, now).State == "notConfirmed", "web: conflict means not yet confirmed");
 Check(RenewalRules.FromWeb(new[] { Src("trade", "cancelled", 5, "2014-05-09"), Src("trade", "renewed", 6, "2014-06-30") }, 6, new DateTime(2014, 7, 5), new DateTime(2014, 4, 17)).State == "renewed", "web: a pickup after a cancellation is a renewal");

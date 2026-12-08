@@ -154,9 +154,9 @@
         if (!renewalCache[id]) {
             renewalCache[id] = fetch(url('MediaInsights/Items/' + id + '/Renewal?language=' + encodeURIComponent(wantedLanguage())), { headers: auth() })
                 .then(function (r) {
-                    // 404: not a series, or the renewal task hasn't checked it yet.
+                    // 204: no status (not a series, or not checked or active); 404: unknown item.
                     log('renewal', id, r.status);
-                    return r.ok ? r.json() : null;
+                    return r.status === 200 ? r.json() : null;
                 })
                 .then(function (status) {
                     if (status && !status.line) log('renewal', id, 'no line to show (state ' + status.state + ', hidden by the settings)');
@@ -178,9 +178,9 @@
             if (status.lineLanguage) line.setAttribute('lang', status.lineLanguage);
             line.textContent = status.line;
             section.appendChild(line);
-            // Where a web result was found, as a small "Source: Publisher" label styled like the
-            // other source labels. TMDB results get none.
-            if (status.sourceKind !== 'tmdb' && /^https?:\/\//.test(status.source || '')) {
+            // Where the result was found (the web page, or TMDB), as a small "Source: Publisher"
+            // label styled like the other source labels.
+            if (/^https?:\/\//.test(status.source || '')) {
                 var name = status.sourceName;
                 if (!name) { try { name = new URL(status.source).hostname.replace(/^www\./, ''); } catch (e) { name = null; } }
                 if (name) {

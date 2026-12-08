@@ -34,7 +34,8 @@ public static class RenewalPrompts
                 date = new { type = "string", description = "Publication date, YYYY-MM-DD; empty when the page shows none." },
                 kind = new { type = "string", @enum = new[] { "network", "production", "trade", "other" } },
                 says = new { type = "string", @enum = new[] { "renewed", "final_season", "cancelled", "not_confirmed" } },
-                season = new { type = "integer", description = "The season number the source names; 0 when it names none." },
+                season = new { type = "integer", description = "The season number the source names (the first one of a multi-season order); 0 when it names none." },
+                season_to = new { type = "integer", description = "For an order of several seasons at once (e.g. seasons 16 to 19, or four more seasons), the last season it covers; else 0." },
                 special = new { type = "boolean", description = "True when the source is about a special or film rather than a season." },
                 premiere = new { type = "string", description = "YYYY-MM-DD, YYYY-MM or YYYY when the source announces one, else empty." },
                 production_stage = new { type = "string", @enum = new[] { "", "in_development", "writing", "filming", "post_production", "wrapped" }, description = "Production stage the source states for that season, else empty." },
@@ -43,7 +44,7 @@ public static class RenewalPrompts
             },
         required = withTitle
             ? new[] { "title", "url", "publisher", "date", "kind", "says", "premiere" }
-            : new[] { "url", "publisher", "date", "kind", "says", "season", "special", "premiere", "production_stage", "production_year", "production_date" },
+            : new[] { "url", "publisher", "date", "kind", "says", "season", "season_to", "special", "premiere", "production_stage", "production_year", "production_date" },
         additionalProperties = false,
     };
 
@@ -65,7 +66,10 @@ public static class RenewalPrompts
             + (lastAired is { } d ? $" (its latest episode aired {d:yyyy-MM-dd})" : string.Empty) + ". "
             + "Make sure each source is about this series and not another version or a remake with the same name. "
             + $"Search more than once, e.g. for \"{title} season {nextSeason}\" (or \"series {nextSeason}\" for British shows), "
-            + $"\"{title} renewed\" and \"{title} cancelled\". Prefer the broadcaster's own press releases and trade press over "
+            + $"\"{title} renewed\" and \"{title} cancelled\". Long-running series are often ordered several seasons at once "
+            + $"(\"renewed through season 19\", \"four more seasons\"), possibly a year or more ago: search for that too, e.g. "
+            + $"\"{title} renewed through\" and \"{title} multi-season renewal\", and report such an order with season and season_to. "
+            + "An announced premiere date or slot for that season also confirms it. Prefer the broadcaster's own press releases and trade press over "
             + "fan sites, explainers and Wikipedia; when Wikipedia or an aggregator mentions a renewal or cancellation, find and "
             + "list the original press release or trade article it is based on. "
             + "List up to 8 relevant sources, newest first, and for each report only what that source itself says: "
@@ -168,6 +172,7 @@ public static class RenewalPrompts
                 Kind = Str(e, "kind") ?? "other",
                 Says = Str(e, "says") ?? "not_confirmed",
                 Season = e.TryGetProperty("season", out var s) && s.ValueKind == JsonValueKind.Number && s.GetInt32() > 0 ? s.GetInt32() : null,
+                SeasonTo = e.TryGetProperty("season_to", out var st) && st.ValueKind == JsonValueKind.Number && st.GetInt32() > 0 ? st.GetInt32() : null,
                 Special = e.TryGetProperty("special", out var sp) && sp.ValueKind == JsonValueKind.True,
                 Premiere = Str(e, "premiere"),
                 ProductionStage = Str(e, "production_stage"),
@@ -240,8 +245,36 @@ public static class RenewalPrompts
             {
                 s.Date = d.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
             }
+            else if (DateFromUrl(s.Url) is { } fromUrl)
+            {
+                s.Date = fromUrl.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            }
         }
     }
+
+    /// <summary>
+    /// The date many news sites put in their URLs: ".../2025/04/02/...", ".../2025-04-02/..." or
+    /// ".../2025/04/..." (taken as the 1st). A bare year is too vague and is not used.
+    /// </summary>
+    internal static DateTime? DateFromUrl(string? url)
+    {
+        if (string.IsNullOrEmpty(url))
+        {
+            return null;
+        }
+
+        var m = System.Text.RegularExpressions.Regex.Match(url, @"/((?:19|20)\d\d)[/-](0[1-9]|1[0-2])(?:[/-](0[1-9]|[12]\d|3[01]))?(?=[/-]|$)");
+        if (!m.Success)
+        {
+            return null;
+        }
+
+        var year = int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        var month = int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+        var day = m.Groups[3].Success ? int.Parse(m.Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture) : 1;
+        return day <= DateTime.DaysInMonth(year, month) ? new DateTime(year, month, day, 0, 0, 0, DateTimeKind.Utc) : null;
+    }
+
 
     internal static string NormalizeUrl(string url) =>
         url.Trim().Split('#')[0].Split('?')[0].TrimEnd('/').Replace("://www.", "://", StringComparison.OrdinalIgnoreCase).ToLowerInvariant();

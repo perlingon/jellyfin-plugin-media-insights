@@ -110,15 +110,20 @@ public class RenewalChecker
         }
 
         why.Result = "active";
-        var fromTmdb = tmdb is null ? null : RenewalRules.FromTmdb(tmdb, now);
+        var fromTmdb = tmdb is null ? null : RenewalRules.FromTmdb(tmdb, now, RenewalRules.LibraryLastSeason(library, now));
         if (fromTmdb is not null)
         {
             why.Notes.Add($"TMDB decides it: {fromTmdb.State}, season {fromTmdb.Season}.");
             return why;
         }
 
-        var old = why.Stored;
         var last = lastSeason.Value;
+        var old = RenewalRules.CarryOver(why.Stored, last + 1);
+        if (!ReferenceEquals(old, why.Stored))
+        {
+            why.Notes.Add($"A multi-season order (through season {why.Stored!.SeasonTo}) also covers season {last + 1}: no search needed for it.");
+        }
+
         var airing = tmdb?.NextSeason == last || upcoming.Contains(last);
         var target = old is not null && old.Season == (old.State == RenewalStatus.Cancelled ? last : last + 1);
         var reset = RenewalRules.ResetsWait(old, RenewalRules.TmdbState(tmdb), lastAired, airing);
@@ -128,7 +133,8 @@ public class RenewalChecker
             why.Notes.Add($"Newer rules: the next run decides again from the stored sources, without searching: {again.State}.");
         }
 
-        if (old?.WebChecked is not { } wc || !target || old.SourceKind == "tmdb" || (old.SourceKind == "web" && old.Rules < RenewalStatus.CurrentRules && old.WebSources is not { Count: > 0 }))
+        if (old?.WebChecked is not { } wc || !target || old.SourceKind == "tmdb" || (old.SourceKind == "web" && old.Rules < RenewalStatus.CurrentRules && old.WebSources is not { Count: > 0 })
+            || (old.SourceKind == "web" && old.State == RenewalStatus.NotConfirmed && old.Rules < RenewalStatus.ResearchNotConfirmedBelow))
         {
             why.NextWebCheck = now;
             why.Notes.Add("A web search is due on the next run (within the per-run limit).");
@@ -236,7 +242,8 @@ public class RenewalChecker
 
         _store.WriteEnds(ends);
         var webPlanned = Math.Min(webLeft, eligible.Count(p => p.WebDue));
-        status.Count(c => c.WebPlanned = webPlanned);
+        var webLimit = webLeft;
+        status.Count(c => { c.WebPlanned = webPlanned; c.WebLimit = webLimit; });
         status.Phase("checking", 25, revivals ? 80 : 100, eligible.Count);
         foreach (var p in eligible)
         {
@@ -297,11 +304,12 @@ public class RenewalChecker
         _store.WriteState(state);
         status.Report(100);
         _logger.LogInformation(
-            "Media Insights: renewal check done: {Active} of {Count} series active ({Counts}); {Web} web checks, {Waiting} waiting for a later run",
+            "Media Insights: renewal check done: {Active} of {Count} series active ({Counts}); {Web} of {Limit} available web checks used, {Waiting} waiting for a later run",
             eligible.Count,
             series.Count,
             string.Join(", ", counts.Select(c => $"{c.Key} {c.Value}")),
             Math.Max(0, cfg.RenewalWebChecksPerRun) - webLeft,
+            Math.Max(0, cfg.RenewalWebChecksPerRun),
             Math.Max(0, eligible.Count(p => p.WebDue) - (Math.Max(0, cfg.RenewalWebChecksPerRun) - webLeft)));
     }
 
@@ -401,15 +409,21 @@ public class RenewalChecker
         }
 
         var airing = tmdb?.NextSeason == last || upcoming.Contains(last);
-        var premieres = (tmdb?.Seasons.Where(s => s.AirDate is { } d && d <= now).Select(s => (s.Number, s.AirDate!.Value))
-                ?? library.Where(s => s.Premiere is { } d && d <= now).Select(s => (s.Number, s.Premiere!.Value)))
+        // Season premieres from TMDB, plus the library's for seasons TMDB doesn't date.
+        var tmdbPremieres = tmdb?.Seasons.Where(s => s.AirDate is { } d && d <= now).Select(s => (s.Number, s.AirDate!.Value)).ToList() ?? new();
+        var premieres = tmdbPremieres
+            .Concat(library.Where(s => s.Premiere is { } d && d <= now && tmdbPremieres.All(t => t.Number != s.Number)).Select(s => (s.Number, s.Premiere!.Value)))
+            .OrderBy(s => s.Number)
             .ToList();
 
-        RenewalStatus? fromTmdb = tmdb is null ? null : RenewalRules.FromTmdb(tmdb, now);
+        RenewalStatus? fromTmdb = tmdb is null ? null : RenewalRules.FromTmdb(tmdb, now, RenewalRules.LibraryLastSeason(library, now));
         if (fromTmdb is not null)
         {
             fromTmdb.Source = TmdbUrl(series);
         }
+
+        // A multi-season order also covers the season after the one that just aired.
+        old = RenewalRules.CarryOver(old, last + 1);
 
         // A cancellation names the last season, everything else the next one.
         var target = old is not null && old.Season == (old.State == RenewalStatus.Cancelled ? last : last + 1);
@@ -418,6 +432,7 @@ public class RenewalChecker
         var webDue = fromTmdb is null && (old?.WebChecked is not { } wc
             || !target
             || (old.SourceKind == "web" && old.Rules < RenewalStatus.CurrentRules && old.WebSources is not { Count: > 0 })
+            || (old.SourceKind == "web" && old.State == RenewalStatus.NotConfirmed && old.Rules < RenewalStatus.ResearchNotConfirmedBelow)
             || wc.AddDays(RenewalRules.CurrentWait(old, reset, cfg.RenewalRecheckDays)) <= now
             || old.SourceKind == "tmdb"); // TMDB said renewed before and no longer does: ask the web
         return (new Prepared(series, old, tmdb, last, lastAired, airing, premieres, fromTmdb, webDue, tmdbState, reset), null, null);
@@ -471,6 +486,13 @@ public class RenewalChecker
             status.ProductionYear = old.ProductionYear;
             status.ProductionSource = old.ProductionSource;
             status.FilmingStart = old.FilmingStart;
+        }
+
+        if (p.FromTmdb is not null && old is { State: RenewalStatus.Renewed, SeasonTo: { } to } && old.Season == status.Season && status.State == RenewalStatus.Renewed)
+        {
+            // TMDB knows the next season; the web knew the order goes further.
+            status.SeasonTo = to;
+            status.FinalOrder = old.FinalOrder;
         }
 
         if (status.State is RenewalStatus.Renewed or RenewalStatus.FinalSeason && status.Season is { } next)
@@ -691,7 +713,7 @@ public class RenewalChecker
         state.LastRevivalSearch = now;
         foreach (var (title, src) in RenewalPrompts.ParseRevivals(resp))
         {
-            if (src.Kind is not ("network" or "trade") || TmdbShow.Date(src.Date) is null || src.Says != "revival")
+            if (src.Kind is not ("network" or "trade") || (TmdbShow.Date(src.Date) ?? RenewalPrompts.DateFromUrl(src.Url)) is null || src.Says != "revival")
             {
                 continue;
             }

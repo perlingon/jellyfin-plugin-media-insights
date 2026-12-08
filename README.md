@@ -91,7 +91,8 @@ heads-up or awards by design, but the plot and trivia are given) or
 Whether a series comes back, from the "Check renewal status" scheduled task
 (an episode or season gives its series). The same object is also returned as
 `renewal` in `GET /MediaInsights/Items/{itemId}` for series, when there is
-something to show.
+something to show. An item without a status (a film, or a series not checked
+or not active) answers 204 No Content; an unknown item 404.
 
 ```json
 {
@@ -161,6 +162,9 @@ months, are read on TMDB (needs the TMDb key). Ended series, cancelled ones
 and miniseries are not checked for new seasons. A next episode in a *new*
 season, or a regular season listed after the last aired one, means renewed (an
 upcoming finale of the current season doesn't count; specials never count).
+The last aired season is the newer of TMDB's and the library's: when TMDB lags
+behind (a season the library already has), it doesn't decide and the web
+search does.
 Otherwise a web search on a small model (Haiku by default) lists the sources
 and what each says, and the plugin decides by fixed rules: only dated network
 or trade-press sources count, they must name the next season number, specials
@@ -171,6 +175,17 @@ of one site are one source), and an undated network, studio or trade report
 counts when a dated report from another site backs it. When these rules change,
 stored results are decided again from the sources the last search found,
 without searching.
+
+An order of several seasons at once ("renewed through season 19") confirms every
+season it covers, however long ago it was announced. A source without a date gets the one
+in its URL when the URL has one (".../2025/04/..."), and "renewed through
+season 19" without a first season covers every season up to 19. Results that were "not yet
+confirmed" under older rules are searched again on the next runs (within the
+per-run limit), since earlier searches did not look for such orders.
+The line names the whole order ("Seasons 17–19 confirmed · Estimated early
+2027", or "… confirmed as final" when the order was announced as the last). As
+each season airs, the order carries over to the next one without a new search:
+"Seasons 18–19 confirmed", then "Season 19 confirmed".
 
 Estimated premieres and production periods are written as early, mid or late in
 a year ("Season 3 confirmed as final · Filmed mid 2026 · Estimated early 2027");

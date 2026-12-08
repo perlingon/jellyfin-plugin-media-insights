@@ -21,6 +21,8 @@ async function scenario(name, answers, test) {
     const ctx = await browser.newContext();
     const tab = await ctx.newPage();
     const seen = [];
+    const errors = [];
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     await tab.route('http://jellyfin.test/**', route => {
         const url = new URL(route.request().url());
         seen.push(url.pathname + url.search);
@@ -28,8 +30,9 @@ async function scenario(name, answers, test) {
         if (url.pathname === '/MediaInsights/web/insights.js') return route.fulfill({ contentType: 'application/javascript', body: script });
         for (const [prefix, answer] of Object.entries(answers)) {
             if (url.pathname.startsWith(prefix)) {
+                // null: no content (204), like the plugin answers for an item without a status.
                 return answer === null
-                    ? route.fulfill({ status: 404, body: '' })
+                    ? route.fulfill({ status: 204, body: '' })
                     : route.fulfill({ contentType: 'application/json', body: JSON.stringify(answer) });
             }
         }
@@ -38,7 +41,7 @@ async function scenario(name, answers, test) {
     await tab.addInitScript(() => localStorage.setItem('jellyfin_credentials', JSON.stringify({ Servers: [{ AccessToken: 'test-token' }] })));
     await tab.goto('http://jellyfin.test/web/index.html#/details?id=' + id);
     await tab.waitForTimeout(1500);
-    await test(tab, seen, name);
+    await test(tab, seen, name, errors);
     await browser.close();
 }
 
@@ -95,7 +98,8 @@ async function scenario(name, answers, test) {
         ['/MediaInsights/Items/' + id + '/Renewal']: tmdbRenewal,
         ['/MediaInsights/Items/' + id]: insights,
     }, async (tab) => {
-        check((await tab.locator('.mi-renewal').textContent()) === tmdbRenewal.line && await tab.locator('.mi-renewalSection .mi-source').count() === 0, 'no source shown for TMDB results');
+        check((await tab.locator('.mi-renewal').textContent()) === tmdbRenewal.line && (await tab.locator('.mi-renewalSection .mi-source').textContent()) === 'Source: TMDB'
+            && (await tab.locator('.mi-renewalSection .mi-source a').getAttribute('href')) === tmdbRenewal.source, 'TMDB results show "Source: TMDB"');
     });
 
     await scenario('hidden status (no line)', {
@@ -104,6 +108,15 @@ async function scenario(name, answers, test) {
         ['/MediaInsights/Items/' + id]: insights,
     }, async (tab) => {
         check(await tab.locator('.mi-renewal').count() === 0, 'nothing shown when the status has no line');
+    });
+
+    await scenario('item without a renewal status (a film)', {
+        '/MediaInsights/web/config': config,
+        ['/MediaInsights/Items/' + id + '/Renewal']: null,
+        ['/MediaInsights/Items/' + id]: insights,
+    }, async (tab, seen, name, errors) => {
+        check(await tab.locator('.mi-renewal').count() === 0 && await tab.locator('.mediaInsights').count() === 1, 'no renewal line, insights still shown');
+        check(!errors.some(e => /Renewal|Failed to load/.test(e)), 'no console error for an item without a status: ' + errors.join(' | '));
     });
 
     await scenario('web UI turned off', {
