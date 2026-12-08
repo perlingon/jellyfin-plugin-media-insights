@@ -425,6 +425,9 @@ Check(!RenewalRules.Qualifies(false, true, Tmdb("""{"status":"Ended"}"""), now, 
 Check(!RenewalRules.Qualifies(false, true, Tmdb("""{"status":"Returning Series","type":"Miniseries"}"""), now, now, 12), "miniseries skipped");
 Check(!RenewalRules.Qualifies(true, false, null, now, now, 12), "Jellyfin Ended skipped");
 Check(RenewalRules.Qualifies(false, false, null, new DateTime(2026, 6, 25), now, 12) && !RenewalRules.Qualifies(false, false, null, new DateTime(2025, 6, 25), now, 12), "recent last episode qualifies");
+Check(RenewalRules.Qualifies(false, false, Tmdb("""{"status":"Returning Series"}"""), now.AddMonths(-21), now, 12)
+    && !RenewalRules.Qualifies(false, false, Tmdb("""{"status":"Returning Series"}"""), now.AddMonths(-40), now, 12)
+    && !RenewalRules.Qualifies(false, false, null, now.AddMonths(-21), now, 12), "TMDB returning series stays active through a long gap");
 
 // Parsing Claude's reply.
 var parsed = RenewalPrompts.ParseCheck("""{"sources":[{"url":"https://deadline.com/x","publisher":"Deadline","date":"2026-05-12","kind":"trade","says":"renewed","season":4,"special":false,"premiere":"","production_stage":"filming","production_year":2027}]}""");

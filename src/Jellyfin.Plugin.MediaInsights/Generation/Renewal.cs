@@ -382,7 +382,16 @@ public static class RenewalRules
             return false;
         }
 
-        return jellyfinContinuing || (lastAired is { } d && d.AddMonths(Math.Max(1, qualifyMonths)) >= now);
+        if (jellyfinContinuing || (lastAired is { } d && d.AddMonths(Math.Max(1, qualifyMonths)) >= now))
+        {
+            return true;
+        }
+
+        // Shows with long gaps between seasons (two-year cycles, British series) are exactly the
+        // ones with announced but unaired seasons: TMDB still listing them as returning keeps them
+        // active for up to three years after the last episode.
+        return tmdb?.Status is "Returning Series" or "In Production" or "Planned"
+            && lastAired is { } last && last.AddMonths(Math.Max(36, qualifyMonths)) >= now;
     }
 
     /// <summary>
