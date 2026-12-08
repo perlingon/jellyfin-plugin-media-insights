@@ -23,6 +23,11 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Self-checks
         run: dotnet run --project tests/MediaInsights.Tests
+      - name: Web UI checks (fake Jellyfin page)
+        run: |
+          npm install --prefix tests/web --no-audit --no-fund
+          npx --prefix tests/web playwright install --with-deps chromium
+          node tests/web/run.js
       - name: Package
         run: sh package.sh
       - uses: actions/upload-artifact@v4

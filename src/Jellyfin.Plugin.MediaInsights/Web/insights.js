@@ -153,13 +153,21 @@
         if (existing) existing.remove();
         if (!renewalCache[id]) {
             renewalCache[id] = fetch(url('MediaInsights/Items/' + id + '/Renewal?language=' + encodeURIComponent(wantedLanguage())), { headers: auth() })
-                .then(function (r) { return r.ok ? r.json() : null; })
-                .catch(function () { return null; });
+                .then(function (r) {
+                    // 404: not a series, or the renewal task hasn't checked it yet.
+                    log('renewal', id, r.status);
+                    return r.ok ? r.json() : null;
+                })
+                .then(function (status) {
+                    if (status && !status.line) log('renewal', id, 'no line to show (state ' + status.state + ', hidden by the settings)');
+                    return status;
+                })
+                .catch(function (e) { log('renewal', id, String(e)); return null; });
         }
         renewalCache[id].then(function (status) {
             if (!status || !status.line || itemId() !== id || page.querySelector('.mi-renewal')) return;
             var group = page.querySelector('.itemDetailsGroup');
-            if (!group || !group.parentNode) return;
+            if (!group || !group.parentNode) { log('renewal', id, 'no .itemDetailsGroup on the page'); return; }
             var line = document.createElement('p');
             line.className = 'mi-renewal';
             line.setAttribute('data-id', id);

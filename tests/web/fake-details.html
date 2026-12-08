@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Fake Jellyfin detail page</title></head>
+<body>
+<!-- A trimmed copy of the structure of Jellyfin web's item detail page: only the
+     elements the Media Insights script looks for. -->
+<div id="itemDetailPage" class="page libraryPage itemDetailPage">
+  <div class="detailPageWrapperContainer">
+    <div class="detailPagePrimaryContent padded-right">
+      <div class="detailSection">
+        <div class="detailSectionContent">
+          <p class="itemGenres"></p>
+          <h3 class="tagline"></h3>
+          <p class="overview"></p>
+          <div class="itemTags focuscontainer-x hide"></div>
+          <div class="itemExternalLinks focuscontainer-x hide"></div>
+          <div class="seriesRecordingEditor"></div>
+        </div>
+        <div class="itemDetailsGroup"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  // Jellyfin web fills the page after navigation; do the same a moment later.
+  setTimeout(function () {
+    document.querySelector('.overview').textContent = 'An example overview.';
+    var links = document.querySelector('.itemExternalLinks');
+    links.classList.remove('hide');
+    links.innerHTML = '<a href="https://example.com">Example</a>';
+    document.querySelector('.itemDetailsGroup').innerHTML = '<div class="detailsGroupItem">Genres</div>';
+  }, 200);
+</script>
+</body>
+</html>
