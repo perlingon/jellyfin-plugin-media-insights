@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/perlingon/jellyfin-plugin-media-insights/main/assets/thumb.png",
     "versions": [
       {
+        "version": "1.8.0.0",
+        "changelog": "Optional: write renewal results into Jellyfin's series status (1.8.0.0) (#18)",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.8.0.0/MediaInsights_1.8.0.0_jellyfin-12.zip",
+        "checksum": "b159c1c52dfc05dbf070dab2410895ea",
+        "timestamp": "2026-12-08T17:54:09Z"
+      },
+      {
         "version": "1.7.7.0",
         "changelog": "Renewal: studios count, estimates from filming, early/mid/late wording (1.7.7.0) (#17)",
         "targetAbi": "12.0.0.0",
