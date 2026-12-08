@@ -93,7 +93,7 @@ public class GenerateInsightsTask : IScheduledTask
     {
         var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
         var full = RunNow.Take();
-        if (!cfg.EnableRenewalCheck || !cfg.EnableSeries
+        if (!cfg.RenewalCheckOn() || !cfg.EnableSeries
             || !(full || (_renewalStore.ReadState().LastRun is null && !string.IsNullOrWhiteSpace(cfg.TmdbApiKey))))
         {
             return;

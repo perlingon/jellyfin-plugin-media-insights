@@ -89,9 +89,9 @@ public class InsightsGenerator
         }
 
         var wanted = Insights.ParseLanguages(cfg.TranslationLanguages());
-        return (cfg.FetchPlots && existing.PlotSource is null)
+        return (cfg.PlotsOn() && existing.PlotSource is null)
             || wanted.Any(l => existing.Translations is null || !existing.Translations.TryGetValue(l, out var t)
-                || (cfg.FetchPlots && existing.PlotShort is not null && t.PlotShort is null))
+                || (cfg.PlotsOn() && existing.PlotShort is not null && t.PlotShort is null))
             || wanted.Any(l => existing.TitlesChecked is null || !existing.TitlesChecked.Contains(l))
             || (wanted.Count > 0 && existing.OriginalLanguages is null)
             || TaglineLanguages(item, existing, cfg).Count > 0
@@ -109,29 +109,82 @@ public class InsightsGenerator
             ? end
             : null;
 
-    /// <summary>A hidden gem written before the vote limit: its IMDb votes are looked up once.</summary>
+    /// <summary>A hidden gem whose TMDb votes aren't known yet (written before the limit used TMDb): looked up once.</summary>
     private static bool NeedsVotes(BaseItem item, Insights existing, PluginConfiguration cfg) =>
-        cfg.HiddenGemMaxVotes > 0 && existing.Label == "A hidden gem" && existing.ImdbVotes is null
-        && !string.IsNullOrWhiteSpace(cfg.OmdbApiKey) && !string.IsNullOrEmpty(item.GetProviderId(MetadataProvider.Imdb));
+        cfg.HiddenGemMaxTmdbVotes > 0 && existing.Label == "A hidden gem" && existing.TmdbVotes is null
+        && !string.IsNullOrWhiteSpace(cfg.TmdbApiKey) && !string.IsNullOrEmpty(item.GetProviderId(MetadataProvider.Tmdb));
 
-    /// <summary>Languages to look up taglines for on TMDb (needs a TMDb key and id).</summary>
-    private static List<string> TaglineLanguages(BaseItem item, Insights existing, PluginConfiguration cfg) =>
-        string.IsNullOrWhiteSpace(cfg.TmdbApiKey) || string.IsNullOrEmpty(item.GetProviderId(MetadataProvider.Tmdb))
-            ? new()
-            : Insights.ParseLanguages(cfg.TranslationLanguages()).Where(l => existing.TaglinesChecked is null || !existing.TaglinesChecked.Contains(l)).ToList();
-
-    /// <summary>Look up taglines on TMDb and store them in <paramref name="data"/>.</summary>
-    private async Task FetchTaglinesAsync(BaseItem item, Insights data, List<string> languages, PluginConfiguration cfg, CancellationToken ct)
+    /// <summary>
+    /// Languages still to look up taglines for: all of them with a TMDb key and id, else only the
+    /// library's own language when Jellyfin already has a tagline (most likely taken from TMDb).
+    /// </summary>
+    private static List<string> TaglineLanguages(BaseItem item, Insights existing, PluginConfiguration cfg)
     {
-        var (found, _) = await _sources.TmdbTaglinesAsync(item.GetProviderId(MetadataProvider.Tmdb)!, item is Series, languages.Append("en").ToList(), cfg.TmdbApiKey, ct).ConfigureAwait(false);
-        data.Tagline = !string.IsNullOrWhiteSpace(item.Tagline) ? item.Tagline.Trim() : found.GetValueOrDefault("en") ?? data.Tagline;
-        data.TaglinesChecked = (data.TaglinesChecked ?? new()).Union(languages).ToList();
+        var tmdb = !string.IsNullOrWhiteSpace(cfg.TmdbApiKey) && !string.IsNullOrEmpty(item.GetProviderId(MetadataProvider.Tmdb));
+        var ownTagline = !string.IsNullOrWhiteSpace(item.Tagline);
+        var library = item.GetPreferredMetadataLanguage();
+        return Insights.ParseLanguages(cfg.TranslationLanguages())
+            .Where(l => existing.TaglinesChecked is null || !existing.TaglinesChecked.Contains(l))
+            .Where(l => tmdb || (ownTagline && SameLanguage(l, library)))
+            .ToList();
+    }
+
+    /// <summary>Whether two language codes name the same language ("sv" and "sv-SE" do).</summary>
+    internal static bool SameLanguage(string? a, string? b) =>
+        !string.IsNullOrWhiteSpace(a) && !string.IsNullOrWhiteSpace(b)
+        && (string.Equals(a, b, StringComparison.OrdinalIgnoreCase)
+            || ((!a.Contains('-') || !b.Contains('-')) && string.Equals(a.Split('-')[0], b.Split('-')[0], StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>
+    /// Picks the English tagline and the translated ones. Jellyfin's own tagline is in the library's
+    /// metadata language, so it is used for that language (and as the English one in an English
+    /// library); TMDb fills the rest.
+    /// </summary>
+    internal static (string? English, Dictionary<string, string> Others) PickTaglines(
+        string? jellyfinTagline, string? libraryLanguage, IReadOnlyDictionary<string, string> tmdb, IEnumerable<string> languages, string? englishBefore)
+    {
+        var own = string.IsNullOrWhiteSpace(jellyfinTagline) ? null : jellyfinTagline.Trim();
+        var english = own is not null && (string.IsNullOrWhiteSpace(libraryLanguage) || SameLanguage(libraryLanguage, "en"))
+            ? own
+            : tmdb.GetValueOrDefault("en") ?? englishBefore;
+        var others = new Dictionary<string, string>();
         foreach (var lang in languages)
         {
-            if (found.TryGetValue(lang, out var t) && t != data.Tagline)
+            var t = own is not null && SameLanguage(lang, libraryLanguage) ? own : tmdb.GetValueOrDefault(lang);
+            if (t is not null && t != english)
             {
-                (data.Taglines ??= new())[lang] = t;
+                others[lang] = t;
             }
+        }
+
+        return (english, others);
+    }
+
+    /// <summary>Look up taglines (Jellyfin's own, then TMDb) and store them in <paramref name="data"/>.</summary>
+    private async Task FetchTaglinesAsync(BaseItem item, Insights data, List<string> languages, PluginConfiguration cfg, CancellationToken ct)
+    {
+        var library = item.GetPreferredMetadataLanguage();
+        var own = !string.IsNullOrWhiteSpace(item.Tagline);
+        var fromTmdb = languages.Where(l => !(own && SameLanguage(l, library))).ToList();
+        if (!(own && (string.IsNullOrWhiteSpace(library) || SameLanguage(library, "en"))))
+        {
+            fromTmdb.Add("en");
+        }
+
+        var found = new Dictionary<string, string>();
+        if (fromTmdb.Count > 0 && !string.IsNullOrWhiteSpace(cfg.TmdbApiKey) && item.GetProviderId(MetadataProvider.Tmdb) is { Length: > 0 } tmdbId)
+        {
+            int? votes;
+            (found, _, votes) = await _sources.TmdbTaglinesAsync(tmdbId, item is Series, fromTmdb, cfg.TmdbApiKey, ct).ConfigureAwait(false);
+            data.TmdbVotes = votes ?? data.TmdbVotes;
+        }
+
+        var (english, others) = PickTaglines(item.Tagline, library, found, languages, data.Tagline);
+        data.Tagline = english;
+        data.TaglinesChecked = (data.TaglinesChecked ?? new()).Union(languages).ToList();
+        foreach (var (lang, t) in others)
+        {
+            (data.Taglines ??= new())[lang] = t;
         }
     }
 
@@ -180,7 +233,7 @@ public class InsightsGenerator
             changed = true;
         }
 
-        if (cfg.FetchPlots && existing.PlotSource is null && !string.IsNullOrWhiteSpace(cfg.OmdbApiKey) && ids.Imdb is { Length: > 0 } imdb)
+        if (cfg.PlotsOn() && existing.PlotSource is null && !string.IsNullOrWhiteSpace(cfg.OmdbApiKey) && ids.Imdb is { Length: > 0 } imdb)
         {
             var (shortPlot, longPlot, votes) = await _sources.OmdbPlotsAsync(imdb, cfg.OmdbApiKey, ct).ConfigureAwait(false);
             existing.ImdbVotes = votes ?? existing.ImdbVotes;
@@ -196,14 +249,15 @@ public class InsightsGenerator
 
         if (NeedsVotes(item, existing, cfg))
         {
-            // 0 when OMDb doesn't know the title, so it isn't looked up again.
-            existing.ImdbVotes = await _sources.OmdbVotesAsync(item.GetProviderId(MetadataProvider.Imdb)!, cfg.OmdbApiKey, ct).ConfigureAwait(false) ?? 0;
+            // 0 when TMDb doesn't know the title, so it isn't looked up again.
+            var (_, _, votes) = await _sources.TmdbTaglinesAsync(item.GetProviderId(MetadataProvider.Tmdb)!, item is Series, Array.Empty<string>(), cfg.TmdbApiKey, ct).ConfigureAwait(false);
+            existing.TmdbVotes = votes ?? 0;
             changed = true;
         }
 
-        if (existing.ApplyHiddenGemLimit(cfg.HiddenGemMaxVotes))
+        if (existing.ApplyHiddenGemLimit(cfg.HiddenGemMaxTmdbVotes))
         {
-            _logger.LogInformation("{Name} ({Year}): no longer tagged a hidden gem ({Votes} IMDb votes)", item.Name, item.ProductionYear, existing.ImdbVotes);
+            _logger.LogInformation("{Name} ({Year}): no longer tagged a hidden gem ({Votes} TMDb votes)", item.Name, item.ProductionYear, existing.TmdbVotes);
             changed = true;
         }
 
@@ -223,7 +277,7 @@ public class InsightsGenerator
         {
             ItemId = item.Id,
             Name = $"{item.Name} ({item.ProductionYear})",
-            WritePlot = cfg.FetchPlots && existing.PlotSource is null,
+            WritePlot = cfg.PlotsOn() && existing.PlotSource is null,
             Languages = wanted.Where(l => existing.Translations is null || !existing.Translations.ContainsKey(l)).ToList(),
         };
         if (EndTagCheck(item, existing) is { } end)
@@ -232,7 +286,7 @@ public class InsightsGenerator
             job.SeriesStatus = end.Describe();
         }
 
-        if (cfg.FetchPlots)
+        if (cfg.PlotsOn())
         {
             job.PlotLanguages = wanted
                 .Where(l => existing.Translations is not null && existing.Translations.TryGetValue(l, out var t) && t.PlotShort is null)
@@ -259,7 +313,7 @@ public class InsightsGenerator
         {
             try
             {
-                var (_, overview) = await _sources.TmdbTaglinesAsync(tmdb, item is Series, Array.Empty<string>(), cfg.TmdbApiKey, ct).ConfigureAwait(false);
+                var (_, overview, _) = await _sources.TmdbTaglinesAsync(tmdb, item is Series, Array.Empty<string>(), cfg.TmdbApiKey, ct).ConfigureAwait(false);
                 return overview;
             }
             catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException)
@@ -283,7 +337,7 @@ public class InsightsGenerator
     public async Task<bool> EarlyPlotAsync(BaseItem item, CancellationToken ct)
     {
         var cfg = Config;
-        if (!cfg.FetchPlots || string.IsNullOrWhiteSpace(cfg.OmdbApiKey) || item.GetProviderId(MetadataProvider.Imdb) is not { Length: > 0 } imdb
+        if (!cfg.PlotsOn() || string.IsNullOrWhiteSpace(cfg.OmdbApiKey) || item.GetProviderId(MetadataProvider.Imdb) is not { Length: > 0 } imdb
             || _store.Read(item) is not null || _store.ReadEarly(item) is not null)
         {
             return false;
@@ -605,7 +659,7 @@ public class InsightsGenerator
             }
         }
 
-        var result = await _writer.WriteAsync(prepared.Facts, Candidates(prepared, cfg), prepared.Awards, cfg, ct, prepared.OmdbShort, prepared.OmdbLong, prepared.ImdbVotes).ConfigureAwait(false);
+        var result = await _writer.WriteAsync(prepared.Facts, Candidates(prepared, cfg), prepared.Awards, cfg, ct, prepared.OmdbShort, prepared.OmdbLong, prepared.TmdbVotes).ConfigureAwait(false);
         var saved = Save(item, prepared, result, cfg);
         await SyncOverviewAsync(item, saved, ct).ConfigureAwait(false);
         return saved;
@@ -697,7 +751,7 @@ public class InsightsGenerator
                 // Looked up now so the next run's fill pass has nothing left to do for this title.
                 var scratch = new Insights();
                 await FetchTaglinesAsync(item, scratch, languages, cfg, ct).ConfigureAwait(false);
-                (p.Tagline, p.Taglines, p.TaglinesChecked) = (scratch.Tagline, scratch.Taglines, scratch.TaglinesChecked);
+                (p.Tagline, p.Taglines, p.TaglinesChecked, p.TmdbVotes) = (scratch.Tagline, scratch.Taglines, scratch.TaglinesChecked, scratch.TmdbVotes);
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
             {
@@ -705,7 +759,20 @@ public class InsightsGenerator
             }
         }
 
-        if (cfg.FetchPlots && !string.IsNullOrWhiteSpace(cfg.OmdbApiKey) && ids.Imdb is { Length: > 0 } imdb)
+        // How widely seen the title is, for the hidden gem limit (the tagline call above brings it when it runs).
+        if (p.TmdbVotes is null && cfg.HiddenGemMaxTmdbVotes > 0 && !string.IsNullOrWhiteSpace(cfg.TmdbApiKey) && item.GetProviderId(MetadataProvider.Tmdb) is { Length: > 0 } tmdbForVotes)
+        {
+            try
+            {
+                (_, _, p.TmdbVotes) = await _sources.TmdbTaglinesAsync(tmdbForVotes, item is Series, Array.Empty<string>(), cfg.TmdbApiKey, ct).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning("{Name}: TMDb votes failed: {Error}", name, e.Message);
+            }
+        }
+
+        if (cfg.PlotsOn() && !string.IsNullOrWhiteSpace(cfg.OmdbApiKey) && ids.Imdb is { Length: > 0 } imdb)
         {
             try
             {
@@ -809,7 +876,7 @@ public class InsightsGenerator
                 result.PlotLong = p.OmdbLong ?? p.OmdbShort;
                 result.PlotSource = "omdb";
             }
-            else if (cfg.FetchPlots)
+            else if (cfg.PlotsOn())
             {
                 result.PlotShort ??= result.PlotLong;
                 result.PlotLong ??= result.PlotShort;
@@ -837,9 +904,10 @@ public class InsightsGenerator
             }
 
             result.ImdbVotes = p.ImdbVotes;
-            if (result.ApplyHiddenGemLimit(cfg.HiddenGemMaxVotes))
+            result.TmdbVotes = p.TmdbVotes;
+            if (result.ApplyHiddenGemLimit(cfg.HiddenGemMaxTmdbVotes))
             {
-                _logger.LogInformation("{Name}: not tagged a hidden gem ({Votes} IMDb votes)", p.Name, p.ImdbVotes);
+                _logger.LogInformation("{Name}: not tagged a hidden gem ({Votes} TMDb votes)", p.Name, p.TmdbVotes);
             }
 
             // A rewrite keeps the overview Jellyfin had before the plugin replaced it.
@@ -891,6 +959,9 @@ public class PreparedTitle
 
     /// <summary>IMDb votes from OMDb, when known.</summary>
     public int? ImdbVotes { get; set; }
+
+    /// <summary>TMDb votes, when known: how widely seen the title is, for the hidden gem limit.</summary>
+    public int? TmdbVotes { get; set; }
 
     /// <summary>The title in other languages, from Wikidata.</summary>
     public Dictionary<string, string>? Titles { get; set; }

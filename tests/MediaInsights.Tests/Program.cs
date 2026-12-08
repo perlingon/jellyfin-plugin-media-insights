@@ -208,6 +208,12 @@ Check(plBack.PlotShort == pl.PlotShort && plBack.PlotSource == "omdb" && plBack.
     && plBack.TitlesChecked!.SequenceEqual(new[] { "sv", "de" }) && plBack.Taglines!["de"] == "Flucht ist alles." && plBack.Tagline == pl.Tagline
     && plBack.Translations!["sv"].PlotLong == "Lång handling.", "plots, titles and taglines kept in the nfo");
 Check(Sources.CleanTitle("Papillon (film, 2017)") == "Papillon" && Sources.CleanTitle("Dark (TV-serie)") == "Dark" && Sources.CleanTitle("Gudfadern") == "Gudfadern" && Sources.CleanTitle("M (Fritz Lang)") == "M (Fritz Lang)", "wikidata label cleaned");
+var tl = InsightsGenerator.PickTaglines("En svensk tagline", "sv", new Dictionary<string, string> { ["en"] = "An English tagline", ["de"] = "Ein Slogan" }, new[] { "sv", "de" }, null);
+Check(tl.English == "An English tagline" && tl.Others["sv"] == "En svensk tagline" && tl.Others["de"] == "Ein Slogan", "taglines: Jellyfin's own for the library language, TMDb for the rest");
+var tl2 = InsightsGenerator.PickTaglines("Own English", "en", new Dictionary<string, string>(), new[] { "sv" }, null);
+Check(tl2.English == "Own English" && tl2.Others.Count == 0, "taglines: English library keeps its own tagline as English");
+var tl3 = InsightsGenerator.PickTaglines("Egen", "sv-SE", new Dictionary<string, string>(), new[] { "sv" }, "Earlier English");
+Check(tl3.English == "Earlier English" && tl3.Others["sv"] == "Egen" && InsightsGenerator.SameLanguage("sv", "sv-SE") && !InsightsGenerator.SameLanguage("pt-BR", "pt-PT"), "taglines without TMDb: library language from Jellyfin, regions match");
 Check(InsightsGenerator.ShortestPlot("A long OMDb short plot here.", "Shorter TMDb.") == "Shorter TMDb." && InsightsGenerator.ShortestPlot("Short.", "A longer TMDb overview.") == "Short." && InsightsGenerator.ShortestPlot("Short.", null) == "Short.", "shortest short plot");
 var swe = new Insights { Title = "Together", OriginalTitle = "Tillsammans", OriginalLanguages = new() { "sv" } };
 var sweOn = swe.Localized("en", new[] { "sv" });
@@ -228,7 +234,7 @@ Check(mcSv.Title == "Män & höns" && mcSv.AkaTitle == "Men & Chicken" && mcEn.T
 Check(Insights.SameTitle("Mother, Couch", "Mother Couch") && Insights.SameTitle("Amélie", "AMELIE") && !Insights.SameTitle("Män & höns", "Men & Chicken"), "titles differing only in punctuation count as the same");
 Check(Insights.NotATranslation("Juror No. 2", "Juror #2") && Insights.NotATranslation("The Road Warrior", "Mad Max 2: The Road Warrior (1981)") && Insights.NotATranslation("Men and Chicken", "Men & Chicken")
     && !Insights.NotATranslation("Män & höns", "Men & Chicken") && !Insights.NotATranslation("Papillon – flykten", "Papillon") && !Insights.NotATranslation("Gudfadern", "The Godfather"), "English or partial titles are not translations");
-var pcfg = new PluginConfiguration { Languages = "sv" };
+var pcfg = new PluginConfiguration { Languages = "sv", OmdbApiKey = "example" };
 var withOmdb = System.Text.Json.JsonSerializer.Serialize(ClaudeWriter.WriteRequest(new TitleFacts { Title = "X" }, new List<TriviaItem>(), null, pcfg, "Short.", "Long.").ToBatchParams());
 var noOmdb = System.Text.Json.JsonSerializer.Serialize(ClaudeWriter.WriteRequest(new TitleFacts { Title = "X" }, new List<TriviaItem>(), null, pcfg).ToBatchParams());
 Check(withOmdb.Contains("plot_short") && withOmdb.Contains("Leave plot_short and plot_long empty") && noOmdb.Contains("Write plot_short and plot_long yourself") && noOmdb.Contains("not available"), "write request asks for plots");
@@ -391,9 +397,12 @@ Check(bulk.Count == 2 && bulk["tt5093026"].ArticleTitle == "Papillon (2017 film)
     && bulk["tt5093026"].Awards.Count == 1 && bulk["tt5093026"].Awards[0].Award == "Some Film Award" && bulk["tt5093026"].Awards[0].Year == "2018" && !bulk.ContainsKey("tt0000001"), "bulk Wikidata lookup parsed");
 Check(bulkQuery.Contains("VALUES ?key { \"tt5093026\" \"tt0120587\" \"tt0000001\" }") && bulkQuery.Contains("PREFIX wdt:") && !bulkQuery.Contains("wikibase:label") && sparqlSeen.Count == 2, "one query for all titles, one label call");
 
-var gem = new Insights { Label = "A hidden gem", ImdbVotes = 130000, Translations = new() { ["sv"] = new InsightsText { Label = "A hidden gem" } } };
-var small = new Insights { Label = "A hidden gem", ImdbVotes = 8000 };
-Check(gem.ApplyHiddenGemLimit(25000) && gem.Label is null && gem.Translations["sv"].Label is null && !small.ApplyHiddenGemLimit(25000) && small.Label == "A hidden gem", "hidden gem dropped over the vote limit");
+var gem = new Insights { Label = "A hidden gem", TmdbVotes = 1200, ImdbVotes = 1000, Translations = new() { ["sv"] = new InsightsText { Label = "A hidden gem" } } };
+var small = new Insights { Label = "A hidden gem", TmdbVotes = 90, ImdbVotes = 130000 };
+var unknown = new Insights { Label = "A hidden gem", ImdbVotes = 130000 };
+Check(gem.ApplyHiddenGemLimit(300) && gem.Label is null && gem.Translations["sv"].Label is null && !small.ApplyHiddenGemLimit(300) && small.Label == "A hidden gem"
+    && !unknown.ApplyHiddenGemLimit(300), "hidden gem dropped over the TMDb vote limit (IMDb votes no longer count)");
+Check(new PluginConfiguration().HiddenGemMaxTmdbVotes == 300, "hidden gem limit defaults to 300 TMDb votes");
 Check(Sources.ParseVotes("1,234,567") == 1234567 && Sources.ParseVotes("N/A") is null, "OMDb votes parsed");
 
 

@@ -41,7 +41,7 @@ public class RenewalChecker
     public RenewalStatus? Visible(BaseItem series, string? language)
     {
         var cfg = Config;
-        if (!cfg.EnableRenewalCheck || _store.Read(series.Id) is not { } status || !status.IsVisible(DateTime.UtcNow, cfg.HideNotConfirmedMonths))
+        if (!cfg.RenewalCheckOn() || _store.Read(series.Id) is not { } status || !status.IsVisible(DateTime.UtcNow, cfg.HideNotConfirmedMonths))
         {
             return null;
         }
@@ -89,7 +89,7 @@ public class RenewalChecker
         why.LastSeason = lastSeason;
         why.LastAired = lastAired;
         var jellyfinEnded = series.Status == SeriesStatus.Ended;
-        if (!cfg.EnableRenewalCheck)
+        if (!cfg.RenewalCheckOn())
         {
             why.Notes.Add("The renewal check is turned off.");
         }
@@ -163,7 +163,7 @@ public class RenewalChecker
     public async Task RunAsync(RunProgress status, CancellationToken ct, bool tmdbOnly = false, IReadOnlyCollection<Guid>? only = null)
     {
         var cfg = Config;
-        if (!cfg.EnableRenewalCheck)
+        if (!cfg.RenewalCheckOn())
         {
             _logger.LogInformation("Media Insights: the renewal check is turned off");
             var off = _store.ReadState();

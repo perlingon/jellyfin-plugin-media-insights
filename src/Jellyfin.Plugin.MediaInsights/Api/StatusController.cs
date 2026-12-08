@@ -44,6 +44,12 @@ public class StatusController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>Whether the server has an ANTHROPIC_API_KEY environment variable, so the settings page can treat its own key field as optional. Never returns the key.</summary>
+    [HttpGet("ServerApiKey")]
+    [Authorize(Policy = "RequiresElevation")]
+    public ContentResult GetServerApiKey() =>
+        Content(JsonSerializer.Serialize(new { set = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY")) }), MediaTypeNames.Application.Json);
+
     /// <summary>Default value of every setting, keyed like the saved configuration, for the settings page's reset buttons.</summary>
     [HttpGet("ConfigDefaults")]
     [Authorize(Policy = "RequiresElevation")]

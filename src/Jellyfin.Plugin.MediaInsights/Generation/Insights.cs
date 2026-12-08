@@ -140,13 +140,18 @@ public class Insights
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? ImdbVotes { get; set; }
 
+    /// <summary>TMDb votes when last looked up; how widely seen the title is (0 when TMDb doesn't know it).</summary>
+    [JsonPropertyName("tmdbVotes")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? TmdbVotes { get; set; }
+
     /// <summary>
-    /// "A hidden gem" needs few viewers: drop the tag when IMDb has at least
+    /// "A hidden gem" needs few viewers: drop the tag when TMDb has at least
     /// <paramref name="maxVotes"/> votes. Returns true when the tag was dropped.
     /// </summary>
     public bool ApplyHiddenGemLimit(int maxVotes)
     {
-        if (maxVotes <= 0 || Label != "A hidden gem" || ImdbVotes is not { } votes || votes < maxVotes)
+        if (maxVotes <= 0 || Label != "A hidden gem" || TmdbVotes is not { } votes || votes < maxVotes)
         {
             return false;
         }

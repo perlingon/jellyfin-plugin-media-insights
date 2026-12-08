@@ -477,7 +477,7 @@ public class ClaudeWriter
             ["awards"] = english.Awards ?? string.Empty,
             ["trivia"] = english.Trivia,
         };
-        var plots = cfg.FetchPlots;
+        var plots = cfg.PlotsOn();
         if (plots && !job.WritePlot)
         {
             source["plot_short"] = english.PlotShort ?? string.Empty;
@@ -625,9 +625,9 @@ public class ClaudeWriter
         CancellationToken ct,
         string? omdbShort = null,
         string? omdbLong = null,
-        int? imdbVotes = null)
+        int? tmdbVotes = null)
     {
-        var resp = await SendAsync(WriteRequest(facts, trivia, awards, cfg, omdbShort, omdbLong, imdbVotes), cfg, ct).ConfigureAwait(false);
+        var resp = await SendAsync(WriteRequest(facts, trivia, awards, cfg, omdbShort, omdbLong, tmdbVotes), cfg, ct).ConfigureAwait(false);
         return ParseWrite(resp, cfg);
     }
 
@@ -639,7 +639,7 @@ public class ClaudeWriter
         PluginConfiguration cfg,
         string? omdbShort = null,
         string? omdbLong = null,
-        int? imdbVotes = null)
+        int? tmdbVotes = null)
     {
         var payload = new Dictionary<string, object?>
         {
@@ -671,19 +671,19 @@ public class ClaudeWriter
                     ["year"] = a.Year,
                 }).ToList(),
         };
-        if (cfg.FetchPlots)
+        if (cfg.PlotsOn())
         {
             payload["omdb_plot"] = omdbShort is null && omdbLong is null
                 ? "not available"
                 : new Dictionary<string, string?> { ["short"] = omdbShort ?? omdbLong, ["long"] = omdbLong ?? omdbShort };
         }
 
-        if (imdbVotes is { } votes)
+        if (tmdbVotes is { } votes)
         {
-            payload["imdb_votes"] = votes;
-            if (cfg.HiddenGemMaxVotes > 0 && votes >= cfg.HiddenGemMaxVotes)
+            payload["tmdb_votes"] = votes;
+            if (cfg.HiddenGemMaxTmdbVotes > 0 && votes >= cfg.HiddenGemMaxTmdbVotes)
             {
-                payload["not_a_hidden_gem"] = $"{votes} IMDb votes is too widely seen for \"A hidden gem\" (the limit is {cfg.HiddenGemMaxVotes}).";
+                payload["not_a_hidden_gem"] = $"{votes} TMDb votes is too widely seen for \"A hidden gem\" (the limit is {cfg.HiddenGemMaxTmdbVotes}).";
             }
         }
 
@@ -696,14 +696,14 @@ public class ClaudeWriter
         var languages = Insights.ParseLanguages(cfg.TranslationLanguages());
         var prompt = $"Write the detail-page texts for this {type}. Use web search to check how critics "
             + "received it unless you know it well. "
-            + (cfg.FetchPlots
+            + (cfg.PlotsOn()
                 ? payload["omdb_plot"] is string
                     ? "Write plot_short and plot_long yourself, following the Plot section. "
                     : "Leave plot_short and plot_long empty: the OMDb plot in omdb_plot is used in English. "
                 : string.Empty)
             + (languages.Count > 0
                 ? $"Also give every text in these languages under \"translations\": {LanguageNames(languages)}. "
-                    + (cfg.FetchPlots ? "Translations always include the plot (the OMDb plot when given). " : string.Empty)
+                    + (cfg.PlotsOn() ? "Translations always include the plot (the OMDb plot when given). " : string.Empty)
                 : string.Empty)
             + "Reply with the JSON object only.\n\n"
             + JsonSerializer.Serialize(payload, Indented);
@@ -716,7 +716,7 @@ public class ClaudeWriter
             Output = new OutputConfig
             {
                 Effort = ParseEffort(cfg.Effort),
-                Format = new JsonOutputFormat { Schema = Schema(OutputSchema(languages, cfg.FetchPlots)) },
+                Format = new JsonOutputFormat { Schema = Schema(OutputSchema(languages, cfg.PlotsOn())) },
             },
         };
     }

@@ -46,6 +46,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Add short and long plot summaries.</summary>
     public bool FetchPlots { get; set; } = true;
 
+    /// <summary>Whether plots are added: they are on and an OMDb key is set (Claude only fills in titles OMDb has no plot for).</summary>
+    public bool PlotsOn() => FetchPlots && !string.IsNullOrWhiteSpace(OmdbApiKey);
+
     /// <summary>OMDb API key (omdbapi.com). Without one, Claude writes the plots.</summary>
     public string OmdbApiKey { get; set; } = string.Empty;
 
@@ -106,11 +109,17 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Fetch won and nominated awards from Wikidata.</summary>
     public bool FetchWikidataAwards { get; set; } = true;
 
-    /// <summary>"A hidden gem" only for titles with fewer IMDb votes than this (needs an OMDb key); 0 = no limit.</summary>
+    /// <summary>No longer read (the limit now uses TMDb votes, see <see cref="HiddenGemMaxTmdbVotes"/>); kept so saved configs load.</summary>
     public int HiddenGemMaxVotes { get; set; } = 25000;
+
+    /// <summary>"A hidden gem" only for titles with fewer TMDb votes than this (needs a TMDb key); 0 = no limit.</summary>
+    public int HiddenGemMaxTmdbVotes { get; set; } = 300;
 
     /// <summary>Check whether series are renewed, cancelled or ending (own scheduled task).</summary>
     public bool EnableRenewalCheck { get; set; } = true;
+
+    /// <summary>Whether the renewal check runs: it is on and a TMDb key is set (without one it would search the web for every show).</summary>
+    public bool RenewalCheckOn() => EnableRenewalCheck && !string.IsNullOrWhiteSpace(TmdbApiKey);
 
     /// <summary>No longer read (now fixed, see <see cref="FixedSettings"/>); kept so saved configs load.</summary>
     public string RenewalModel { get; set; } = "claude-haiku-5-5";

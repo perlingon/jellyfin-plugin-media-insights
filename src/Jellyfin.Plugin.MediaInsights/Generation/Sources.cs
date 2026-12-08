@@ -573,22 +573,24 @@ public partial class Sources
 
     /// <summary>
     /// The title's taglines from TMDb's translations, keyed by the wanted language
-    /// codes ("en" included when asked for). Languages TMDb has no tagline for are left out.
+    /// codes ("en" included when asked for), and its TMDb vote count, in one call (details
+    /// with the translations appended). Languages TMDb has no tagline for are left out.
     /// Accepts a v3 API key or a v4 read access token.
     /// </summary>
-    public async Task<(Dictionary<string, string> Taglines, string? EnglishOverview)> TmdbTaglinesAsync(string tmdbId, bool isSeries, IReadOnlyCollection<string> languages, string apiKey, CancellationToken ct)
+    public async Task<(Dictionary<string, string> Taglines, string? EnglishOverview, int? Votes)> TmdbTaglinesAsync(string tmdbId, bool isSeries, IReadOnlyCollection<string> languages, string apiKey, CancellationToken ct)
     {
         var key = apiKey.Trim();
         var bearer = key.Length > 40 ? key : null;
-        var url = $"https://api.themoviedb.org/3/{(isSeries ? "tv" : "movie")}/{Clean(tmdbId)}/translations"
-            + (bearer is null ? "?api_key=" + Uri.EscapeDataString(key) : string.Empty);
+        var url = $"https://api.themoviedb.org/3/{(isSeries ? "tv" : "movie")}/{Clean(tmdbId)}?append_to_response=translations"
+            + (bearer is null ? "&api_key=" + Uri.EscapeDataString(key) : string.Empty);
         var data = await GetJsonAsync(url, "application/json", ct, allowErrorBody: true, bearer: bearer).ConfigureAwait(false);
         if (data?["status_code"] is { } code && (int)code is 7)
         {
             throw new HttpRequestException("TMDb: invalid API key");
         }
 
-        var all = data?["translations"]?.AsArray() ?? new JsonArray();
+        int? votes = data?["vote_count"] is JsonValue v && v.TryGetValue<int>(out var n) ? n : null;
+        var all = data?["translations"]?["translations"]?.AsArray() ?? new JsonArray();
         var englishOverview = all
             .Where(t => t?["iso_639_1"]?.ToString() == "en")
             .OrderByDescending(t => t?["iso_3166_1"]?.ToString() == "US")
@@ -616,7 +618,7 @@ public partial class Sources
             }
         }
 
-        return (taglines, englishOverview);
+        return (taglines, englishOverview, votes);
     }
 
     private async Task<JsonNode?> GetJsonAsync(string url, string accept, CancellationToken ct, bool allowErrorBody = false, string? bearer = null)
