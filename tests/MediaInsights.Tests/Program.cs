@@ -456,7 +456,7 @@ var notThere = RenewalRules.AddWebDetails(new RenewalStatus { State = "renewed",
 Check(notThere.State == "renewed" && notThere.DetailsSource is null && notThere.DetailsChecked == now, "details: a web search that confirms nothing changes nothing, but counts as searched");
 var keptLater = RenewalRules.KeepWebDetails(new RenewalStatus { State = "renewed", Season = 5, SourceKind = "tmdb" }, enriched);
 Check(keptLater.State == "finalSeason" && keptLater.FilmingEnd == "2025-12" && keptLater.DetailsSource == enriched.DetailsSource && keptLater.Premiere is null, "details: kept on later runs, the estimate made again");
-Check(!RenewalRules.DetailsDue(tmdbS5, keptLater, false, now.AddDays(10)) && RenewalRules.DetailsDue(tmdbS5, keptLater, false, now.AddDays(29)) && RenewalRules.DetailsDue(tmdbS5, keptLater, true, now.AddDays(1)), "details: searched again after 28 days or a TMDB change");
+Check(!RenewalRules.DetailsDue(tmdbS5, keptLater, false, now.AddDays(40)) && RenewalRules.DetailsDue(tmdbS5, keptLater, false, now.AddDays(57)) && RenewalRules.DetailsDue(tmdbS5, keptLater, true, now.AddDays(1)), "details: searched again after 56 days or a TMDB change");
 // TMDB behind the library: seasons 1 and 2 on TMDB (2 undated), the library has aired 1 to 3.
 var lagging = new TmdbShow { Status = "Returning Series", LastSeason = 1, LastAirDate = new DateTime(2019, 9, 25), Seasons = new() { (1, new DateTime(2019, 8, 1), 8), (2, null, 0) } };
 var lib = new List<(int Number, DateTime? Premiere, DateTime? LastEpisode)> { (1, new DateTime(2019, 8, 1), new DateTime(2019, 9, 25)), (2, new DateTime(2022, 3, 1), new DateTime(2022, 4, 5)), (3, new DateTime(2025, 3, 1), new DateTime(2025, 4, 5)) };
@@ -559,7 +559,12 @@ waitOld.WebWaitDays = 56;
 Check(RenewalRules.NextWait(waitOld, waitNew, false, 14) == 56, "backoff: capped at 56");
 Check(RenewalRules.NextWait(waitOld, waitNew, true, 14) == 14, "backoff: reset starts at 14");
 Check(RenewalRules.NextWait(null, waitNew, false, 14) == 14, "backoff: first search starts at 14");
-Check(RenewalRules.NextWait(waitOld, new RenewalStatus { State = RenewalStatus.Renewed, Season = 3 }, false, 14) == 28, "backoff: confirmed season waits 28, no backoff");
+var dec8 = new DateTime(2026, 12, 8);
+Check(RenewalRules.NextWait(waitOld, new RenewalStatus { State = RenewalStatus.Renewed, Season = 3 }, false, 14, dec8) == 56, "backoff: confirmed season without a premiere waits 56");
+Check(RenewalRules.NextWait(waitOld, new RenewalStatus { State = RenewalStatus.Renewed, Season = 3, Premiere = "2027-03", PremiereLevel = "estimated" }, false, 14, dec8) == 56, "backoff: premiere within 4 months waits 56");
+Check(RenewalRules.NextWait(waitOld, new RenewalStatus { State = RenewalStatus.Renewed, Season = 3, Premiere = "2027-late", PremiereLevel = "window" }, false, 14, dec8) == 90, "backoff: premiere far off waits 90");
+Check(RenewalRules.NextWait(waitOld, new RenewalStatus { State = RenewalStatus.Renewed, Season = 3, Premiere = "2027-01-12", PremiereLevel = "exact" }, false, 14, dec8) == 90, "backoff: exact premiere waits 90");
+Check(RenewalRules.CurrentWait(new RenewalStatus { State = RenewalStatus.Renewed, Season = 3, Premiere = "2028-06", PremiereLevel = "estimated" }, true, 14, dec8) == 14, "backoff: a TMDB change brings a confirmed season forward");
 Check(RenewalRules.CurrentWait(waitOld, false, 14) == 56 && RenewalRules.CurrentWait(waitOld, true, 14) == 14, "backoff: current wait and reset");
 Check(RenewalRules.ResetsWait(waitOld, "Returning Series|3|2|3|2027-01-10", now.AddDays(-60), false), "backoff: TMDB change resets");
 Check(!RenewalRules.ResetsWait(waitOld, "Returning Series|2|2||", now.AddDays(-60), false), "backoff: no TMDB change, no reset");

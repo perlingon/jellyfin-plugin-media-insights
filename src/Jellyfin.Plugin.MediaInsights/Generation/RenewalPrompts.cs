@@ -89,6 +89,7 @@ public static class RenewalPrompts
             MaxTokens = 8000,
             Messages = [new UserMessageParam { Content = prompt }],
             WebSearch = true,
+            MaxSearches = Math.Clamp(cfg.RenewalMaxSearches, 1, 5),
             Output = new OutputConfig { Format = new JsonOutputFormat { Schema = Schema(schema) } },
         };
     }

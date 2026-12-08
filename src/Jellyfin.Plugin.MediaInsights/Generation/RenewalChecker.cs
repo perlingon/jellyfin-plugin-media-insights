@@ -118,7 +118,7 @@ public class RenewalChecker
                 ? "A web search for its details (final season, filming, premiere) is due on the next run."
                 : RenewalRules.PremiereLevel(fromTmdb.Premiere) == RenewalRules.Exact
                     ? "TMDB has the premiere date: no web search for details."
-                    : $"Details were searched on the web {why.Stored?.DetailsChecked ?? why.Stored?.WebChecked:yyyy-MM-dd}; again after {RenewalRules.DetailsRecheckDays} days or a TMDB change.");
+                    : $"Details were searched on the web {why.Stored?.DetailsChecked ?? why.Stored?.WebChecked:yyyy-MM-dd}; again after {(why.Stored is { } st ? RenewalRules.ConfirmedWait(st, now) : RenewalRules.ConfirmedRecheckDays)} days or a TMDB change.");
             return why;
         }
 
@@ -147,7 +147,7 @@ public class RenewalChecker
         }
         else
         {
-            why.NextWebCheck = wc.AddDays(RenewalRules.CurrentWait(old, reset, cfg.RenewalRecheckDays));
+            why.NextWebCheck = wc.AddDays(RenewalRules.CurrentWait(old, reset, cfg.RenewalRecheckDays, now));
             why.Notes.Add(why.NextWebCheck <= now ? "A web search is due on the next run (within the per-run limit)." : "Waiting: the web was searched recently.");
         }
 
@@ -450,7 +450,7 @@ public class RenewalChecker
             || (old.SourceKind == "web" && old.Rules < RenewalStatus.CurrentRules && old.WebSources is not { Count: > 0 })
             || (old.SourceKind == "web" && old.State == RenewalStatus.NotConfirmed && old.Rules < RenewalStatus.ResearchNotConfirmedBelow)
             || old.NeedsPremiereResearch
-            || wc.AddDays(RenewalRules.CurrentWait(old, reset, cfg.RenewalRecheckDays)) <= now
+            || wc.AddDays(RenewalRules.CurrentWait(old, reset, cfg.RenewalRecheckDays, now)) <= now
             || old.SourceKind == "tmdb"); // TMDB said renewed before and no longer does: ask the web
         // A season TMDB confirmed: one web search now and then for what TMDB doesn't know.
         var detailsDue = fromTmdb is not null && RenewalRules.DetailsDue(fromTmdb, old, reset, now);
@@ -471,7 +471,7 @@ public class RenewalChecker
                 status.WebChecked = now;
                 status.Rules = RenewalStatus.CurrentRules;
                 status.Model = cfg.RenewalModel;
-                status.WebWaitDays = RenewalRules.NextWait(old, status, reset, cfg.RenewalRecheckDays);
+                status.WebWaitDays = RenewalRules.NextWait(old, status, reset, cfg.RenewalRecheckDays, now);
                 status.NextWebCheck = now.AddDays(status.WebWaitDays.Value);
                 usedWeb = true;
             }
@@ -483,13 +483,13 @@ public class RenewalChecker
                 status.WebChecked = old.WebChecked;
                 status.Rules = old.NeedsPremiereResearch ? old.Rules : RenewalStatus.CurrentRules; // the search still runs when a slot is free
                 status.Model = old.Model;
-                status.WebWaitDays = RenewalRules.NextWait(null, status, reset, cfg.RenewalRecheckDays);
+                status.WebWaitDays = RenewalRules.NextWait(null, status, reset, cfg.RenewalRecheckDays, now);
                 status.NextWebCheck = status.WebChecked?.AddDays(status.WebWaitDays.Value);
             }
             else if (sameTarget)
             {
                 status = old!; // not due yet: keep what the web said last time
-                status.WebWaitDays = RenewalRules.CurrentWait(status, reset, cfg.RenewalRecheckDays);
+                status.WebWaitDays = RenewalRules.CurrentWait(status, reset, cfg.RenewalRecheckDays, now);
                 status.NextWebCheck = status.WebChecked?.AddDays(status.WebWaitDays.Value);
             }
             else
