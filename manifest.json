@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/perlingon/jellyfin-plugin-media-insights/main/assets/thumb.png",
     "versions": [
       {
+        "version": "1.9.1.0",
+        "changelog": "Settings tab: reset-to-defaults buttons (1.9.1.0) (#33)",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.9.1.0/MediaInsights_1.9.1.0_jellyfin-12.zip",
+        "checksum": "631764711c05c5ce6c8702dfd2a427cb",
+        "timestamp": "2026-12-08T21:46:25Z"
+      },
+      {
         "version": "1.9.0.0",
         "changelog": "Settings tab: sections per task, translations switch, conditional settings (1.9.0.0) (#32)",
         "targetAbi": "12.0.0.0",
