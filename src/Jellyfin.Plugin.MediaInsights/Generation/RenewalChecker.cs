@@ -196,8 +196,10 @@ public class RenewalChecker
         var usedWeb = false;
         if (status is null)
         {
+            // A cancellation names the last season, everything else the next one.
+            var sameTarget = old is not null && old.Season == (old.State == RenewalStatus.Cancelled ? last : last + 1);
             var due = old?.WebChecked is not { } wc
-                || old.Season != last + 1
+                || !sameTarget
                 || wc.AddDays(Math.Max(1, old.State == RenewalStatus.NotConfirmed ? cfg.RenewalRecheckDays : cfg.RenewalRecheckDays * 2)) <= now
                 || (old.SourceKind == "tmdb"); // TMDB said renewed before and no longer does: ask the web
             if (due && mayUseWeb)
@@ -207,9 +209,9 @@ public class RenewalChecker
                 status.Model = cfg.RenewalModel;
                 usedWeb = true;
             }
-            else if (old is not null && old.Season == last + 1)
+            else if (sameTarget)
             {
-                status = old; // not due yet: keep what the web said last time
+                status = old!; // not due yet: keep what the web said last time
             }
             else
             {
