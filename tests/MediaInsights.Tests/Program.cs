@@ -44,7 +44,7 @@ var uiTexts = new Dictionary<string, UiText>
         t.Mood = "Stämning"; t.HeadsUp = "Bra att veta"; t.Awards = "Priser"; t.Trivia = "Trivia"; t.More = "Mer";
         t.MonthNames = "januari februari mars april maj juni juli augusti september oktober november december";
         t.DayFormat = "{d} {month} {y}"; t.MonthFormat = "{month} {y}";
-        t.SeasonConfirmed = "Säsong {0} bekräftad"; t.FinalSeasonConfirmed = "Sista säsongen bekräftad"; t.SeasonConfirmedFinal = "Säsong {0} bekräftad som sista";
+        t.SeasonConfirmed = "Säsong {0} bekräftad"; t.FinalSeasonConfirmed = "Sista säsongen bekräftad"; t.SeasonConfirmedFinal = "Säsong {0} bekräftad som sista"; t.SeasonsConfirmed = "Säsong {0}–{1} bekräftade"; t.SeasonsConfirmedFinal = "Säsong {0}–{1} bekräftade som sista";
         t.Estimated = "Beräknad premiär {0}"; t.FilmingYear = "Inspelning {0}";
         t.Filmed = "Inspelad {0}"; t.EarlyYear = "början av {0}"; t.MidYear = "mitten av {0}"; t.LateYear = "slutet av {0}";
     }),
@@ -431,6 +431,22 @@ var shortMulti = Site("trade.example", "trade", "renewed", 14, "2025-04-02"); sh
 Check(RenewalRules.FromWeb(new[] { shortMulti }, 17, now, new DateTime(2026, 5, 17)).State == "notConfirmed", "web: an order that ends before the next season doesn't cover it");
 var finalMulti = Site("trade.example", "trade", "final_season", 16, "2025-04-02"); finalMulti.SeasonTo = 19;
 Check(RenewalRules.FromWeb(new[] { finalMulti }, 17, now, new DateTime(2026, 5, 17)).State == "renewed", "web: a multi-season order ending later makes the next season renewed, not final");
+var multiStatus = RenewalRules.FromWeb(new[] { multi }, 17, now, new DateTime(2026, 5, 17));
+Check(multiStatus.SeasonTo == 19 && multiStatus.BuildLine() == "Seasons 17–19 confirmed", "line: multi-season order: " + multiStatus.BuildLine());
+var finalMultiStatus = RenewalRules.FromWeb(new[] { finalMulti }, 17, now, new DateTime(2026, 5, 17));
+Check(finalMultiStatus.FinalOrder && finalMultiStatus.BuildLine() == "Seasons 17–19 confirmed as final", "line: final multi-season order: " + finalMultiStatus.BuildLine());
+var carried = RenewalRules.CarryOver(new RenewalStatus { State = "renewed", Season = 17, SeasonTo = 19, Premiere = "2026-09-27", PremiereLevel = "exact" }, 18)!;
+Check(carried.Season == 18 && carried.SeasonTo == 19 && carried.Premiere is null && carried.BuildLine() == "Seasons 18–19 confirmed", "carry-over: the order covers the next season: " + carried.BuildLine());
+var carriedLast = RenewalRules.CarryOver(carried, 19)!;
+Check(carriedLast.SeasonTo is null && carriedLast.BuildLine() == "Season 19 confirmed", "carry-over: one season left: " + carriedLast.BuildLine());
+var carriedFinal = RenewalRules.CarryOver(RenewalRules.CarryOver(finalMultiStatus, 18), 19)!;
+Check(carriedFinal.State == "finalSeason" && carriedFinal.BuildLine() == "Season 19 confirmed as final", "carry-over: last season of a final order: " + carriedFinal.BuildLine());
+Check(RenewalRules.CarryOver(carriedLast, 20) == carriedLast && RenewalRules.CarryOver(carried, 18) == carried, "carry-over: nothing to carry");
+Check(UiTextStore.RestorePlaceholders(UiTextStore.ProtectPlaceholders("Seasons {0}–{1} confirmed")) == "Seasons {0}–{1} confirmed", "DeepL placeholders: two seasons");
+var noRange = System.Text.Json.JsonSerializer.Deserialize<UiText>(System.Text.Json.JsonSerializer.Serialize(UiText.English))!;
+Check(noRange.Problem() is null, "wording: English passes the check");
+noRange.SeasonsConfirmed = "Seasons {0} confirmed";
+Check(noRange.Problem() == "seasonsConfirmed needs exactly the placeholders {0} and {1}", "wording: a range needs {1}: " + noRange.Problem());
 Check(RenewalRules.FromWeb(new[] { Src("network", "renewed", 16, special: true) }, 16, now, now).State == "notConfirmed", "web: a special is not a season");
 Check(RenewalRules.FromWeb(new[] { Src("trade", "renewed", 3), Src("trade", "cancelled", 2) }, 3, now, now).State == "notConfirmed", "web: conflict means not yet confirmed");
 Check(RenewalRules.FromWeb(new[] { Src("trade", "cancelled", 5, "2014-05-09"), Src("trade", "renewed", 6, "2014-06-30") }, 6, new DateTime(2014, 7, 5), new DateTime(2014, 4, 17)).State == "renewed", "web: a pickup after a cancellation is a renewal");

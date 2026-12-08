@@ -288,7 +288,8 @@ public class UiTextStore
             + "(headings for mood, heads-up, awards and trivia; quickTake, the default heading of a short critics' summary; "
             + "more, a link that expands a text; aiSummary, a small note that a text was written by AI; source, as in "
             + "\"Source: Wikipedia\"; and parts of a line about whether a TV series comes back). "
-            + "Keep every placeholder exactly as it is: {0} is a season number, a date or a year. "
+            + "Keep every placeholder exactly as it is: {0} is a season number, a date or a year; in seasonsConfirmed and "
+            + "seasonsConfirmedFinal, {0} and {1} are the first and last season of an order of several seasons. "
             + "monthNames: the 12 month names in order, separated by single spaces, in the form used in dates "
             + "(lower case where the language writes them that way). dayFormat and monthFormat: how a full date and a "
             + "month with year are written in that language, using {d} (day), {m} (month number), {month} (month name), "
@@ -345,10 +346,11 @@ public class UiTextStore
     };
 
     /// <summary>"Season {0} confirmed" → "Season &lt;x&gt;0&lt;/x&gt; confirmed": DeepL leaves the tag alone.</summary>
-    internal static string ProtectPlaceholders(string s) => s.Replace("{0}", "<x>0</x>", StringComparison.Ordinal);
+    internal static string ProtectPlaceholders(string s) =>
+        s.Replace("{0}", "<x>0</x>", StringComparison.Ordinal).Replace("{1}", "<x>1</x>", StringComparison.Ordinal);
 
     internal static string RestorePlaceholders(string s) =>
-        System.Text.RegularExpressions.Regex.Replace(s, @"<x>\s*0\s*</x>", "{0}");
+        System.Text.RegularExpressions.Regex.Replace(s, @"<x>\s*([01])\s*</x>", "{$1}");
 
     /// <summary>
     /// The phrases translated by DeepL; month names and date formats from the server's culture data

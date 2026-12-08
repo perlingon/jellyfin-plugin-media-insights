@@ -117,8 +117,13 @@ public class RenewalChecker
             return why;
         }
 
-        var old = why.Stored;
         var last = lastSeason.Value;
+        var old = RenewalRules.CarryOver(why.Stored, last + 1);
+        if (!ReferenceEquals(old, why.Stored))
+        {
+            why.Notes.Add($"A multi-season order (through season {why.Stored!.SeasonTo}) also covers season {last + 1}: no search needed for it.");
+        }
+
         var airing = tmdb?.NextSeason == last || upcoming.Contains(last);
         var target = old is not null && old.Season == (old.State == RenewalStatus.Cancelled ? last : last + 1);
         var reset = RenewalRules.ResetsWait(old, RenewalRules.TmdbState(tmdb), lastAired, airing);
@@ -394,6 +399,9 @@ public class RenewalChecker
             fromTmdb.Source = TmdbUrl(series);
         }
 
+        // A multi-season order also covers the season after the one that just aired.
+        old = RenewalRules.CarryOver(old, last + 1);
+
         // A cancellation names the last season, everything else the next one.
         var target = old is not null && old.Season == (old.State == RenewalStatus.Cancelled ? last : last + 1);
         var tmdbState = RenewalRules.TmdbState(tmdb);
@@ -455,6 +463,13 @@ public class RenewalChecker
             status.ProductionYear = old.ProductionYear;
             status.ProductionSource = old.ProductionSource;
             status.FilmingStart = old.FilmingStart;
+        }
+
+        if (p.FromTmdb is not null && old is { State: RenewalStatus.Renewed, SeasonTo: { } to } && old.Season == status.Season && status.State == RenewalStatus.Renewed)
+        {
+            // TMDB knows the next season; the web knew the order goes further.
+            status.SeasonTo = to;
+            status.FinalOrder = old.FinalOrder;
         }
 
         if (status.State is RenewalStatus.Renewed or RenewalStatus.FinalSeason && status.Season is { } next)

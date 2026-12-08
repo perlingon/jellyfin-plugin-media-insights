@@ -177,6 +177,10 @@ An order of several seasons at once ("renewed through season 19") confirms every
 season it covers, however long ago it was announced. Results that were "not yet
 confirmed" under older rules are searched again on the next runs (within the
 per-run limit), since earlier searches did not look for such orders.
+The line names the whole order ("Seasons 17–19 confirmed · Estimated early
+2027", or "… confirmed as final" when the order was announced as the last). As
+each season airs, the order carries over to the next one without a new search:
+"Seasons 18–19 confirmed", then "Season 19 confirmed".
 
 Estimated premieres and production periods are written as early, mid or late in
 a year ("Season 3 confirmed as final · Filmed mid 2026 · Estimated early 2027");
