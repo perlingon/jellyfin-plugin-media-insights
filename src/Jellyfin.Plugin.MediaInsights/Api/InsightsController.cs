@@ -156,6 +156,10 @@ public class InsightsController : ControllerBase
 
         var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
         var answer = data.Localized(wanted, cfg.OriginalTitleForOwnLanguages ? Insights.ParseLanguages(cfg.TranslationLanguages()) : null, cfg.LocalizedTitleAsMain);
+        if (!cfg.TagAllowed(data.Label))
+        {
+            answer.Label = null; // turned off in the settings; the stored texts keep it
+        }
         if (item is MediaBrowser.Controller.Entities.TV.Series)
         {
             answer.Renewal = _renewal.Visible(item, wanted);

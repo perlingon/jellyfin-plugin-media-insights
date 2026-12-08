@@ -266,7 +266,7 @@ public class PriceTable
     public async Task RefreshAsync(CancellationToken ct)
     {
         var cfg = Plugin.Instance?.Configuration;
-        if (_http is null || cfg is { FetchPrices: false })
+        if (_http is null)
         {
             return;
         }

@@ -29,6 +29,21 @@ public class StatusController : ControllerBase
         _batch = batch;
     }
 
+    /// <summary>"Retry unknown titles now": titles Claude didn't know are written again on the next generate run.</summary>
+    [HttpPost("RetryUnknown")]
+    [Authorize(Policy = "RequiresElevation")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public ActionResult RetryUnknown()
+    {
+        if (Plugin.Instance is { } plugin)
+        {
+            plugin.Configuration.RetryUnknownAfter = DateTime.UtcNow;
+            plugin.SaveConfiguration();
+        }
+
+        return NoContent();
+    }
+
     /// <summary>Default value of every setting, keyed like the saved configuration, for the settings page's reset buttons.</summary>
     [HttpGet("ConfigDefaults")]
     [Authorize(Policy = "RequiresElevation")]

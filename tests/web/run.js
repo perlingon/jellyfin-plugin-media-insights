@@ -136,6 +136,17 @@ async function scenario(name, answers, test) {
         check(await tab.locator('.mi-renewal, .mediaInsights').count() === 0, 'nothing shown when the web UI setting is off');
     });
 
+    await scenario('parts turned off in the settings', {
+        '/MediaInsights/web/config': { showInWebUi: true, fileTransformation: true, show: { mood: false, headsup: true, trivia: false, awards: true, renewal: false } },
+        ['/MediaInsights/Items/' + id + '/Renewal']: renewal,
+        ['/MediaInsights/Items/' + id]: Object.assign({}, insights, { awards: 'Won one award.' }),
+    }, async (tab) => {
+        check(await tab.locator('.mi-renewal').count() === 0, 'no renewal line when turned off');
+        check(await tab.locator('.mediaInsights .tagline').count() === 0, 'no mood line when turned off');
+        check(await tab.locator('.mi-trivia li').count() === 1 && await tab.locator('.mi-awards').count() === 1, 'awards kept, trivia items dropped');
+        check(await tab.locator('.mi-consensus').count() > 0, 'consensus still shown');
+    });
+
     console.log(failures ? failures + ' failed' : 'all passed');
     process.exit(failures ? 1 : 0);
 })();

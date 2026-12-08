@@ -77,7 +77,9 @@
         return document.documentElement.getAttribute('lang') || navigator.language || '';
     }
 
-    function render(data) {
+    // parts: which parts the settings show (missing from an older plugin answer: all).
+    function render(data, parts) {
+        var on = function (k) { return !parts || parts[k] !== false; };
         var T = uiText(data);
         var insights = [];
         var labels = [].concat(data.labels || [], (data.consensusLabel || data.label) ? String(data.consensusLabel || data.label).split(',') : [])
@@ -86,7 +88,7 @@
         var heading = labels.length
             ? '<h2 class="sectionTitle mi-labelTitle">' + labels.map(function (l) { return esc(l.charAt(0).toUpperCase() + l.slice(1)); }).join(' \u00b7 ') + '</h2>'
             : '<h2 class="sectionTitle">' + esc(T.take) + '</h2>';
-        if (data.mood) insights.push('<p class="mi-line tagline">' + esc(data.mood.charAt(0).toUpperCase() + data.mood.slice(1)) + '</p>');
+        if (data.mood && on('mood')) insights.push('<p class="mi-line tagline">' + esc(data.mood.charAt(0).toUpperCase() + data.mood.slice(1)) + '</p>');
         if (data.consensusShort && data.consensus) {
             insights.push('<p class="mi-consensus mi-consensusShort">' + esc(data.consensusShort) +
                 ' <button type="button" class="button-link mi-more">' + esc(T.more) + '</button></p>' +
@@ -94,12 +96,12 @@
         } else if (data.consensus || data.consensusShort) {
             insights.push('<p class="mi-consensus">' + esc(data.consensus || data.consensusShort) + '</p>');
         }
-        if (data.headsup) insights.push('<p class="mi-line"><b>' + esc(T.heads) + '</b> ' + esc(data.headsup) + '</p>');
+        if (data.headsup && on('headsup')) insights.push('<p class="mi-line"><b>' + esc(T.heads) + '</b> ' + esc(data.headsup) + '</p>');
 
-        var items = (data.trivia || []).map(function (t) { return '<li>' + esc(t) + '</li>'; });
-        if (data.awards) items.push('<li class="mi-awards">' + esc(data.awards) + '</li>');
+        var items = (on('trivia') ? data.trivia || [] : []).map(function (t) { return '<li>' + esc(t) + '</li>'; });
+        if (data.awards && on('awards')) items.push('<li class="mi-awards">' + esc(data.awards) + '</li>');
         var hasTrivia = items.length > 0;
-        var triviaSource = data.triviaSource && data.trivia && data.trivia.length
+        var triviaSource = data.triviaSource && data.trivia && data.trivia.length && on('trivia')
             ? esc(T.source) + ': <a href="' + esc(data.triviaSource) + '" target="_blank" rel="noopener">Wikipedia</a> (CC BY-SA)'
             : esc(T.ai);
 
@@ -212,7 +214,7 @@
         var id = itemId();
         var page = document.querySelector('.itemDetailPage:not(.hide)') || document.querySelector('#itemDetailPage:not(.hide)');
         if (!id || !page || !token()) return;
-        config().then(function (cfg) { if (cfg.showInWebUi) updateRenewal(page, id); });
+        config().then(function (cfg) { if (cfg.showInWebUi && (!cfg.show || cfg.show.renewal !== false)) updateRenewal(page, id); });
         var existing = page.querySelector('.mediaInsights');
         if (existing && existing.getAttribute('data-id') === id) return;
         if (existing) existing.remove();
@@ -224,7 +226,7 @@
                 .catch(function (e) { log('item', id, String(e)); return null; }));
             p.then(function (data) {
                 if (!data || (data.skip && data.skip !== 'negative' && data.skip !== 'unknown') || itemId() !== id || page.querySelector('.mediaInsights')) return;
-                var html = render(data);
+                var html = render(data, cfg.show);
                 if (!html) return;
                 var block = document.createElement('div');
                 block.className = 'mediaInsights detailSection';

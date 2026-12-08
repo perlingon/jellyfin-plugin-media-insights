@@ -101,7 +101,7 @@ public static class RenewalPrompts
 
         return new ClaudeRequest
         {
-            Model = cfg.RenewalModel,
+            Model = FixedSettings.RenewalModel,
             MaxTokens = 8000,
             Messages = [new UserMessageParam { Content = prompt }],
             WebSearch = true,
@@ -131,7 +131,7 @@ public static class RenewalPrompts
             + "Reply with the JSON object only.";
         return new ClaudeRequest
         {
-            Model = cfg.RenewalModel,
+            Model = FixedSettings.RenewalModel,
             MaxTokens = 8000,
             Messages = [new UserMessageParam { Content = prompt }],
             WebSearch = true,

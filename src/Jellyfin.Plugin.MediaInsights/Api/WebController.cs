@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -32,9 +33,16 @@ public class WebController : ControllerBase
     public ContentResult GetConfig()
     {
         var ft = Web.WebUiInjector.Registered;
-        var show = ft && (Plugin.Instance?.Configuration.ShowInWebUi ?? false);
+        var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
+        var show = ft && cfg.ShowInWebUi;
+        // Which parts the detail page shows (the consensus always, when there is one).
         return Content(
-            "{\"showInWebUi\":" + (show ? "true" : "false") + ",\"fileTransformation\":" + (ft ? "true" : "false") + "}",
+            JsonSerializer.Serialize(new
+            {
+                showInWebUi = show,
+                fileTransformation = ft,
+                show = new { mood = cfg.WebShowMood, headsup = cfg.WebShowHeadsUp, trivia = cfg.WebShowTrivia, awards = cfg.WebShowAwards, renewal = cfg.WebShowRenewal },
+            }),
             "application/json");
     }
 }
