@@ -19,7 +19,7 @@
         #MediaInsightsPage .mi-insight { margin-top: 1.6em; }
         #MediaInsightsPage .mi-insight > .emby-checkbox-label { font-weight: 600; }
         #MediaInsightsPage .mi-typesLabel { margin-top: 2em; }
-        #MediaInsightsPage .mi-web { margin-bottom: 1.2em; }
+        #MediaInsightsPage .mi-web { margin: 1.4em 0 1.2em; }
         #MediaInsightsPage .mi-sub > .mi-reset { float: right; }
         #MediaInsightsPage details > .mi-reset { float: right; margin-top: -3.4em; }
         #MediaInsightsPage details > .mi-reset + .mi-resetNote { margin: 0 0 1em; }
@@ -150,7 +150,6 @@
                     <div class="fieldDescription checkboxFieldDescription">A short critics' consensus, with a longer version behind "More", and a headline when one clearly fits.</div>
                 </div>
                 <div class="mi-sub" data-show-if="WriteConsensus">
-                    <div class="toggleContainer mi-web"><label><input id="WebShowConsensus" type="checkbox" is="emby-toggle" /><span>Show in the web UI</span></label></div>
                     <p class="fieldDescription mi-listIntro">A headline replaces "The quick take" above the consensus when one clearly fits; most titles get none. Turning one off hides it but keeps it stored, so turning it back on restores it.</p>
                     <div class="checkboxListLabel mi-listLabel">Consensus headlines that may be used</div>
                     <div class="checkboxList paperList checkboxList-paperList mi-list">
@@ -190,6 +189,7 @@
                         <label class="emby-checkbox-label"><input id="HeadlineAsTag" type="checkbox" is="emby-checkbox" /><span>Add the consensus headline as a Jellyfin tag</span></label>
                         <div class="fieldDescription checkboxFieldDescription"><p>Adds the headline's one-word ID (shown after each name above, such as Cult) as a Jellyfin tag (also in the .nfo when that is on), so other plugins can build collections from it. The ID stays the same if the wording changes.</p><p>Tags you set yourself are never touched. Applied on the next run.</p></div>
                     </div>
+                    <div class="toggleContainer mi-web"><label><input id="WebShowConsensus" type="checkbox" is="emby-toggle" /><span>Show in the web UI</span></label></div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription mi-insight">
                     <label class="emby-checkbox-label"><input id="WriteMood" type="checkbox" is="emby-checkbox" /><span>Mood line</span></label>
@@ -210,7 +210,6 @@
                     <div class="fieldDescription checkboxFieldDescription">A few items from the production, music and similar sections of the title's English Wikipedia article (CC BY-SA). Claude only keeps items that pass the quality bar.</div>
                 </div>
                 <div class="mi-sub" data-show-if="FetchWikipediaTrivia">
-                    <div class="toggleContainer mi-web"><label><input id="WebShowTrivia" type="checkbox" is="emby-toggle" /><span>Show in the web UI</span></label></div>
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="TriviaMaxWords">Max words per trivia item</label>
                         <input id="TriviaMaxWords" type="number" step="1" min="10" is="emby-input" />
@@ -221,21 +220,22 @@
                         <input id="TriviaMaxItems" type="number" step="1" min="1" max="10" is="emby-input" />
                         <div class="fieldDescription">Claude keeps only items that pass the quality bar, so many titles get fewer. Lowering it applies at once; raising it applies to titles written after the change. Default 3.</div>
                     </div>
+                    <div class="toggleContainer mi-web"><label><input id="WebShowTrivia" type="checkbox" is="emby-toggle" /><span>Show in the web UI</span></label></div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription mi-insight">
                     <label class="emby-checkbox-label"><input id="FetchWikidataAwards" type="checkbox" is="emby-checkbox" /><span>Awards</span></label>
                     <div class="fieldDescription checkboxFieldDescription">One line on major wins and nominations, from Wikidata.</div>
                 </div>
                 <div class="mi-sub" data-show-if="FetchWikidataAwards">
-                    <div class="toggleContainer mi-web"><label><input id="WebShowAwards" type="checkbox" is="emby-toggle" /><span>Show in the web UI</span></label></div>
-                    <div class="selectContainer" data-show-if="WebShowAwards">
+                    <div class="selectContainer">
                         <label class="selectLabel" for="AwardsPlacement">Where awards show</label>
                         <select id="AwardsPlacement" is="emby-select">
                             <option value="line">As their own line, after the heads-up</option>
                             <option value="trivia">As the last trivia item</option>
                         </select>
-                        <div class="fieldDescription">Also sent to apps through the API as a hint (<code>awardsPlacement</code>); the awards stay in their own field, so apps decide.</div>
+                        <div class="fieldDescription">In the web UI, and sent to apps through the API as a hint (<code>awardsPlacement</code>); the awards stay in their own field, so apps decide.</div>
                     </div>
+                    <div class="toggleContainer mi-web"><label><input id="WebShowAwards" type="checkbox" is="emby-toggle" /><span>Show in the web UI</span></label></div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription mi-insight">
                     <label class="emby-checkbox-label"><input id="FetchPlots" type="checkbox" is="emby-checkbox" /><span>Plot summaries</span></label>
@@ -268,7 +268,6 @@
                 </div>
                 </div>
                 <div class="mi-sub" data-show-if="EnableRenewalCheck" data-reset>
-                    <div class="toggleContainer mi-web"><label><input id="WebShowRenewal" type="checkbox" is="emby-toggle" /><span>Show the renewal line in the web UI</span></label></div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label"><input id="CheckNewSeries" type="checkbox" is="emby-checkbox" /><span>Check new shows when they are added</span></label>
                         <div class="fieldDescription checkboxFieldDescription">About 10 minutes after shows are added, counted within the web checks per run. A large import is handled once it finishes.</div>
@@ -296,6 +295,7 @@
                         <label class="emby-checkbox-label"><input id="RevivalWatch" type="checkbox" is="emby-checkbox" /><span>Watch ended shows for revivals</span></label>
                         <div class="fieldDescription checkboxFieldDescription">Daily, TMDb changes to ended shows. Weekly, new TMDb entries with the same title, and one news search for announced revivals. <span class="mi-needs">Needs the TMDb key under API keys.</span></div>
                     </div>
+                    <div class="toggleContainer mi-web"><label><input id="WebShowRenewal" type="checkbox" is="emby-toggle" /><span>Show the renewal line in the web UI</span></label></div>
                 </div>
 
                 <div class="mi-parent">
