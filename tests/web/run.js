@@ -98,7 +98,8 @@ async function scenario(name, answers, test) {
         ['/MediaInsights/Items/' + id + '/Renewal']: tmdbRenewal,
         ['/MediaInsights/Items/' + id]: insights,
     }, async (tab) => {
-        check((await tab.locator('.mi-renewal').textContent()) === tmdbRenewal.line && await tab.locator('.mi-renewalSection .mi-source').count() === 0, 'no source shown for TMDB results');
+        check((await tab.locator('.mi-renewal').textContent()) === tmdbRenewal.line && (await tab.locator('.mi-renewalSection .mi-source').textContent()) === 'Source: TMDB'
+            && (await tab.locator('.mi-renewalSection .mi-source a').getAttribute('href')) === tmdbRenewal.source, 'TMDB results show "Source: TMDB"');
     });
 
     await scenario('hidden status (no line)', {

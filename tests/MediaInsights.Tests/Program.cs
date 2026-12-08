@@ -412,6 +412,12 @@ var lastAired = new DateTime(2026, 8, 9);
 var web = RenewalRules.FromWeb(new[] { Src("trade", "final_season", 4, premiere: "2028", production: "Filming 2027"), Src("other", "renewed", 4) }, 4, now, lastAired);
 Check(web is { State: "finalSeason", Season: 4, Production: "Filming 2027", Premiere: "2028", PremiereLevel: "window" }, "web: final season with production status and a year");
 Check(web.SourceName == "trade" && web.Source!.Contains("trade"), "web: source kept");
+// TMDB behind the library: seasons 1 and 2 on TMDB (2 undated), the library has aired 1 to 3.
+var lagging = new TmdbShow { Status = "Returning Series", LastSeason = 1, LastAirDate = new DateTime(2019, 9, 25), Seasons = new() { (1, new DateTime(2019, 8, 1), 8), (2, null, 0) } };
+var lib = new List<(int Number, DateTime? Premiere, DateTime? LastEpisode)> { (1, new DateTime(2019, 8, 1), new DateTime(2019, 9, 25)), (2, new DateTime(2022, 3, 1), new DateTime(2022, 4, 5)), (3, new DateTime(2025, 3, 1), new DateTime(2025, 4, 5)) };
+Check(RenewalRules.LastAired(lagging, lib, now) == (3, new DateTime(2025, 4, 5)), "last aired: the library is ahead of TMDB");
+Check(RenewalRules.FromTmdb(lagging, now, RenewalRules.LibraryLastSeason(lib, now)) is null, "TMDB: a season the library already has is not upcoming");
+Check(RenewalRules.FromTmdb(lagging, now) is { Season: 2 }, "TMDB alone still reads its own seasons");
 Check(RenewalRules.FromWeb(new[] { Src("other", "renewed", 40, "2026-01-22") }, 40, now, now).State == "notConfirmed", "web: aggregator alone doesn't count");
 Check(RenewalRules.FromWeb(new[] { Src("trade", "renewed", 39, "2026-01-22") }, 40, now, now).State == "notConfirmed", "web: must name the next season");
 Check(RenewalRules.FromWeb(new[] { Src("trade", "renewed", 40, null) }, 40, now, now).State == "notConfirmed", "web: undated source doesn't count");
