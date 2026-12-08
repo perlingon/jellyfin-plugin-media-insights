@@ -219,6 +219,7 @@ public class RenewalChecker
         var inLibrary = allSeries.Select(s => s.Id.ToString("N")).ToHashSet();
         var ends = _store.ReadEnds().Where(e => inLibrary.Contains(e.Key)).ToDictionary(e => e.Key, e => e.Value);
         var writeStatus = cfg.WriteSeriesStatus;
+        status.Plan(revivals ? 3 : 2, only is null ? null : series.Select(s => s.Name).ToList());
         status.Phase("screening", 0, 25, series.Count);
         status.Count(c => c.Series = series.Count);
         foreach (var show in series)
@@ -575,7 +576,7 @@ public class RenewalChecker
 
             state.OriginalSeriesStatus.TryAdd(key, show.Status?.ToString() ?? string.Empty);
             show.Status = t;
-            text = $"{show.Name} changed to {t}";
+            text = $"{show.Name} to {t}";
             progress?.Count(c => { if (t == SeriesStatus.Ended) { c.StatusToEnded++; } else { c.StatusToContinuing++; } });
         }
         else if (state.OriginalSeriesStatus.Remove(key, out var original))

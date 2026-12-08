@@ -145,7 +145,7 @@ or not active) answers 204 No Content; an unknown item 404.
   changes (status, seasons, next episode) or a season ends. A confirmed season
   waits 56 days, or 90 while its (estimated) premiere is more than 4 months off
   or already exact; a TMDB change or a season ending brings it forward. Each
-  check makes at most *Web searches per series check* searches (default 3).
+  web check makes at most *Searches per web check* searches (default 3).
 - `state`: `renewed`, `finalSeason`, `cancelled`, `notConfirmed` or `revival`.
   There is no "rumored" state: rumours, cast or creator statements and
   conflicting reports are `notConfirmed`.

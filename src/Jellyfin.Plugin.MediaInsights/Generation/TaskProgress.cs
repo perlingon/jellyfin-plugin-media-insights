@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MediaBrowser.Common.Configuration;
@@ -65,7 +66,7 @@ public class RunSummary
     /// <summary>Renewal: Jellyfin series statuses put back to their original this run.</summary>
     public int StatusRestored { get; set; }
 
-    /// <summary>Renewal: the latest series status change, e.g. "Example Show changed to Continuing".</summary>
+    /// <summary>Renewal: the latest series status change, e.g. "Example Show to Continuing".</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? LastStatusChange { get; set; }
 
@@ -116,6 +117,12 @@ public class TaskState
     public int? BatchNumber { get; set; }
 
     public int? BatchCount { get; set; }
+
+    /// <summary>Renewal: the steps this run takes (2, or 3 with revival watch).</summary>
+    public int? Steps { get; set; }
+
+    /// <summary>Renewal: the newly added series this run checks, when it checks only those.</summary>
+    public List<string>? NewSeries { get; set; }
 
     /// <summary>Counts so far in this run.</summary>
     public RunSummary Counts { get; set; } = new();
@@ -251,6 +258,9 @@ public sealed class RunProgress
         });
         Report(from);
     }
+
+    /// <summary>Renewal: how many steps this run takes, and the new series when it checks only those.</summary>
+    public void Plan(int steps, List<string>? newSeries) => _owner.Update(() => { State.Steps = steps; State.NewSeries = newSeries; });
 
     /// <summary>Name the title being worked on.</summary>
     public void Working(string? current) => _owner.Update(() => State.Current = current);

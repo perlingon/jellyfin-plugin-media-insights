@@ -172,14 +172,14 @@
                     <div class="fieldDescription">For series not yet confirmed. Each search that finds nothing new doubles the wait, up to four times this (14, 28, 56 days); it starts over when TMDb changes or a season ends. Once a season is confirmed (by the web or TMDb) it is searched for details every 56 days, or every 90 while the premiere is more than 4 months off; a TMDb change or a season ending brings it forward. TMDb is read on every run.</div>
                 </div>
                 <div class="inputContainer">
-                    <label class="inputLabel inputLabelUnfocused" for="RenewalWebChecksPerRun">Series checked on the web per run</label>
+                    <label class="inputLabel inputLabelUnfocused" for="RenewalWebChecksPerRun">Web checks per run</label>
                     <input id="RenewalWebChecksPerRun" type="number" min="0" is="emby-input" />
-                    <div class="fieldDescription">One Claude call per series, with up to the number of searches below inside it. Each series is searched again on its own schedule whatever this is, so it mainly sets how fast a backlog clears (first scan, or a recheck after an update). Default 25.</div>
+                    <div class="fieldDescription">A web check looks up one series: one Claude call that makes up to the number of searches set below. Each series is searched again on its own schedule whatever this is, so it mainly sets how fast a backlog clears (first scan, or a recheck after an update). Default 25.</div>
                 </div>
                 <div class="inputContainer">
-                    <label class="inputLabel inputLabelUnfocused" for="RenewalMaxSearches">Web searches per series check (1 to 5)</label>
+                    <label class="inputLabel inputLabelUnfocused" for="RenewalMaxSearches">Searches per web check (1 to 5)</label>
                     <input id="RenewalMaxSearches" type="number" min="1" max="5" is="emby-input" />
-                    <div class="fieldDescription">Most searches Claude may make for one series. Each search is billed (about 1 cent), so fewer cost less; 3 is usually enough to find the network's or the trade press's report. Default 3.</div>
+                    <div class="fieldDescription">Most searches Claude may make in one web check. Each search is billed (about 1 cent), so fewer cost less; 3 is usually enough to find the network's or the trade press's report. Default 3.</div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="RevivalWatch" type="checkbox" is="emby-checkbox" /><span>Watch ended series for revivals</span></label>
@@ -501,7 +501,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                         ['Little-known titles retried after', c.RetryUnknownDays + ' days'],
                         ['Written to .nfo files', onOff(c.WriteToNfo)],
                         ['Shown in the web UI', webUi],
-                        ['Renewal check', !c.EnableRenewalCheck ? 'Off' : 'On, ' + esc(c.RenewalModel) + ' for the web step, at most ' + c.RenewalWebChecksPerRun + ' series searched on the web per run' + (c.TmdbApiKey ? '' : ' (no TMDb key: web only)')],
+                        ['Renewal check', !c.EnableRenewalCheck ? 'Off' : 'On, ' + esc(c.RenewalModel) + ' for the web step, at most ' + c.RenewalWebChecksPerRun + ' web checks per run, up to ' + c.RenewalMaxSearches + ' searches each' + (c.TmdbApiKey ? '' : ' (no TMDb key: web only)')],
                         ['"Not yet confirmed" hidden after', c.HideNotConfirmedMonths > 0 ? c.HideNotConfirmedMonths + ' months' : 'Never'],
                         ['Revival watch', onOff(c.RevivalWatch) + (c.RevivalWatch && !c.TmdbApiKey ? ', but no TMDb key' : '')],
                         ['Series status in Jellyfin', onOff(c.WriteSeriesStatus)]
@@ -601,44 +601,59 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                 return html;
             }
 
-            // "; 3 series statuses changed (2 to Ended, 1 to Continuing)", only when something changed.
-            function statusNote(r) {
-                var to = (r.statusToEnded || 0) + (r.statusToContinuing || 0);
-                var parts = [];
-                if (r.statusToEnded) parts.push(r.statusToEnded + ' to Ended');
-                if (r.statusToContinuing) parts.push(r.statusToContinuing + ' to Continuing');
-                var note = to ? '; ' + plural(to, 'series status changed', 'series statuses changed') + ' (' + parts.join(', ') + ')' : '';
-                if (r.statusRestored) note += (note ? ', ' : '; ') + plural(r.statusRestored, 'status', 'statuses') + ' put back';
-                return note;
-            }
-
             function renewalLine(t) {
                 var c = t.counts || {};
                 if (t.running) {
-                    var line = t.phase === 'revivals' ? 'Checking renewal status: watching ' + plural(c.ended || t.total, 'ended series', 'ended series') + ' for revivals' +
-                            (t.total ? ', ' + t.done + ' of ' + t.total + ' looked up on TMDB' + cur(t) : '')
-                        : t.phase === 'revivalNews' ? 'Checking renewal status: searching the news for revivals of ' + plural(c.ended || 0, 'ended series', 'ended series')
-                        : t.phase === 'screening' ? 'Checking renewal status: looking up ' + t.done + ' of ' + plural(t.total, 'series', 'series') + ' to find the active ones' + cur(t)
-                        : 'Checking renewal status: ' + t.done + ' of ' + t.total + ' active series checked' + cur(t) +
-                            (c.webPlanned ? ' · ' + webUse(c.webSearches || 0, c.webLimit || c.webPlanned) + (c.webLimit > c.webPlanned ? ' (' + c.webPlanned + ' due)' : '') : '');
+                    var steps = t.steps || 2;
+                    var step = function (n, what) { return 'Step ' + n + ' of ' + steps + ', ' + what; };
+                    var web = c.webPlanned ? ' · ' + webUse(c.webSearches || 0, c.webLimit || c.webPlanned) +
+                        (c.webLimit > c.webPlanned ? ', ' + c.webPlanned + ' needed this run' : '') : '';
+                    var line;
+                    if (t.newSeries && t.newSeries.length) {
+                        // "Checking a newly added series: Example Show · 1 of 25 available web checks used"
+                        line = (t.newSeries.length === 1 ? 'Checking a newly added series: ' : 'Checking ' + t.newSeries.length + ' newly added series: ') +
+                            esc(t.newSeries.join(', ')) + (c.webSearches ? ' · ' + webUse(c.webSearches, c.webLimit || c.webPlanned) : '');
+                    } else {
+                        line = t.phase === 'screening' ? step(1, 'finding active series on TMDB: ') + t.done + ' of ' + t.total + cur(t)
+                            : t.phase === 'revivals' ? step(3, 'looking for revivals of ended series on TMDB') + (t.total ? ': ' + t.done + ' of ' + t.total + cur(t) : '')
+                            : t.phase === 'revivalNews' ? step(3, 'weekly news search for revivals of ' + plural(c.ended || 0, 'ended series', 'ended series'))
+                            : step(2, 'checking active series: ') + t.done + ' of ' + t.total + cur(t) + web;
+                    }
                     // Series statuses written into Jellyfin as they change.
                     if (c.statusToEnded || c.statusToContinuing || c.statusRestored) {
-                        line += '<br>' + statusNote(c).replace(/^; /, '').replace(/^./, function (x) { return x.toUpperCase(); }) +
-                            (c.lastStatusChange ? ', latest: ' + esc(c.lastStatusChange) : '');
+                        line += '<br>' + jellyfinStatus(c) + (c.lastStatusChange ? ', latest: ' + esc(c.lastStatusChange) : '');
                     }
                     return line + bar(t.percent);
                 }
                 var r = t.lastRun;
                 if (!r) return 'No run recorded yet.';
-                return 'Last renewal check finished ' + clock(r.finished) + endNote(r) + ': ' +
-                    (r.series ? r.checked + ' of ' + plural(r.series, 'series', 'series') + ' active' : plural(r.checked, 'series', 'series')) + ', ' +
-                    (r.webLimit ? webUse(r.webSearches || 0, r.webLimit) : plural(r.webSearches, 'web check', 'web checks')) + (r.failed ? ', ' + r.failed + ' failed' : '') +
-                    (r.ended != null ? '; ' + plural(r.ended, 'ended series', 'ended series') + ' watched for revivals' +
-                        (r.revivalLookups ? ' (' + r.revivalLookups + ' looked up by title)' : '') +
-                        (r.revivals ? ', ' + plural(r.revivals, 'revival', 'revivals') + ' found' : '') +
-                        (r.nextRevivalSearch ? ', next title and news search ' + clock(r.nextRevivalSearch) : '') : '') +
-                    statusNote(r) + costNote(r);
+                var lines = [(r.series ? r.checked + ' of ' + plural(r.series, 'series', 'series') + ' active' : plural(r.checked, 'series', 'series') + ' checked') + ', ' +
+                    (r.webLimit ? webUse(r.webSearches || 0, r.webLimit) : plural(r.webSearches || 0, 'web check', 'web checks')) + (r.failed ? ', ' + r.failed + ' failed' : '')];
+                if (r.ended != null) {
+                    var rev = [];
+                    if (r.revivalLookups) rev.push(r.revivalLookups + ' looked up by title');
+                    rev.push(r.revivals ? plural(r.revivals, 'revival', 'revivals') + ' found' : 'no revival found');
+                    if (r.nextRevivalSearch) rev.push('next news search ' + dayOf(r.nextRevivalSearch));
+                    lines.push(plural(r.ended, 'ended series', 'ended series') + ' watched for revivals: ' + rev.join(', '));
+                }
+                if (r.statusToEnded || r.statusToContinuing || r.statusRestored) lines.push(jellyfinStatus(r));
+                var cost = costNote(r).replace(/^, /, '');
+                return 'Last run finished ' + clock(r.finished) + endNote(r) + (cost ? ' (' + cost + ')' : '') +
+                    lines.map(function (l) { return '<br>· ' + l; }).join('');
             }
+
+            // "Jellyfin status updated for 2 series (1 to Ended, 1 to Continuing)", plus any put back.
+            function jellyfinStatus(r) {
+                var parts = [];
+                if (r.statusToEnded) parts.push(r.statusToEnded + ' to Ended');
+                if (r.statusToContinuing) parts.push(r.statusToContinuing + ' to Continuing');
+                var to = (r.statusToEnded || 0) + (r.statusToContinuing || 0);
+                var text = to ? 'Jellyfin status updated for ' + plural(to, 'series', 'series') + ' (' + parts.join(', ') + ')' : '';
+                if (r.statusRestored) text += (text ? ', ' : 'Jellyfin status: ') + plural(r.statusRestored, 'series', 'series') + ' put back';
+                return text;
+            }
+
+            function dayOf(d) { return new Date(d).toLocaleDateString([], { day: 'numeric', month: 'short' }); }
 
             // A small "Run" button before each task, disabled while that task runs.
             var startedAt = {};
