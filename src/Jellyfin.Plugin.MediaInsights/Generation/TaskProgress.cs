@@ -33,6 +33,12 @@ public class RunSummary
     /// <summary>Web searches the renewal check made.</summary>
     public int WebSearches { get; set; }
 
+    /// <summary>Renewal: every series looked at in the first pass.</summary>
+    public int Series { get; set; }
+
+    /// <summary>Renewal: web checks this run will make (due ones, up to the per-run limit).</summary>
+    public int WebPlanned { get; set; }
+
     /// <summary>True when the run sent a batch and stopped before collecting it.</summary>
     public bool BatchLeft { get; set; }
 
