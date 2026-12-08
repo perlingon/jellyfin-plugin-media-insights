@@ -131,6 +131,11 @@ public class BatchRunner
                     .Where(t => !string.IsNullOrWhiteSpace(t.Sections))
                     .Select(t => (t.ItemId.ToString("N"), ClaudeWriter.ExtractRequest(t.Facts.Title, t.Facts.Year, t.Sections!, cfg)))
                     .ToList();
+                if (requests.Count > 0 && CapReached(cfg))
+                {
+                    return;
+                }
+
                 state.BatchId = requests.Count > 0 ? await SubmitAsync(requests, cfg, ct).ConfigureAwait(false) : null;
                 if (state.BatchId is null)
                 {
@@ -152,6 +157,7 @@ public class BatchRunner
 
                     if (r.Result.TryPickSucceeded(out var ok))
                     {
+                        _writer.Usage.Record(ok.Message, "extract", batch: true, item: t.ItemId, title: t.Name);
                         t.Raw = _writer.ParseExtract(ok.Message);
                         _generator.LogCandidates(t);
                     }
@@ -187,6 +193,11 @@ public class BatchRunner
                     requests.Add(("t" + id.ToString("N"), ClaudeWriter.TranslateRequest(english, langs, cfg)));
                 }
             }
+            if (CapReached(cfg))
+            {
+                return;
+            }
+
             state.BatchId = await SubmitAsync(requests, cfg, ct).ConfigureAwait(false);
             Save(state);
         }
@@ -208,6 +219,8 @@ public class BatchRunner
                         }
 
                         var resp = fok.Message;
+                        using var forItem = UsageLog.ForItem(fi);
+                        _writer.Usage.Record(resp, job.WritePlot ? "write" : "translate", batch: true);
                         if (resp.StopReason == StopReason.PauseTurn)
                         {
                             resp = await _writer.ContinuePausedAsync(ClaudeWriter.FillRequest(english, job, fi.Overview, cfg), resp, cfg, ct).ConfigureAwait(false);
@@ -232,6 +245,7 @@ public class BatchRunner
                 {
                     if (r.Result.TryPickSucceeded(out var tok))
                     {
+                        _writer.Usage.Record(tok.Message, "translate", batch: true, item: ti.Id, title: UsageLog.TitleOf(ti));
                         try
                         {
                             _generator.SaveTranslations(ti, english, ClaudeWriter.ParseTranslate(tok.Message));
@@ -266,6 +280,8 @@ public class BatchRunner
                 }
 
                 var resp = ok.Message;
+                using var forItem = UsageLog.ForItem(item);
+                _writer.Usage.Record(resp, "write", batch: true);
                 if (resp.StopReason == StopReason.PauseTurn)
                 {
                     // Rare: a long web search paused. Finish this one right away.
@@ -288,6 +304,23 @@ public class BatchRunner
         _logger.LogInformation("Media Insights: batch done, {Written} written, {Failed} failed", written, failed);
         File.Delete(_statePath);
         progress.Report(100);
+    }
+
+    /// <summary>The monthly cap stops a new batch from being sent; the prepared titles wait on disk.</summary>
+    private bool CapReached(PluginConfiguration cfg)
+    {
+        if (!_writer.Usage.CapReached(cfg))
+        {
+            return false;
+        }
+
+        if (UsageLog.Run is { } run)
+        {
+            run.Status = "cap";
+        }
+
+        _logger.LogWarning("Media Insights: the monthly cost cap is reached; the batch is sent on a later run");
+        return true;
     }
 
     private async Task<string> SubmitAsync(List<(string Id, ClaudeRequest Request)> requests, PluginConfiguration cfg, CancellationToken ct)

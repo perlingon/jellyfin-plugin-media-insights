@@ -141,10 +141,14 @@ public class UiTextStore
     private readonly ILogger<UiTextStore> _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    public UiTextStore(IApplicationPaths paths, ILogger<UiTextStore> logger)
+    public UiTextStore(IApplicationPaths paths, UsageLog usage, ILogger<UiTextStore> logger)
         : this(Path.Combine(paths.PluginConfigurationsPath, "MediaInsights", "ui-text.json"), logger)
     {
+        _usage = usage;
     }
+
+    /// <summary>Where the wording calls' usage is recorded (not set in tests).</summary>
+    private readonly UsageLog? _usage;
 
     internal UiTextStore(string path, ILogger<UiTextStore> logger)
     {
@@ -278,6 +282,7 @@ public class UiTextStore
         {
             Model = cfg.Model,
             MaxTokens = 4000,
+            Part = "translate",
             Messages = [new UserMessageParam { Content = prompt }],
             Output = new OutputConfig { Format = new JsonOutputFormat { Schema = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(JsonSerializer.Serialize(schema))! } },
         };
@@ -286,7 +291,9 @@ public class UiTextStore
     private async Task<UiText?> WriteWordingAsync(string lang, PluginConfiguration cfg, CancellationToken ct)
     {
         var request = WordingRequest(lang, cfg);
+        _usage?.CheckCap(cfg);
         var resp = await ClaudeWriter.Client(cfg).Messages.Create(request.ToCreateParams(), cancellationToken: ct).ConfigureAwait(false);
+        _usage?.Record(resp, request.Part);
         if (resp.StopReason != StopReason.EndTurn
             || resp.Content.Select(b => b.Value).OfType<TextBlock>().LastOrDefault()?.Text is not { } json)
         {

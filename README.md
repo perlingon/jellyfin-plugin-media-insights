@@ -167,6 +167,13 @@ confirmed" split into shown and hidden), and `serverLanguages`: each language in
 server, where it is used (`usedBy`), whether its fixed wording exists (`wording`) and whether it
 is in the Translations setting (`translated`). Shown on the plugin's dashboard page.
 
+### `GET /MediaInsights/Costs` (administrators)
+
+Estimated Claude costs in US dollars (see [Costs](#costs)): this month in total
+and by part, task and model, the last run of each scheduled task with its cost
+per part and per title, recent runs, and the most expensive titles.
+`GET /MediaInsights/Prices` returns the prices in use, in the `prices.json` format.
+
 ### `POST /MediaInsights/Items/{itemId}/Generate`
 
 Administrators only. Writes (or rewrites) the insights for one title now and
@@ -264,6 +271,28 @@ half. Claude answers within 24 hours, usually much sooner; the task waits and
 shows progress. A stopped task or a restart doesn't lose the batch: the next
 run collects it. `POST .../Generate` always answers right away.
 
+## Costs
+
+The plugin records the usage of every Claude response (input, output and cache
+tokens, web searches, model, batch or not) with the scheduled run, the part of the
+work (extract, write, translate, renewal, revival) and the title it was for, in
+`usage.jsonl` in the plugin's configuration folder (about 13 months are kept). The
+dashboard page turns it into estimates: this month, the last run of each task,
+cost per title and the most expensive titles. Calls outside scheduled runs, such as
+`POST .../Generate`, count under "Outside scheduled runs". Batch results count in
+the run that collects them.
+
+Prices come from [`prices.json`](prices.json) in this repository, which the plugin
+fetches about once a day; the copy built into each version is the fallback. Prices
+are looked up by the model id Claude reports. A model without a price shows as
+"price unknown" and is left out of the totals rather than guessed; add it under
+**Own prices** in the settings, in the same format. `prices.json` only ever gets new
+fields, so older plugin versions keep reading it.
+
+**Monthly cost cap** (off by default) stops scheduled runs once this month's
+estimate reaches the cap. A run can go over by the call that crosses it, and calls
+with an unknown price don't count towards it.
+
 ## Jellyfin web UI
 
 With **Show insights on detail pages in the web UI** on (the default), the
@@ -300,6 +329,11 @@ Raise the number in `VERSION` (four parts, e.g. `1.0.1.0`) in the commit that
 should ship, with a commit message that says what changed. When it reaches
 `main`, GitHub builds the zip, publishes release `v1.0.1.0` and adds it to
 `manifest.json`; the commit message becomes the changelog Jellyfin shows.
+
+Prices need no release: edit `prices.json` on `main` (commit message with
+`[skip release]`) and plugins pick it up within a day. Check the figures against
+Anthropic's [pricing page](https://platform.claude.com/docs/en/about-claude/pricing),
+and only add fields, never rename or remove them.
 
 ## License
 

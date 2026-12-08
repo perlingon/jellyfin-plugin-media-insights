@@ -5,7 +5,7 @@
     <title>Media Insights</title>
 </head>
 <body>
-<div id="MediaInsightsConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
+<div id="MediaInsightsConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox,emby-textarea">
     <div data-role="content">
         <div class="content-primary">
             <h2>Media Insights</h2>
@@ -142,6 +142,21 @@
                     <label class="emby-checkbox-label"><input id="RevivalWatch" type="checkbox" is="emby-checkbox" /><span>Watch ended series for revivals</span></label>
                     <div class="fieldDescription checkboxFieldDescription">Needs the TMDb key. Daily: TMDb changes to ended series. Weekly: new TMDb entries with the same title, and one news search for announced revivals, matched to your library.</div>
                 </div>
+                <h3>Costs</h3>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="MonthlyCostCapUsd">Monthly cost cap (US dollars)</label>
+                    <input id="MonthlyCostCapUsd" type="number" min="0" step="0.5" is="emby-input" />
+                    <div class="fieldDescription">Scheduled runs stop once this month's estimated Claude cost reaches the cap; the rest waits for next month. A run can go slightly over, by the call that crosses it. 0 turns the cap off. The estimates are on the Media Insights dashboard page.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label"><input id="FetchPrices" type="checkbox" is="emby-checkbox" /><span>Fetch current prices</span></label>
+                    <div class="fieldDescription checkboxFieldDescription">About once a day from prices.json in the plugin's GitHub repository. Off, or when GitHub can't be reached, the prices built into this version are used.</div>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="PriceOverrides">Own prices (JSON, optional)</label>
+                    <textarea id="PriceOverrides" is="emby-textarea" rows="4" style="font-family:monospace" placeholder='{"models": {"claude-example-model": {"input": 2, "output": 10}}}'></textarea>
+                    <div class="fieldDescription">In the prices.json format, US dollars per million tokens; laid over the other prices field by field. Useful for a model the plugin has no price for yet ("price unknown"). Invalid JSON is ignored.</div>
+                </div>
                 <h3>Jellyfin web</h3>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="ShowInWebUi" type="checkbox" is="emby-checkbox" /><span>Show insights on detail pages in the web UI</span></label>
@@ -188,11 +203,11 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
     <script type="text/javascript">
         (function () {
             var pluginId = '6f0c3a1e-8d2b-4b7a-9c55-2e4f1d7a9b31';
-            var text = ['ApiKey', 'Model', 'Effort', 'Languages', 'TmdbApiKey', 'OmdbApiKey', 'OverviewMode', 'RenewalModel'];
-            var numbers = ['RenewalQualifyMonths', 'HideNotConfirmedMonths', 'RenewalRecheckDays', 'RenewalWebChecksPerRun', 'TitlesPerRun', 'HiddenGemMaxVotes', 'RetryUnknownDays', 'TriviaMaxWords',
+            var text = ['ApiKey', 'Model', 'Effort', 'Languages', 'TmdbApiKey', 'OmdbApiKey', 'OverviewMode', 'RenewalModel', 'PriceOverrides'];
+            var numbers = ['RenewalQualifyMonths', 'HideNotConfirmedMonths', 'RenewalRecheckDays', 'RenewalWebChecksPerRun', 'MonthlyCostCapUsd', 'TitlesPerRun', 'HiddenGemMaxVotes', 'RetryUnknownDays', 'TriviaMaxWords',
                 'BoostHiddenDetail', 'BoostTheme', 'BoostOnScreen', 'BoostCraft', 'BoostProduction',
                 'BoostFranchise', 'BoostOffScreen', 'TriviaProminentBoost'];
-            var checks = ['EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'ShowInWebUi', 'UpgradeOldTexts', 'UseBatchApi', 'FetchPlots', 'OriginalTitleForOwnLanguages', 'LocalizedTitleAsMain', 'EnableRenewalCheck', 'RevivalWatch'];
+            var checks = ['EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'ShowInWebUi', 'UpgradeOldTexts', 'UseBatchApi', 'FetchPlots', 'OriginalTitleForOwnLanguages', 'LocalizedTitleAsMain', 'EnableRenewalCheck', 'RevivalWatch', 'FetchPrices'];
             var page = document.querySelector('#MediaInsightsConfigPage');
 
             page.addEventListener('pageshow', function () {

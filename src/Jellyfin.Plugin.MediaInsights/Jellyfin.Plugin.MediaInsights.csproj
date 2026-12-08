@@ -29,6 +29,8 @@
     <EmbeddedResource Include="Configuration\overviewPage.html" />
     <None Remove="Resources\brief.md" />
     <EmbeddedResource Include="Resources\brief.md" />
+    <!-- The same prices.json that the plugin fetches from the repository, built in as the fallback. -->
+    <EmbeddedResource Include="..\..\prices.json" LogicalName="Jellyfin.Plugin.MediaInsights.Resources.prices.json" />
     <None Remove="Web\insights.js" />
     <EmbeddedResource Include="Web\insights.js" />
   </ItemGroup>

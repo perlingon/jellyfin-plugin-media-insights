@@ -72,6 +72,9 @@ public class ClaudeRequest
 
     public required OutputConfig Output { get; init; }
 
+    /// <summary>Which part of the work this is, for the cost statistics: extract, write, translate, renewal or revival.</summary>
+    public string Part { get; init; } = "write";
+
     // Optional fields are left unset rather than set to null: the Batches API rejects
     // "system": null ("Input should be a valid list") and "tools": null.
     public MessageCreateParams ToCreateParams()
@@ -123,9 +126,25 @@ public class ClaudeWriter
 
     private readonly ILogger<ClaudeWriter> _logger;
 
-    public ClaudeWriter(ILogger<ClaudeWriter> logger)
+    public ClaudeWriter(UsageLog usage, ILogger<ClaudeWriter> logger)
     {
+        Usage = usage;
         _logger = logger;
+    }
+
+    /// <summary>Where every response's usage is recorded.</summary>
+    public UsageLog Usage { get; }
+
+    /// <summary>
+    /// Send one request right away, finish it if a long web search paused it, and record
+    /// the usage of every response. In a scheduled run, stops once the monthly cap is reached.
+    /// </summary>
+    public async Task<Message> SendAsync(ClaudeRequest request, PluginConfiguration cfg, CancellationToken ct, string? part = null)
+    {
+        Usage.CheckCap(cfg);
+        var resp = await Client(cfg).Messages.Create(request.ToCreateParams(), cancellationToken: ct).ConfigureAwait(false);
+        Usage.Record(resp, part ?? request.Part);
+        return await ContinuePausedAsync(request, resp, cfg, ct, part).ConfigureAwait(false);
     }
 
     internal static AnthropicClient Client(PluginConfiguration cfg)
@@ -161,7 +180,7 @@ public class ClaudeWriter
             return new();
         }
 
-        var resp = await Client(cfg).Messages.Create(ExtractRequest(title, year, sections, cfg).ToCreateParams(), cancellationToken: ct).ConfigureAwait(false);
+        var resp = await SendAsync(ExtractRequest(title, year, sections, cfg), cfg, ct).ConfigureAwait(false);
         return ParseExtract(resp);
     }
 
@@ -208,6 +227,7 @@ public class ClaudeWriter
         return new ClaudeRequest
         {
             Model = cfg.Model,
+            Part = "extract",
             Messages = [new UserMessageParam { Content = prompt }],
             Output = new OutputConfig
             {
@@ -383,6 +403,7 @@ public class ClaudeWriter
         return new ClaudeRequest
         {
             Model = cfg.Model,
+            Part = "translate",
             Messages = [new UserMessageParam { Content = prompt }],
             Output = new OutputConfig
             {
@@ -481,6 +502,7 @@ public class ClaudeWriter
         {
             Model = cfg.Model,
             System = job.WritePlot ? Brief.Value : null,
+            Part = job.WritePlot ? "write" : "translate",
             Messages = [new UserMessageParam { Content = prompt }],
             WebSearch = job.WritePlot,
             Output = new OutputConfig
@@ -524,16 +546,14 @@ public class ClaudeWriter
     /// <summary>Fill in one title right away.</summary>
     public async Task<FillResult> FillAsync(Insights english, FillJob job, string? overview, PluginConfiguration cfg, CancellationToken ct)
     {
-        var request = FillRequest(english, job, overview, cfg);
-        var resp = await Client(cfg).Messages.Create(request.ToCreateParams(), cancellationToken: ct).ConfigureAwait(false);
-        resp = await ContinuePausedAsync(request, resp, cfg, ct).ConfigureAwait(false);
+        var resp = await SendAsync(FillRequest(english, job, overview, cfg), cfg, ct).ConfigureAwait(false);
         return ParseFill(resp);
     }
 
     /// <summary>Translate one title right away.</summary>
     public async Task<Dictionary<string, InsightsText>> TranslateAsync(Insights english, IReadOnlyList<string> languages, PluginConfiguration cfg, CancellationToken ct)
     {
-        var resp = await Client(cfg).Messages.Create(TranslateRequest(english, languages, cfg).ToCreateParams(), cancellationToken: ct).ConfigureAwait(false);
+        var resp = await SendAsync(TranslateRequest(english, languages, cfg), cfg, ct).ConfigureAwait(false);
         return ParseTranslate(resp);
     }
 
@@ -548,9 +568,7 @@ public class ClaudeWriter
         string? omdbLong = null,
         int? imdbVotes = null)
     {
-        var request = WriteRequest(facts, trivia, awards, cfg, omdbShort, omdbLong, imdbVotes);
-        var resp = await Client(cfg).Messages.Create(request.ToCreateParams(), cancellationToken: ct).ConfigureAwait(false);
-        resp = await ContinuePausedAsync(request, resp, cfg, ct).ConfigureAwait(false);
+        var resp = await SendAsync(WriteRequest(facts, trivia, awards, cfg, omdbShort, omdbLong, imdbVotes), cfg, ct).ConfigureAwait(false);
         return ParseWrite(resp, cfg);
     }
 
@@ -647,7 +665,7 @@ public class ClaudeWriter
     /// A long web-search turn can pause; send the turn back until it finishes.
     /// Also used for batch results that came back paused.
     /// </summary>
-    public async Task<Message> ContinuePausedAsync(ClaudeRequest request, Message resp, PluginConfiguration cfg, CancellationToken ct)
+    public async Task<Message> ContinuePausedAsync(ClaudeRequest request, Message resp, PluginConfiguration cfg, CancellationToken ct, string? part = null)
     {
         var messages = new List<MessageParam>(request.Messages);
         for (var rounds = 0; resp.StopReason == StopReason.PauseTurn && rounds < 5; rounds++)
@@ -662,8 +680,10 @@ public class ClaudeWriter
                 Messages = messages,
                 WebSearch = request.WebSearch,
                 Output = request.Output,
+                Part = request.Part,
             };
             resp = await Client(cfg).Messages.Create(next.ToCreateParams(), cancellationToken: ct).ConfigureAwait(false);
+            Usage.Record(resp, part ?? request.Part);
         }
 
         return resp;
