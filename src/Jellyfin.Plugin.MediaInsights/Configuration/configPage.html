@@ -34,6 +34,8 @@
         #MediaInsightsPage .mi-box { margin: .5em 0 1.5em; padding: .6em 1em; border-radius: .3em; background: rgba(128,128,128,.08); }
         #MediaInsightsPage .mi-box > summary { cursor: pointer; font-weight: 600; padding: .2em 0; }
         #MediaInsightsPage .mi-box[open] > summary { margin-bottom: 1em; }
+        #MediaInsightsPage .fieldDescription > p { margin: 0; }
+        #MediaInsightsPage .fieldDescription > p + p { margin-top: .5em; }
         #MediaInsightsPage .mi-needs { display: none; color: #ff9800; }
         #MediaInsightsPage .mi-missing .mi-needs { display: inline; }
         #MediaInsightsPage .mi-missing { opacity: .6; }
@@ -63,11 +65,11 @@
 
             <form id="MediaInsightsConfigForm">
                 <h3 data-reset>Claude</h3>
-                <p class="fieldDescription mi-lead">Writes all the texts. Everything else on this page builds on it.</p>
+                <p class="fieldDescription mi-lead">Claude writes the insights. The settings below all depend on it.</p>
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="ApiKey">API key</label>
                     <input id="ApiKey" name="ApiKey" type="password" is="emby-input" autocomplete="off" />
-                    <div class="fieldDescription">From console.anthropic.com. Leave empty to use the ANTHROPIC_API_KEY environment variable of the server.</div>
+                    <div class="fieldDescription">From console.anthropic.com. Leave empty to use the server's ANTHROPIC_API_KEY environment variable.</div>
                 </div>
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="Model">Model</label>
@@ -82,19 +84,19 @@
                         <option value="high">High</option>
                         <option value="max">Max</option>
                     </select>
-                    <div class="fieldDescription">Higher effort writes more carefully and costs more.</div>
+                    <div class="fieldDescription">Higher effort writes more carefully and costs more. Translations always use low effort. Default Medium.</div>
                 </div>
                 <details class="mi-box">
                     <summary>Costs</summary>
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="MonthlyCostCapUsd">Monthly cost cap (US dollars)</label>
                         <input id="MonthlyCostCapUsd" type="number" min="0" step="0.5" is="emby-input" />
-                        <div class="fieldDescription">Scheduled runs stop once this month's estimated Claude cost reaches the cap; the rest waits for next month. A run can go slightly over, by the call that crosses it. 0 turns the cap off. The estimates are on the Overview tab.</div>
+                        <div class="fieldDescription"><p>Runs stop for the rest of the month once the estimated Claude cost reaches the cap. The call that crosses it can go slightly over.</p><p>0 means no cap. Default 10. The estimates are on the Overview tab.</p></div>
                     </div>
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="PriceOverrides">Own prices (JSON, optional)</label>
                         <textarea id="PriceOverrides" is="emby-textarea" rows="4" style="font-family:monospace" placeholder='{"models": {"claude-example-model": {"input": 2, "output": 10}}}'></textarea>
-                        <div class="fieldDescription">In the prices.json format, US dollars per million tokens; laid over the other prices field by field. Useful for a model the plugin has no price for yet ("price unknown"). Invalid JSON is ignored.</div>
+                        <div class="fieldDescription">For a model the plugin has no price for yet ("price unknown"). US dollars per million tokens, in the prices.json format. Invalid JSON is ignored.</div>
                     </div>
                 </details>
 
@@ -103,50 +105,50 @@
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="OmdbApiKey">OMDb API key</label>
                     <input id="OmdbApiKey" name="OmdbApiKey" type="password" is="emby-input" autocomplete="off" />
-                    <div class="fieldDescription">Used for: plot summaries and the "hidden gem" vote limit. A free key from <a is="emby-linkbutton" class="button-link" href="https://www.omdbapi.com/apikey.aspx" target="_blank">omdbapi.com</a> (1,000 requests a day, two per title). Without one, every plot is written by Claude, which costs more.</div>
+                    <div class="fieldDescription"><p>For plot summaries and the hidden gem vote limit. Free at <a is="emby-linkbutton" class="button-link" href="https://www.omdbapi.com/apikey.aspx" target="_blank">omdbapi.com</a> (1,000 requests a day, two per title).</p><p>Without it, Claude writes every plot, which costs more.</p></div>
                 </div>
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="TmdbApiKey">TMDb API key</label>
                     <input id="TmdbApiKey" name="TmdbApiKey" type="password" is="emby-input" autocomplete="off" />
-                    <div class="fieldDescription">Used for: localized taglines, the renewal check (TMDb first, the web only when TMDb doesn't tell) and the revival watch. A free API key or read access token from <a is="emby-linkbutton" class="button-link" href="https://www.themoviedb.org/settings/api" target="_blank">themoviedb.org</a>.</div>
+                    <div class="fieldDescription"><p>For the renewal check, the revival watch, "Cancelled too soon", localized taglines and short plots. A free API key or read access token from <a is="emby-linkbutton" class="button-link" href="https://www.themoviedb.org/settings/api" target="_blank">themoviedb.org</a>.</p><p>Without it, the renewal check searches the web for every show, which costs more.</p></div>
                 </div>
 
                 <details class="mi-groupBox">
                     <summary><h2>Writing insights for films and shows</h2></summary>
                     <p class="fieldDescription mi-groupLead">Writes the consensus, mood, heads-up, awards, trivia and plots, as the scheduled task <i>Generate media insights</i>, and for new titles when they are added.</p><p class="fieldDescription mi-schedule" data-task="MediaInsightsGenerate"></p>
                 <h3>What gets written</h3>
-                <p class="fieldDescription mi-lead">Which titles get texts, how many per run, and where they are saved.</p>
+                <p class="fieldDescription mi-lead">Which titles get insights, how many per run, and where they are saved.</p>
                 <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label"><input id="EnableMovies" type="checkbox" is="emby-checkbox" /><span>Films</span></label>
+                    <label class="emby-checkbox-label"><input id="EnableMovies" type="checkbox" is="emby-checkbox" /><span>Write insights for films</span></label>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label"><input id="EnableSeries" type="checkbox" is="emby-checkbox" /><span>Shows</span></label>
+                    <label class="emby-checkbox-label"><input id="EnableSeries" type="checkbox" is="emby-checkbox" /><span>Write insights for shows</span></label>
                 </div>
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="TitlesPerRun">Titles per run</label>
                     <input id="TitlesPerRun" type="number" min="1" is="emby-input" />
-                    <div class="fieldDescription">Newest titles first. The rest is picked up on the next run.</div>
+                    <div class="fieldDescription">Most recently added first. The rest wait for the next run. Default 20.</div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="UseBatchApi" type="checkbox" is="emby-checkbox" /><span>Use the Batch API (about half the price)</span></label>
-                    <div class="fieldDescription checkboxFieldDescription">The task sends all titles of a run at once and waits for Claude, usually minutes to an hour, at most 24 hours. Applies to the scheduled task, also when you start it by hand. If the task is stopped or Jellyfin restarts, the next run collects the results. New titles then wait for the nightly batch.</div>
+                    <div class="fieldDescription checkboxFieldDescription"><p>Half the price, but results arrive within 24 hours, usually within an hour. New titles wait for the nightly run.</p><p>If the task is stopped or Jellyfin restarts, the next run collects the results.</p></div>
                 </div>
                 <div class="mi-sub" data-hide-if="UseBatchApi">
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label"><input id="WriteNewTitles" type="checkbox" is="emby-checkbox" /><span>Write new titles when they are added</span></label>
-                        <div class="fieldDescription checkboxFieldDescription">About 10 minutes after films or shows are added (a bulk import waits until it is done), a generate run writes them instead of waiting for the night. Hidden while the Batch API is on, which waits for the nightly batch instead.</div>
+                        <div class="fieldDescription checkboxFieldDescription">About 10 minutes after films or shows are added, instead of waiting for the night. A large import is handled once it finishes.</div>
                     </div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label"><input id="WriteToNfo" type="checkbox" is="emby-checkbox" /><span>Write the texts into the .nfo files</span></label>
-                    <div class="fieldDescription checkboxFieldDescription">A copy is always kept in the plugin's own folder.</div>
+                    <label class="emby-checkbox-label"><input id="WriteToNfo" type="checkbox" is="emby-checkbox" /><span>Write the insights into the .nfo files</span></label>
+                    <div class="fieldDescription checkboxFieldDescription">Lets the insights survive a reinstall and lets other tools read them. The plugin always keeps its own copy too.</div>
                 </div>
 
                 <h3>Plots</h3>
                 <p class="fieldDescription mi-lead">Short and long plot summaries, from OMDb when there is a key, else written by Claude.</p>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="FetchPlots" type="checkbox" is="emby-checkbox" /><span>Add short and long plot summaries</span></label>
-                    <div class="fieldDescription checkboxFieldDescription">Taken from OMDb by IMDb id; the short one is the shorter of OMDb's short plot and TMDb's overview. When OMDb has none, or no OMDb key is set, Claude writes them in the same style, without spoilers. Translated like the other texts. Titles written earlier get them in later runs.</div>
+                    <div class="fieldDescription checkboxFieldDescription">From OMDb when there is a key, otherwise written by Claude without spoilers. Titles written earlier get them in later runs.</div>
                 </div>
                 <div class="mi-sub" data-show-if="FetchPlots">
                     <div class="selectContainer">
@@ -156,16 +158,16 @@
                             <option value="short">Short plot</option>
                             <option value="long">Long plot</option>
                         </select>
-                        <div class="fieldDescription">Jellyfin has one overview field, while the plugin keeps a short and a long plot; this picks which of them Jellyfin itself shows, in every app. The plot is written in the library's metadata language and the field is locked so metadata refreshes keep it. A new title gets OMDb's plot about 10 minutes after it is added (English libraries; other languages with the insights). Switching back to "No" puts the original overview back on the next run.</div>
+                        <div class="fieldDescription"><p>Shows the short or long plot as the overview in every Jellyfin app, in the library's metadata language. The field is locked, so metadata refreshes keep it.</p><p>The original is kept and put back when you choose No.</p></div>
                     </div>
                 </div>
 
                 <h3>Headlines, trivia and awards</h3>
-                <p class="fieldDescription mi-lead">A headline replaces "The quick take" above the consensus when one clearly fits; most titles get none. Untick a headline to stop showing it: the stored texts keep it, so ticking it again brings it back.</p>
+                <p class="fieldDescription mi-lead">A headline replaces "The quick take" above the consensus when one clearly fits; most titles get none. Turning one off hides it but keeps it stored, so turning it back on restores it.</p>
                 <p class="fieldDescription" style="font-weight:600;margin-bottom:.5em">Consensus headlines that may be used</p>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="HeadlineModernClassic" data-headline="Classic" data-name="A modern classic" type="checkbox" is="emby-checkbox" /><span>A modern classic <span class="mi-tagId">Classic</span></span></label>
-                    <div class="fieldDescription checkboxFieldDescription">Rare. Near-unanimous acclaim on release and still counted among the best of its year or genre, at least about ten years later. Great reviews alone are not enough; never for recent titles.</div>
+                    <div class="fieldDescription checkboxFieldDescription"><p>Rare. Near-unanimous acclaim on release, and still counted among the best of its year or genre about ten years later.</p><p>Great reviews alone are not enough, and never for recent titles.</p></div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="HeadlineFineWine" data-headline="Reappraised" data-name="Aged like fine wine" type="checkbox" is="emby-checkbox" /><span>Aged like fine wine <span class="mi-tagId">Reappraised</span></span></label>
@@ -181,36 +183,37 @@
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="HeadlineHiddenGem" data-headline="Underseen" data-name="A hidden gem" type="checkbox" is="emby-checkbox" /><span>A hidden gem <span class="mi-tagId">Underseen</span></span></label>
-                    <div class="fieldDescription checkboxFieldDescription">Critics rated it well, but few saw it and it is still little known. Not for famous directors, big stars with a wide release, or major award winners.</div>
+                    <div class="fieldDescription checkboxFieldDescription">Critics rated it well, but few saw it. Not for famous directors, big stars with a wide release, or major award winners.</div>
                 </div>
                 <div class="mi-sub" data-show-if="HeadlineHiddenGem">
                     <div class="inputContainer" data-needs="OmdbApiKey">
                         <label class="inputLabel inputLabelUnfocused" for="HiddenGemMaxVotes">Only below this many IMDb votes</label>
                         <input id="HiddenGemMaxVotes" type="number" min="0" step="1000" is="emby-input" />
-                        <div class="fieldDescription">Titles that got it earlier are checked in the next run, without rewriting. 0 turns the limit off. Default 25,000. <span class="mi-needs">Needs the OMDb key under Data source keys.</span></div>
+                        <div class="fieldDescription">Keeps the headline for titles few people have seen. 0 means no limit. Default 25,000. <span class="mi-needs">Needs the OMDb key under Data source keys.</span></div>
                     </div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="HeadlineCancelledTooSoon" data-headline="Cut-short" data-name="Cancelled too soon" type="checkbox" is="emby-checkbox" /><span>Cancelled too soon <span class="mi-tagId">Cut-short</span></span></label>
-                    <div class="fieldDescription checkboxFieldDescription">Shows only. Cancelled while well liked, with critics or fans wanting more: an unresolved story, or an acclaimed episodic show cut off after a season or two. Not for shows that ended on their makers' terms. Needs the renewal check, which tells it how a show ended.</div>
+                    <div class="fieldDescription checkboxFieldDescription"><p>Shows only. Cancelled while well liked, with critics or fans wanting more: an unresolved story, or an acclaimed show cut off after a season or two. Not for shows that ended on their makers' terms.</p><p>Needs the renewal check and the TMDb key, which tell it how a show ended.</p></div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription" style="margin-top:1em">
                     <label class="emby-checkbox-label"><input id="HeadlineAsTag" type="checkbox" is="emby-checkbox" /><span>Add the consensus headline as a Jellyfin tag</span></label>
-                    <div class="fieldDescription checkboxFieldDescription">Each title with a headline gets its one-word ID (shown after each name above, e.g. "Cult") as a tag, in Jellyfin and in the .nfo, so other plugins can build collections from it. The ID stays the same if a headline's wording changes. When a headline changes or is turned off, the tag the plugin added is removed; a tag you set yourself is never touched. Applied on the next run of Generate media insights. The API returns it as headlineId.</div>
+                    <div class="fieldDescription checkboxFieldDescription"><p>Adds the headline's one-word ID (shown after each name above, such as Cult) as a Jellyfin tag (also in the .nfo when that is on), so other plugins can build collections from it. The ID stays the same if the wording changes.</p><p>Tags you set yourself are never touched. Applied on the next run.</p></div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription" style="margin-top:1.5em">
                     <label class="emby-checkbox-label"><input id="FetchWikipediaTrivia" type="checkbox" is="emby-checkbox" /><span>Draw trivia from Wikipedia</span></label>
-                    <div class="fieldDescription checkboxFieldDescription">From the production, background, design, music and similar sections of the title's English Wikipedia article (CC BY-SA). The article link is returned as triviaSource for attribution. Claude picks 0 to 3 items that pass the quality bar.</div>
+                    <div class="fieldDescription checkboxFieldDescription">From the production, music and similar sections of the title's English Wikipedia article (CC BY-SA). Claude picks 0 to 3 items that pass the quality bar.</div>
                 </div>
                 <div class="mi-sub" data-show-if="FetchWikipediaTrivia">
                     <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="TriviaMaxWords">Max words per trivia</label>
+                        <label class="inputLabel inputLabelUnfocused" for="TriviaMaxWords">Max words per trivia item</label>
                         <input id="TriviaMaxWords" type="number" min="10" is="emby-input" />
-                        <div class="fieldDescription">Default 40.</div>
+                        <div class="fieldDescription">Longer items are shortened. Default 40.</div>
                     </div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="FetchWikidataAwards" type="checkbox" is="emby-checkbox" /><span>Fetch awards from Wikidata</span></label>
+                    <div class="fieldDescription checkboxFieldDescription">Major wins and nominations, shown as the last trivia item.</div>
                 </div>
 
                 </details>
@@ -220,35 +223,35 @@
                     <p class="fieldDescription mi-groupLead">Finds out whether shows are renewed, ending or cancelled, as the scheduled task <i>Check renewal status</i>, and for new shows when they are added. Schedule it before the generate task, so the "Cancelled too soon" headline knows how shows ended.</p><p class="fieldDescription mi-schedule" data-task="MediaInsightsRenewal"></p>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="EnableRenewalCheck" type="checkbox" is="emby-checkbox" /><span>Check whether shows are renewed, ending or cancelled</span></label>
-                    <div class="fieldDescription checkboxFieldDescription">Shows still running or with an episode in the last months are checked on TMDb first (needs the TMDb key); only when TMDb doesn't tell, the web is searched. Ended shows and miniseries are skipped. The result and its source are served as "renewal" in the API.</div>
+                    <div class="fieldDescription checkboxFieldDescription"><p>Checks running shows, and shows with an episode in the last 12 months. TMDb is asked first, then the web. Ended shows and miniseries are skipped.</p></div>
                 </div>
                 <div class="mi-sub" data-show-if="EnableRenewalCheck">
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label"><input id="CheckNewSeries" type="checkbox" is="emby-checkbox" /><span>Check new shows when they are added</span></label>
-                        <div class="fieldDescription checkboxFieldDescription">About 10 minutes after shows are added (a bulk import waits until it is done), the renewal check runs for just those shows, within the web checks per run.</div>
+                        <div class="fieldDescription checkboxFieldDescription">About 10 minutes after shows are added, counted within the web checks per run. A large import is handled once it finishes.</div>
                     </div>
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="RenewalWebChecksPerRun">Web checks per run</label>
                         <input id="RenewalWebChecksPerRun" type="number" min="0" is="emby-input" />
-                        <div class="fieldDescription">A web check looks up one show: one Claude call that makes up to the number of searches set below. Each show is searched again on its own schedule whatever this is, so it mainly sets how fast a backlog clears (first scan, or a recheck after an update). Default 25.</div>
+                        <div class="fieldDescription">How many shows can be searched on the web per run. Each show is rechecked on its own schedule anyway; this sets how fast a backlog clears. Default 25.</div>
                     </div>
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="RenewalMaxSearches">Searches per web check (1 to 5)</label>
                         <input id="RenewalMaxSearches" type="number" min="1" max="5" is="emby-input" />
-                        <div class="fieldDescription">Most searches Claude may make in one web check. Each search is billed (about 1 cent), so fewer cost less; 3 is usually enough to find the network's or the trade press's report. Default 3.</div>
+                        <div class="fieldDescription">Each search costs about 1 cent. 3 is usually enough to find the network's announcement. Default 3.</div>
                     </div>
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="HideNotConfirmedMonths">Hide "not yet confirmed" after the finale (months)</label>
                         <input id="HideNotConfirmedMonths" type="number" min="0" is="emby-input" />
-                        <div class="fieldDescription">Checks keep running, so a later renewal still shows. 0 never hides it.</div>
+                        <div class="fieldDescription">Checks keep running, so a later renewal still shows. 0 means never hide. Default 6.</div>
                     </div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label"><input id="WriteSeriesStatus" type="checkbox" is="emby-checkbox" /><span>Write the result into the show's status in Jellyfin</span></label>
-                        <div class="fieldDescription checkboxFieldDescription">A confirmed season or revival sets the show to Continuing; a cancellation, or a show TMDb lists as ended, sets it to Ended. "Not yet confirmed" leaves Jellyfin's own status. The original is kept and put back on the next renewal run after this is turned off. Normal metadata refreshes keep the written status; "Replace all metadata" overwrites it until the next run writes it again.</div>
+                        <div class="fieldDescription checkboxFieldDescription"><p>Renewed shows become Continuing, cancelled or ended shows become Ended. "Not yet confirmed" leaves the status alone.</p><p>The original status is put back when you turn this off. "Replace all metadata" overwrites it until the next run.</p></div>
                     </div>
                     <div class="checkboxContainer checkboxContainer-withDescription" data-needs="TmdbApiKey">
                         <label class="emby-checkbox-label"><input id="RevivalWatch" type="checkbox" is="emby-checkbox" /><span>Watch ended shows for revivals</span></label>
-                        <div class="fieldDescription checkboxFieldDescription">Daily: TMDb changes to ended shows. Weekly: new TMDb entries with the same title, and one news search for announced revivals, matched to your library. <span class="mi-needs">Needs the TMDb key under Data source keys.</span></div>
+                        <div class="fieldDescription checkboxFieldDescription">Daily, TMDb changes to ended shows. Weekly, new TMDb entries with the same title, and one news search for announced revivals. <span class="mi-needs">Needs the TMDb key under Data source keys.</span></div>
                     </div>
                 </div>
 
@@ -274,20 +277,21 @@
 
                 <details class="mi-box">
                     <summary>Use in other apps (API)</summary>
-                    <p class="fieldDescription">The texts are stored in each title's .nfo file and served by the API, so any Jellyfin client can read them for a film or show. Episodes and seasons return their show. The request needs a signed-in user's token or an API key (Dashboard &gt; API Keys), and users only get titles they have access to.</p>
+                    <p class="fieldDescription">The insights are served by the API, so any Jellyfin client can read them for a film or show. Episodes and seasons return their show. The request needs a signed-in user's token or an API key (Dashboard &gt; API Keys), and users only get titles they have access to.</p>
                     <pre style="white-space:pre-wrap;font-size:.85em;opacity:.85;">GET /MediaInsights/Items/{itemId}
 Authorization: MediaBrowser Token="&lt;token&gt;"
 
 curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
   https://your-server/MediaInsights/Items/{itemId}</pre>
-                    <p class="fieldDescription">The JSON has title, year, label, consensus, consensusShort, mood, headsup, awards, trivia (a list), triviaSource (the Wikipedia article, to credit under CC BY-SA), model and generated. A 404 means nothing has been written for that title yet.</p>
+                    <p class="fieldDescription">The JSON has title, akaTitle, year, tagline, consensusLabel, headlineId, consensus, consensusShort, plotShort, plotLong, mood, headsup, awards, trivia (a list), triviaSource (the Wikipedia article, to credit under CC BY-SA), renewal (shows), language, model and generated. A 404 means nothing has been written for that title yet.</p>
+                    <p class="fieldDescription">Language: the one the app asks for (<code>?language=sv</code>), else the one the browser or app sends, else the library's metadata language, else English.</p>
                 </details>
 
                 </details>
 
                 <details class="mi-groupBox">
                     <summary><h2>Translations</h2></summary>
-                    <p class="fieldDescription mi-groupLead">Everything is written in English. Turn this on to also get the texts, and optionally the interface words, in other languages.</p>
+                    <p class="fieldDescription mi-groupLead">Everything is written in English. Turn this on to also get the insights, and optionally the interface words, in other languages.</p>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="UseTranslations" type="checkbox" is="emby-checkbox" /><span>Translate into other languages</span></label>
                     <div class="fieldDescription checkboxFieldDescription">Off: nothing is translated and the settings below are kept for later.</div>
@@ -296,7 +300,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="Languages">Languages</label>
                         <input id="Languages" name="Languages" type="text" is="emby-input" placeholder="sv, de" />
-                        <div class="fieldDescription">Language codes to translate the texts into besides English, separated by commas, e.g. <code>sv, de, fr</code>. New titles get them in the same call as the English. Titles already written are translated from their English texts in later runs, only into the languages they lack. Apps get the language they ask for (<code>?language=sv</code>), else the one the browser or app sends, else the library's metadata language, else English. Film and show titles are never translated by Claude: localized titles come from Wikidata and localized taglines from TMDb (needs the TMDb key under Data source keys above), and where they have none the English one is used.</div>
+                        <div class="fieldDescription"><p>Language codes, separated by commas, such as <code>sv, de</code>. Titles already written are translated in later runs, only into the languages they lack.</p><p>Film and show titles are never translated by Claude. They come from Wikidata, taglines from TMDb, or stay in English.</p></div>
                     </div>
                     <div class="selectContainer">
                         <label class="selectLabel" for="TitleMode">Main title in these languages</label>
@@ -305,11 +309,11 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                             <option value="original">Original title for films and shows made in that language</option>
                             <option value="localized">Localized title (from Wikidata) when there is one</option>
                         </select>
-                        <div class="fieldDescription">The other title is shown as "aka". Original: a film or show whose original language is one of the languages above gets its original title. Localized: an app asking for one of the languages above gets the title in that language, else the original title as before.</div>
+                        <div class="fieldDescription">The other title is shown as "aka". Original: films and shows made in one of these languages keep their original title. Localized: an app asking for one of these languages gets the title in it, else the original as before.</div>
                     </div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label"><input id="TranslateUi" type="checkbox" is="emby-checkbox" /><span>Interface words in the server's languages</span></label>
-                        <div class="fieldDescription checkboxFieldDescription">Headings (mood, heads-up, awards, trivia), small labels ("More", "AI summary") and the renewal line in the languages used on this server, instead of English. Each language costs one small Claude request, made once, a few seconds after saving and whenever a new language comes into use. <span id="MediaInsightsUiLanguages"></span></div>
+                        <div class="fieldDescription checkboxFieldDescription">Headings and labels such as "More" in the languages used on this server, instead of English. Each language costs one small Claude request, made once. <span id="MediaInsightsUiLanguages"></span></div>
                     </div>
                 </div>
                 </details>
