@@ -145,7 +145,7 @@ or not active) answers 204 No Content; an unknown item 404.
   changes (status, seasons, next episode) or a season ends. A confirmed season
   waits 56 days, or 90 while its (estimated) premiere is more than 4 months off
   or already exact; a TMDB change or a season ending brings it forward. Each
-  check makes at most *Web searches per series check* searches (default 3).
+  web check makes at most *Searches per web check* searches (default 3).
 - `state`: `renewed`, `finalSeason`, `cancelled`, `notConfirmed` or `revival`.
   There is no "rumored" state: rumours, cast or creator statements and
   conflicting reports are `notConfirmed`.
@@ -398,13 +398,13 @@ run collects it.
 ## Progress
 
 Jellyfin's Scheduled Tasks page shows each run's progress in steps. For
-**Generate media insights**: 0-5 % picking titles, 5-40 % gathering sources (and
-looking up plots and titles for written titles), 40 % while a batch is out with
+**Generate media insights**: 0-5 % picking titles, 5-40 % gathering facts for the prompt (and
+completing finished items: plots, translations and names), 40 % while a batch is out with
 Claude, 40-90 % saving or writing titles, 90-100 % translations and fills. A step
 with nothing to do hands its share to the next. **Check renewal status** moves
 one series at a time. The plugin's dashboard page has a status box at the top that
-follows the same steps every few seconds (for example "Waiting for batch: 27
-requests sent 16:30, 18 done so far") and, between runs, sums up the last run with
+follows the same steps every few seconds (for example "Step 2 of 2, generating insights and translations:
+27 prompts sent to Claude as one batch at 16:30, 18 answered so far") and, between runs, sums up the last run with
 its estimated cost. `POST .../Generate` always answers right away.
 
 ## Costs
