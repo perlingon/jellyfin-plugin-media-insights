@@ -594,6 +594,11 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                         : t.phase === 'screening' ? 'Checking renewal status: looking up ' + t.done + ' of ' + plural(t.total, 'series', 'series') + ' to find the active ones' + cur(t)
                         : 'Checking renewal status: ' + t.done + ' of ' + t.total + ' active series checked' + cur(t) +
                             (c.webPlanned ? ' · ' + (c.webSearches || 0) + ' of ' + plural(c.webPlanned, 'web check', 'web checks') : '');
+                    // Series statuses written into Jellyfin as they change.
+                    if (c.statusToEnded || c.statusToContinuing || c.statusRestored) {
+                        line += '<br>' + statusNote(c).replace(/^; /, '').replace(/^./, function (x) { return x.toUpperCase(); }) +
+                            (c.lastStatusChange ? ', latest: ' + esc(c.lastStatusChange) : '');
+                    }
                     return line + bar(t.percent);
                 }
                 var r = t.lastRun;

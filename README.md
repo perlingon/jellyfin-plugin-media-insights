@@ -193,7 +193,9 @@ next run after the setting (or the renewal check) is turned off. Jellyfin has no
 lock for this field: normal metadata refreshes keep it, "Replace all metadata"
 overwrites it until the next run. The last-run summary on the dashboard says how
 many statuses a run changed ("3 series statuses changed (2 to Ended, 1 to
-Continuing)") or put back, and says nothing when none changed. Each run logs a revival watch line (ended series, how
+Continuing)") or put back, and says nothing when none changed. Each change is
+written as soon as that series is decided, logged ("Example Show changed to
+Continuing") and shown live in the status box. Each run logs a revival watch line (ended series, how
 many changed on TMDB, how many were looked up by title, revivals found, and when
 the weekly search runs next); the status box shows the same.
 

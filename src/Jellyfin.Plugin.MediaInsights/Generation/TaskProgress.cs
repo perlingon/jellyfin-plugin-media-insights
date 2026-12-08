@@ -62,6 +62,10 @@ public class RunSummary
     /// <summary>Renewal: Jellyfin series statuses put back to their original this run.</summary>
     public int StatusRestored { get; set; }
 
+    /// <summary>Renewal: the latest series status change, e.g. "Example Show changed to Continuing".</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? LastStatusChange { get; set; }
+
     /// <summary>True when the run sent a batch and stopped before collecting it.</summary>
     public bool BatchLeft { get; set; }
 
