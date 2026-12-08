@@ -295,7 +295,7 @@ Check(RenewalRules.Estimate(hotd.Take(1).ToList(), 2, now) is null, "no estimate
 
 // Web rules.
 RenewalSource Src(string kind, string says, int? season, string? date = "2026-08-11", string? premiere = null, string? production = null, bool special = false) =>
-    new() { Url = "https://example.org/" + kind + says + season, Publisher = kind, Kind = kind, Says = says, Season = season, Date = date, Premiere = premiere, Production = production, Special = special };
+    new() { Url = "https://example.org/" + kind + says + season, Publisher = kind, Kind = kind, Says = says, Season = season, Date = date, Premiere = premiere, ProductionStage = production is null ? null : "filming", ProductionYear = production is null ? null : int.Parse(production.Split(' ')[^1]), Special = special };
 var lastAired = new DateTime(2026, 8, 9);
 var web = RenewalRules.FromWeb(new[] { Src("trade", "final_season", 4, premiere: "2028", production: "Filming 2027"), Src("other", "renewed", 4) }, 4, now, lastAired);
 Check(web is { State: "finalSeason", Season: 4, Production: "Filming 2027", Premiere: "2028", PremiereLevel: "window" }, "web: final season with production status and a year");
@@ -330,7 +330,7 @@ Check(!RenewalRules.Qualifies(true, false, null, now, now, 12), "Jellyfin Ended 
 Check(RenewalRules.Qualifies(false, false, null, new DateTime(2026, 6, 25), now, 12) && !RenewalRules.Qualifies(false, false, null, new DateTime(2025, 6, 25), now, 12), "recent last episode qualifies");
 
 // Parsing Claude's reply.
-var parsed = RenewalPrompts.ParseCheck("""{"sources":[{"url":"https://deadline.com/x","publisher":"Deadline","date":"2026-05-12","kind":"trade","says":"renewed","season":4,"special":false,"premiere":"","production":"Filming 2027"}]}""");
+var parsed = RenewalPrompts.ParseCheck("""{"sources":[{"url":"https://deadline.com/x","publisher":"Deadline","date":"2026-05-12","kind":"trade","says":"renewed","season":4,"special":false,"premiere":"","production_stage":"filming","production_year":2027}]}""");
 Check(parsed.Count == 1 && parsed[0].Season == 4 && parsed[0].Premiere is null && parsed[0].Production == "Filming 2027", "renewal reply parsed");
 var undated = new List<RenewalSource> { new() { Url = "https://www.deadline.com/2026/05/show-series-3/?utm=x", Kind = "trade", Says = "final_season", Season = 3 } };
 RenewalPrompts.FillDates(undated, new Dictionary<string, string> { [RenewalPrompts.NormalizeUrl("https://deadline.com/2026/05/show-series-3")] = "May 12, 2026" });
@@ -343,6 +343,16 @@ Check(RenewalRules.FromWeb(undated, 3, now, new DateTime(2025, 11, 1)).State == 
 var labelled = new List<RenewalSource> { new() { Url = "https://www.bbc.co.uk/mediacentre/2026/show", Kind = "other" }, new() { Url = "https://deadline.com/x", Kind = "other" }, new() { Url = "https://en.wikipedia.org/wiki/X", Kind = "other" }, new() { Url = "https://notdeadline.com/x", Kind = "other" } };
 RenewalPrompts.Classify(labelled);
 Check(labelled.Select(l => l.Kind).SequenceEqual(new[] { "network", "trade", "other", "other" }), "sources classified by site");
+var sv = new RenewalStatus { State = "finalSeason", Season = 4, ProductionStage = "filming", ProductionYear = 2027, Premiere = "2028-06", PremiereLevel = "estimated" };
+Check(sv.BuildLine("sv-SE") == "Sista säsongen bekräftad · Inspelning 2027 · Beräknad premiär juni 2028", "Swedish line: " + sv.BuildLine("sv-SE"));
+Check(sv.BuildLine("en") == "Final season confirmed · Filming 2027 · Estimated June 2028", "English line from structured production");
+Check(new RenewalStatus { State = "renewed", Season = 13, Premiere = "2027-03-04", PremiereLevel = "exact" }.BuildLine("de") == "Staffel 13 bestätigt · Start am 4. März 2027", "German line");
+Check(new RenewalStatus { State = "cancelled", Season = 2 }.BuildLine("nb") == "Kansellert etter sesong 2" && new RenewalStatus { State = "cancelled", Season = 2 }.BuildLine("no") == "Kansellert etter sesong 2", "Norwegian line");
+Check(new RenewalStatus { State = "renewed", Season = 2 }.BuildLine("ja") == "Season 2 confirmed", "unknown language falls back to English");
+Check(new RenewalStatus { State = "renewed", Season = 2, Production = "Filming 2027" }.BuildLine("sv") == "Säsong 2 bekräftad", "old free-text production only in English");
+var withLines = new RenewalStatus { State = "renewed", Season = 2 }.WithLines("sv-SE", new[] { "sv", "de" });
+Check(withLines.LineLanguage == "sv" && withLines.Line == "Säsong 2 bekräftad" && withLines.Lines!.Keys.SequenceEqual(new[] { "en", "sv", "de" }), "lines for every configured language");
+Check(RenewalText.Languages.Values.All(t => t.MonthNames.Length == 0 || t.MonthNames.Split(' ').Length == 12), "twelve month names per language");
 var renewalDir = Directory.CreateTempSubdirectory();
 var renewalStore = new RenewalStore(renewalDir.FullName, NullLogger<RenewalStore>.Instance);
 var someId = Guid.NewGuid();

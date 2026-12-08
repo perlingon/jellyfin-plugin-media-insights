@@ -112,7 +112,7 @@ public class InsightsController : ControllerBase
         var answer = data.Localized(wanted, cfg.OriginalTitleForOwnLanguages ? Insights.ParseLanguages(cfg.Languages) : null, cfg.LocalizedTitleAsMain);
         if (item is MediaBrowser.Controller.Entities.TV.Series)
         {
-            answer.Renewal = _renewal.Visible(item);
+            answer.Renewal = _renewal.Visible(item, wanted);
         }
 
         return Json(answer);
@@ -128,7 +128,7 @@ public class InsightsController : ControllerBase
     [Authorize]
     [ProducesResponseType(typeof(RenewalStatus), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult GetRenewal([FromRoute] Guid itemId)
+    public ActionResult GetRenewal([FromRoute] Guid itemId, [FromQuery] string? language = null)
     {
         var item = _libraryManager.GetItemById(itemId);
         if (item is MediaBrowser.Controller.Entities.TV.Episode ep)
@@ -146,7 +146,23 @@ public class InsightsController : ControllerBase
         }
 
         var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
-        status.Line = status.IsVisible(DateTime.UtcNow, cfg.HideNotConfirmedMonths) ? status.BuildLine() : null;
+        var wanted = string.IsNullOrWhiteSpace(language)
+            ? Request.Headers.AcceptLanguage.ToString().Split(',').FirstOrDefault()?.Split(';')[0].Trim()
+            : language;
+        if (string.IsNullOrWhiteSpace(wanted))
+        {
+            wanted = item.GetPreferredMetadataLanguage();
+        }
+
+        if (status.IsVisible(DateTime.UtcNow, cfg.HideNotConfirmedMonths))
+        {
+            status.WithLines(wanted, Insights.ParseLanguages(cfg.Languages));
+        }
+        else
+        {
+            status.Line = null;
+            status.LineLanguage = RenewalText.Resolve(wanted);
+        }
         return new ContentResult
         {
             Content = JsonSerializer.Serialize(status),

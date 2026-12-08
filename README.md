@@ -99,6 +99,8 @@ something to show.
   "premiere": "2028-06",
   "premiereLevel": "estimated",
   "production": "Filming 2027",
+  "productionStage": "filming",
+  "productionYear": 2027,
   "productionSource": "https://example.com/...",
   "source": "https://example.com/...",
   "sourceName": "Example News",
@@ -108,7 +110,12 @@ something to show.
   "airing": false,
   "changed": "2026-12-08T05:00:12Z",
   "checked": "2026-12-08T05:00:12Z",
-  "line": "Final season confirmed · Filming 2027 · Estimated June 2028"
+  "line": "Sista säsongen bekräftad · Inspelning 2027 · Beräknad premiär juni 2028",
+  "lineLanguage": "sv",
+  "lines": {
+    "en": "Final season confirmed · Filming 2027 · Estimated June 2028",
+    "sv": "Sista säsongen bekräftad · Inspelning 2027 · Beräknad premiär juni 2028"
+  }
 }
 ```
 
@@ -127,6 +134,13 @@ something to show.
 - `changed` moves only when something a viewer would notice changes (state,
   season, premiere date or its precision, production status, revival title);
   apps can use it to flag news. `checked` is the last check.
+- `line` is in the asked language (`?language=`, else Accept-Language, else the
+  library's metadata language), with fixed wording and month names for en, sv,
+  da, nb, fi, de, nl, fr, es, it and pt; other languages get English
+  (`lineLanguage` says which). `lines` has the line in English and every
+  language from the Languages setting. Titles in a revival line are never
+  translated. `productionStage` (`in_development`, `writing`, `filming`,
+  `post_production`, `wrapped`) and `productionYear` let apps word it themselves.
 - `line` is left out when nothing should be shown: "not yet confirmed" is
   hidden while a season is airing and a set number of months after the finale
   (default 6). Lines: "Season 13 confirmed · Premieres 12 Jan 2027", "Season 9

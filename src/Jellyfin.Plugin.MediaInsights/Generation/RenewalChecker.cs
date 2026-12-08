@@ -34,7 +34,7 @@ public class RenewalChecker
     private static PluginConfiguration Config => Plugin.Instance?.Configuration ?? new PluginConfiguration();
 
     /// <summary>The stored status with its line, or null when nothing should be shown now.</summary>
-    public RenewalStatus? Visible(BaseItem series)
+    public RenewalStatus? Visible(BaseItem series, string? language)
     {
         var cfg = Config;
         if (!cfg.EnableRenewalCheck || _store.Read(series.Id) is not { } status || !status.IsVisible(DateTime.UtcNow, cfg.HideNotConfirmedMonths))
@@ -42,8 +42,8 @@ public class RenewalChecker
             return null;
         }
 
-        status.Line = status.BuildLine();
-        return status;
+        status.WebSources = null; // diagnostics stay in the stored file and the Renewal endpoint
+        return status.WithLines(language, Insights.ParseLanguages(cfg.Languages));
     }
 
     public async Task RunAsync(IProgress<double> progress, CancellationToken ct)
@@ -224,6 +224,8 @@ public class RenewalChecker
         {
             // TMDB decides the status; a production status found on the web earlier still holds.
             status.Production = old.Production;
+            status.ProductionStage = old.ProductionStage;
+            status.ProductionYear = old.ProductionYear;
             status.ProductionSource = old.ProductionSource;
         }
 
