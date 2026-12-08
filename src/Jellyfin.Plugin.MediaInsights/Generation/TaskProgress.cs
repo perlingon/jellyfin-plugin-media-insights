@@ -39,6 +39,20 @@ public class RunSummary
     /// <summary>Renewal: web checks this run will make (due ones, up to the per-run limit).</summary>
     public int WebPlanned { get; set; }
 
+    /// <summary>Renewal: ended series watched for revivals (null: revival watch off).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? Ended { get; set; }
+
+    /// <summary>Renewal: ended series looked up by title on TMDB this run (weekly).</summary>
+    public int RevivalLookups { get; set; }
+
+    /// <summary>Renewal: revivals found this run.</summary>
+    public int Revivals { get; set; }
+
+    /// <summary>Renewal: when the weekly revival search runs next.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? NextRevivalSearch { get; set; }
+
     /// <summary>True when the run sent a batch and stopped before collecting it.</summary>
     public bool BatchLeft { get; set; }
 

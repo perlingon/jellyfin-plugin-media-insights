@@ -167,7 +167,16 @@ don't count, and renewed against cancelled means not yet confirmed.
 
 With the revival watch on, ended series are watched too: TMDB changes daily,
 and weekly new TMDB entries with the same title plus one news search, matched
-to the library in code.
+to the library in code. Each run logs a revival watch line (ended series, how
+many changed on TMDB, how many were looked up by title, revivals found, and when
+the weekly search runs next); the status box shows the same.
+
+### `GET /MediaInsights/Items/{itemId}/Renewal/Why` (administrators)
+
+Why a series is or isn't checked: `result` (`active`, `inactive` or `ended`),
+plain-language `notes`, Jellyfin's and TMDB's status, TMDB and library seasons,
+the last aired episode, when the web is searched next (`nextWebCheck`) and the
+stored status. Looks TMDB up fresh and saves nothing.
 
 ### `GET /MediaInsights/Stats` (administrators)
 
@@ -347,6 +356,11 @@ plugin. Without it the setting is greyed out. Reload the web page after
 changing it.
 
 ## Settings
+
+The plugin has one page, in the dashboard menu as **Media Insights**, with two
+tabs: **Overview** (status, statistics, costs and a settings summary) and
+**Settings**. The Settings button on the plugin's entry under Dashboard >
+Plugins opens the Settings tab (as does `&tab=settings` in the page's address).
 
 API key, model, effort, films and/or series, titles per run, whether to write
 into the nfo files, Wikipedia trivia and Wikidata awards on or off, and the trivia ranking
