@@ -155,13 +155,6 @@
                         <input id="ConsensusHeading" type="text" is="emby-input" />
                         <div class="fieldDescription">The title above the consensus on detail pages. "Consensus" is shown in each language's own word; your own text is shown as written. Default Consensus.</div>
                     </div>
-                    <div class="selectContainer">
-                        <label class="selectLabel" for="HeadlineFormat">When a headline fits</label>
-                        <select id="HeadlineFormat" is="emby-select">
-                            <option value="replace">Show the headline instead: A cult classic</option>
-                            <option value="prefix">Show the section title, then the headline: Consensus – A cult classic</option>
-                        </select>
-                    </div>
                     <p class="fieldDescription mi-listIntro">A headline is added when one clearly fits; most titles get none. Turning one off hides it but keeps it stored, so turning it back on restores it.</p>
                     <div class="checkboxListLabel mi-listLabel">More specific headlines that may be used</div>
                     <div class="checkboxList paperList checkboxList-paperList mi-list">
@@ -196,6 +189,13 @@
                         <label class="emby-checkbox-label"><input id="HeadlineCancelledTooSoon" data-headline="Cut-short" data-name="Cancelled too soon" type="checkbox" is="emby-checkbox" /><span>Cancelled too soon <span class="mi-tagId">Cut-short</span></span></label>
                         <div class="fieldDescription checkboxFieldDescription"><p>Shows only. Cancelled while well liked, with critics or fans wanting more: an unresolved story, or an acclaimed show cut off after a season or two. Not for shows that ended on their makers' terms.</p><p>Needs the renewal check, which tells it how a show ended. <span class="mi-needs">Needs the TMDb key under API keys.</span></p></div>
                     </div>
+                    </div>
+                    <div class="selectContainer" style="margin-top:1.5em">
+                        <label class="selectLabel" for="HeadlineFormat">When a headline fits</label>
+                        <select id="HeadlineFormat" is="emby-select">
+                            <option value="replace">Show the headline instead: A cult classic</option>
+                            <option value="prefix">Show the section title, then the headline: Consensus – A cult classic</option>
+                        </select>
                     </div>
                     <div class="checkboxContainer checkboxContainer-withDescription" style="margin-top:1em">
                         <label class="emby-checkbox-label"><input id="HeadlineAsTag" type="checkbox" is="emby-checkbox" /><span>Add the consensus headline as a Jellyfin tag</span></label>
