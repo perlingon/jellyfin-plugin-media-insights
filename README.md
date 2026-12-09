@@ -474,7 +474,7 @@ renewals, then what the web UI shows. Settings that only matter under another on
 are hidden until it is on. Under each task header the page shows when the task
 runs, with a link to change that under Dashboard > Scheduled Tasks.
 
-Under **Write insights for**, each insight type (consensus, mood line, heads-up,
+Under **Generate insights for**, each insight type (consensus, mood line, heads-up,
 trivia, awards, plot summaries) has its own switch, all on by default. Turning off
 the consensus, mood line or heads-up only hides it from the API and the web UI: it is
 still written in the same Claude call (and kept in the .nfo), so turning it back on
