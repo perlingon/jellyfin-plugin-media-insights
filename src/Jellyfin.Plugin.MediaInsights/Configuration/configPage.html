@@ -27,6 +27,8 @@
         #MediaInsightsPage .mi-apiTable td, #MediaInsightsPage .mi-apiTable th { text-align: left; vertical-align: top; padding: .3em .6em .3em 0; border-bottom: 1px solid rgba(128,128,128,.2); }
         #MediaInsightsPage .mi-apiTable th { padding-top: .9em; opacity: .8; }
         #MediaInsightsPage .mi-apiTable td:first-child { white-space: nowrap; padding-right: 1.2em; }
+        #MediaInsightsPage .mi-radioField { margin-bottom: 1.6em; }
+        #MediaInsightsPage .mi-radioField .mi-radios { margin: .3em 0 .2em; }
         #MediaInsightsPage .mi-sep { border: 0; border-top: 1px solid rgba(128,128,128,.3); margin: .8em 0; }
         #MediaInsightsPage .mi-radios.mi-inList { margin: .6em 0 1em; }
         #MediaInsightsPage .mi-sub > .mi-reset { float: right; }
@@ -98,14 +100,14 @@
                     <input id="Model" name="Model" type="text" is="emby-input" />
                     <div class="fieldDescription">Default <code>claude-sonnet-5-5</code>, which writes these short texts well at a fraction of Opus's price. <code>claude-opus-5-5</code> is the most careful and the most expensive.</div>
                 </div>
-                <div class="selectContainer">
-                    <label class="selectLabel" for="Effort">Effort</label>
-                    <select is="emby-select" id="Effort" name="Effort" class="emby-select-withcolor emby-select">
-                        <option value="low">Low</option>
-                        <option value="medium">Medium</option>
-                        <option value="high">High</option>
-                        <option value="max">Max</option>
-                    </select>
+                <div class="mi-radioField">
+                    <div id="EffortLabel" class="checkboxListLabel mi-listLabel">Effort</div>
+                    <div id="Effort" data-radio class="mi-radios" role="radiogroup" aria-labelledby="EffortLabel">
+                        <label class="radio-label-block"><input type="radio" is="emby-radio" name="Effort" value="low" /><span>Low</span></label>
+                        <label class="radio-label-block"><input type="radio" is="emby-radio" name="Effort" value="medium" /><span>Medium</span></label>
+                        <label class="radio-label-block"><input type="radio" is="emby-radio" name="Effort" value="high" /><span>High</span></label>
+                        <label class="radio-label-block"><input type="radio" is="emby-radio" name="Effort" value="max" /><span>Max</span></label>
+                    </div>
                     <div class="fieldDescription">Higher effort writes more carefully and costs more. Translations always use low effort. Default Medium.</div>
                 </div>
                 <details class="mi-box">
@@ -201,8 +203,8 @@
                         <hr id="HeadlineSep" class="mi-sep" />
                         <div id="HeadlineFormatBox" class="mi-radios mi-inList" role="radiogroup" aria-labelledby="HeadlineFormatLabel">
                             <div id="HeadlineFormatLabel" class="checkboxListLabel mi-listLabel">When a headline fits</div>
-                            <label class="radio-label-block"><input type="radio" is="emby-radio" name="HeadlineFormat" value="replace" /><span>Show the headline instead: <i>A cult classic</i></span></label>
-                            <label class="radio-label-block"><input type="radio" is="emby-radio" name="HeadlineFormat" value="prefix" /><span>Show the section title, then the headline: <i>Consensus – A cult classic</i></span></label>
+                            <label class="radio-label-block"><input type="radio" is="emby-radio" name="HeadlineFormat" value="replace" /><span>Show the headline: <i>A cult classic</i></span></label>
+                            <label class="radio-label-block"><input type="radio" is="emby-radio" name="HeadlineFormat" value="prefix" /><span>Show the section title + the headline: <i>Consensus – A cult classic</i></span></label>
                         </div>
                         <div id="HeadlineAsTagBox" class="checkboxContainer checkboxContainer-withDescription">
                             <label class="emby-checkbox-label"><input id="HeadlineAsTag" type="checkbox" is="emby-checkbox" /><span>Add the headline as a tag</span></label>
@@ -275,12 +277,12 @@
                             <input id="AwardsTitle" type="text" is="emby-input" placeholder="Awards" />
                             <div class="fieldDescription">Shown before the awards line; not shown when awards are the last trivia item. Leave empty for "Awards", translated into each language; your own text is shown as written in every language.</div>
                         </div>
-                        <div class="selectContainer">
-                            <label class="selectLabel" for="AwardsPlacement">Where awards show</label>
-                            <select id="AwardsPlacement" is="emby-select">
-                                <option value="line">As their own line, after the heads-up</option>
-                                <option value="trivia">As the last trivia item</option>
-                            </select>
+                        <div class="mi-radioField">
+                            <div id="AwardsPlacementLabel" class="checkboxListLabel mi-listLabel">Where awards show</div>
+                            <div id="AwardsPlacement" data-radio class="mi-radios" role="radiogroup" aria-labelledby="AwardsPlacementLabel">
+                                <label class="radio-label-block"><input type="radio" is="emby-radio" name="AwardsPlacement" value="line" /><span>As their own line, after the heads-up</span></label>
+                                <label class="radio-label-block"><input type="radio" is="emby-radio" name="AwardsPlacement" value="trivia" /><span>As the last trivia item</span></label>
+                            </div>
                             <div class="fieldDescription">In the web UI, and sent to apps through the API as a hint (<code>awardsPlacement</code>); the awards stay in their own field, so apps decide.</div>
                         </div>
                     </details>
@@ -295,13 +297,13 @@
                         <input id="OmdbApiKey" name="OmdbApiKey" type="password" is="emby-input" autocomplete="off" />
                         <div class="fieldDescription">Free at <a is="emby-linkbutton" class="button-link" href="https://www.omdbapi.com/apikey.aspx" target="_blank">omdbapi.com</a> (1,000 requests a day, two per title).</div>
                     </div>
-                    <div class="selectContainer">
-                        <label class="selectLabel" for="OverviewMode">Use as Jellyfin's overview</label>
-                        <select is="emby-select" id="OverviewMode" name="OverviewMode" class="emby-select-withcolor emby-select">
-                            <option value="off">No, keep Jellyfin's overview</option>
-                            <option value="short">Short plot</option>
-                            <option value="long">Long plot</option>
-                        </select>
+                    <div class="mi-radioField">
+                        <div id="OverviewModeLabel" class="checkboxListLabel mi-listLabel">Use as Jellyfin's overview</div>
+                        <div id="OverviewMode" data-radio class="mi-radios" role="radiogroup" aria-labelledby="OverviewModeLabel">
+                            <label class="radio-label-block"><input type="radio" is="emby-radio" name="OverviewMode" value="off" /><span>No, keep Jellyfin's overview</span></label>
+                            <label class="radio-label-block"><input type="radio" is="emby-radio" name="OverviewMode" value="short" /><span>Short plot</span></label>
+                            <label class="radio-label-block"><input type="radio" is="emby-radio" name="OverviewMode" value="long" /><span>Long plot</span></label>
+                        </div>
                         <div class="fieldDescription"><p>Shows the short or long plot as the overview in every Jellyfin app, in the library's metadata language. The field is locked, so metadata refreshes keep it.</p><p>The original is kept and put back when you choose No.</p></div>
                     </div>
                 </div>
@@ -311,8 +313,9 @@
                 <div class="mi-parent">
                 <div class="checkboxContainer checkboxContainer-withDescription" data-needs="TmdbApiKey">
                     <label class="emby-checkbox-label"><input id="EnableRenewalCheck" type="checkbox" is="emby-checkbox" /><span>Check whether shows are renewed, ending or cancelled</span></label>
-                    <div class="fieldDescription checkboxFieldDescription"><p>Checks running shows, and shows with an episode in the last 12 months. TMDb is asked first, then the web. Ended shows and miniseries are skipped. <span class="mi-needs">Needs the TMDb key under API keys.</span></p><p>Runs as the scheduled task <i>Check renewal status</i>, and for new shows when they are added. Schedule it before <i>Generate media insights</i>, so "Cancelled too soon" knows how shows ended.</p></div>
+                    <div class="fieldDescription checkboxFieldDescription"><p>Checks running shows, and shows with an episode in the last 12 months. TMDb is asked first, then the web. Ended shows and miniseries are skipped. <span class="mi-needs">Needs the TMDb key under API keys.</span></p></div>
                     <p class="fieldDescription checkboxFieldDescription mi-schedule" data-task="MediaInsightsRenewal"></p>
+                    <p class="fieldDescription checkboxFieldDescription">Schedule it before <i>Generate media insights</i>, so "Cancelled too soon" knows how shows ended.</p>
                 </div>
                 </div>
                 <div class="mi-sub" data-show-if="EnableRenewalCheck" data-reset>
@@ -357,13 +360,13 @@
                         <input id="Languages" name="Languages" type="text" is="emby-input" placeholder="sv, de" />
                         <div class="fieldDescription"><p>Language codes, separated by commas, such as <code>sv, de</code>. Insights already written are translated in later runs, only into the languages they lack.</p><p>Film and show titles are never translated by Claude. They come from Wikidata, taglines from Jellyfin or TMDb, or stay in English.</p></div>
                     </div>
-                    <div class="selectContainer">
-                        <label class="selectLabel" for="TitleMode">Main title in these languages</label>
-                        <select is="emby-select" id="TitleMode" class="emby-select-withcolor emby-select">
-                            <option value="library">The library's title</option>
-                            <option value="original">Original title for films and shows made in that language</option>
-                            <option value="localized">Localized title (from Wikidata) when there is one</option>
-                        </select>
+                    <div class="mi-radioField">
+                        <div id="TitleModeLabel" class="checkboxListLabel mi-listLabel">Main title in these languages</div>
+                        <div id="TitleMode" data-radio class="mi-radios" role="radiogroup" aria-labelledby="TitleModeLabel">
+                            <label class="radio-label-block"><input type="radio" is="emby-radio" name="TitleMode" value="library" /><span>The library's title</span></label>
+                            <label class="radio-label-block"><input type="radio" is="emby-radio" name="TitleMode" value="original" /><span>Original title for films and shows made in that language</span></label>
+                            <label class="radio-label-block"><input type="radio" is="emby-radio" name="TitleMode" value="localized" /><span>Localized title (from Wikidata) when there is one</span></label>
+                        </div>
                         <div class="fieldDescription">The other title is shown as "aka". Original: films and shows made in one of these languages keep their original title. Localized: an app asking for one of these languages gets the title in it, else the original as before.</div>
                     </div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
@@ -376,16 +379,7 @@
                 <div class="checkboxListLabel mi-listLabel">Where insights are shown</div>
                 </div>
                 <div class="mi-sub">
-                    <div class="checkboxListLabel mi-listLabel">Jellyfin web UI</div>
-                    <div class="fieldDescription">Needs the <a is="emby-linkbutton" class="button-link" href="https://github.com/IAmParadox27/jellyfin-plugin-file-transformation" target="_blank">File Transformation</a> plugin, which lets this plugin add its part to the web pages.</div>
-                    <div id="MediaInsightsFtMissing" class="fieldDescription" style="display:none;color:#ff9800;">File Transformation is not installed or not loaded, so nothing is shown in the web UI. Install it from the plugin catalog and restart Jellyfin.</div>
-                    <div class="checkboxList paperList checkboxList-paperList mi-list mi-webList">
-                        <label id="WebRowRenewal"><input id="WebShowRenewal" type="checkbox" is="emby-checkbox" /><span>Renewal status for shows</span></label>
-                        <label id="WebRowConsensus"><input id="WebShowConsensus" type="checkbox" is="emby-checkbox" /><span>Consensus summary</span></label>
-                        <label id="WebRowTrivia"><input id="WebShowTrivia" type="checkbox" is="emby-checkbox" /><span>Trivia</span></label>
-                    </div>
-                    <div class="fieldDescription">On film and show detail pages. The consensus summary includes the mood line, heads-up and awards (awards go with the trivia when they are the last trivia item). Reload the web page after saving.</div>
-                    <div class="checkboxListLabel mi-listLabel" style="margin-top:1.8em">Other apps (API)</div>
+                    <div class="checkboxListLabel mi-listLabel">Other apps (API)</div>
                     <details class="mi-box">
                         <summary>How apps read the insights</summary>
                         <p class="fieldDescription"><b>Request.</b> One call per film or show, with the Jellyfin item ID (the same ID as in <code>/Items/{itemId}</code>). An episode or season returns its show. Send a signed-in user's token or an API key (Dashboard &gt; API Keys) in the Authorization header; users only get titles they can see.</p>
@@ -424,6 +418,15 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                         </table>
                         <p class="fieldDescription">Insight types turned off above are left out of the answer. Full reference with an example answer: <a is="emby-linkbutton" class="button-link" href="https://github.com/perlingon/jellyfin-plugin-media-insights#api" target="_blank">README on GitHub</a>.</p>
                     </details>
+                    <div class="checkboxListLabel mi-listLabel" style="margin-top:1.8em">Jellyfin web UI</div>
+                    <div class="fieldDescription">Needs the <a is="emby-linkbutton" class="button-link" href="https://github.com/IAmParadox27/jellyfin-plugin-file-transformation" target="_blank">File Transformation</a> plugin, which lets this plugin add its part to the web pages.</div>
+                    <div id="MediaInsightsFtMissing" class="fieldDescription" style="display:none;color:#ff9800;">File Transformation is not installed or not loaded, so nothing is shown in the web UI. Install it from the plugin catalog and restart Jellyfin.</div>
+                    <div class="checkboxList paperList checkboxList-paperList mi-list mi-webList">
+                        <label id="WebRowRenewal"><input id="WebShowRenewal" type="checkbox" is="emby-checkbox" /><span>Renewal status for shows</span></label>
+                        <label id="WebRowConsensus"><input id="WebShowConsensus" type="checkbox" is="emby-checkbox" /><span>Consensus summary</span></label>
+                        <label id="WebRowTrivia"><input id="WebShowTrivia" type="checkbox" is="emby-checkbox" /><span>Trivia</span></label>
+                    </div>
+                    <div class="fieldDescription">On film and show detail pages. The consensus summary includes the mood line, heads-up and awards (awards go with the trivia when they are the last trivia item). Reload the web page after saving.</div>
                 </div>
 
                 <div style="margin-top:2em">
@@ -944,6 +947,13 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
             var checks = ['UseTranslations', 'EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'WriteConsensus', 'WriteMood', 'WriteHeadsUp', 'TranslateUi', 'UseBatchApi', 'FetchPlots', 'EnableRenewalCheck', 'RevivalWatch', 'WriteSeriesStatus', 'CheckNewSeries', 'WriteNewTitles',
                 'HeadlineAsTag', 'WebShowConsensus', 'WebShowTrivia', 'WebShowRenewal'];
             var page = document.querySelector('#MediaInsightsPage');
+            // Radio lists (data-radio) act like a select: .value reads and sets the checked option.
+            page.querySelectorAll('[data-radio]').forEach(function (group) {
+                Object.defineProperty(group, 'value', {
+                    get: function () { var r = group.querySelector('input:checked'); return r ? r.value : ''; },
+                    set: function (v) { group.querySelectorAll('input').forEach(function (r) { r.checked = r.value === String(v); }); }
+                });
+            });
 
             page.addEventListener('pageshow', function () {
                 Dashboard.showLoadingMsg();
@@ -1050,11 +1060,11 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
             function sectionFields(h) {
                 var fields = [];
                 if (h.tagName === 'DETAILS' || h.classList.contains('mi-sub')) {
-                    h.querySelectorAll('input, select, textarea').forEach(function (f) { fields.push(f); });
+                    h.querySelectorAll('input:not([type=radio]), select, textarea, [data-radio]').forEach(function (f) { fields.push(f); });
                 } else {
                     for (var el = h.nextElementSibling; el && el.tagName !== 'H3' && !el.classList.contains('mi-parent') && !el.querySelector('button[type=submit]'); el = el.nextElementSibling) {
-                        if (el.matches('input, select, textarea')) fields.push(el);
-                        el.querySelectorAll('input, select, textarea').forEach(function (f) { fields.push(f); });
+                        if (el.matches('input:not([type=radio]), select, textarea, [data-radio]')) fields.push(el);
+                        el.querySelectorAll('input:not([type=radio]), select, textarea, [data-radio]').forEach(function (f) { fields.push(f); });
                     }
                 }
                 return fields.filter(function (f) { return f.id && keep.indexOf(f.id) < 0; });
