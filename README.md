@@ -450,9 +450,9 @@ with an unknown price don't count towards it.
 
 ## Jellyfin web UI
 
-Each insight type (consensus, mood line, heads-up, trivia, awards) and the
-renewal line has its own **Show in the web UI** switch (on by default). While any
-of them is on, the plugin adds a small script to the Jellyfin web client that
+Under **Where insights are shown**, the **Jellyfin web UI** list has three rows (all on by
+default): renewal status for shows, the consensus summary (with the mood line, heads-up and
+awards) and trivia. While any of them is on, the plugin adds a small script to the Jellyfin web client that
 shows those parts under the overview on film and show pages. Awards show as their
 own line after the heads-up, or as the last trivia item (setting **Where awards show**).
 On show pages (and their seasons and episodes) the renewal status `line` is
@@ -486,8 +486,7 @@ turning one back on brings it back. With **Add the headline as a tag** on
 and a `<tag>` in the .nfo, so collection plugins can build on it; the plugin only
 ever removes a tag it added itself (kept in `headline-tags.json`). Each type's **Advanced settings** has an optional title (for the consensus and trivia, the
 section title): left empty, the default is shown in each language's own word; your own text is
-shown as written in every language. The web UI switches read **Hide from the Jellyfin web UI**
-(off by default). **Max trivia items per title** (default 3) caps the
+shown as written in every language. **Max trivia items per title** (default 3) caps the
 trivia; lowering it applies at once, raising it to titles written afterwards.
 
 Some values are fixed rather than settings: little-known titles are retried after
