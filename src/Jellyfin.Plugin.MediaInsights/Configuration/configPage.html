@@ -22,6 +22,11 @@
         #MediaInsightsPage .mi-radios { margin: 1.5em 0 1em; }
         #MediaInsightsPage .mi-radios .radio-label-block { display: flex; align-items: center; gap: .5em; margin: .5em 0; }
         #MediaInsightsPage .mi-advanced { margin: .8em 0 0; }
+        #MediaInsightsPage .mi-code { white-space: pre-wrap; font-size: .85em; opacity: .85; }
+        #MediaInsightsPage .mi-apiTable { border-collapse: collapse; font-size: .85em; margin: .8em 0; width: 100%; }
+        #MediaInsightsPage .mi-apiTable td, #MediaInsightsPage .mi-apiTable th { text-align: left; vertical-align: top; padding: .3em .6em .3em 0; border-bottom: 1px solid rgba(128,128,128,.2); }
+        #MediaInsightsPage .mi-apiTable th { padding-top: .9em; opacity: .8; }
+        #MediaInsightsPage .mi-apiTable td:first-child { white-space: nowrap; padding-right: 1.2em; }
         #MediaInsightsPage .mi-sep { border: 0; border-top: 1px solid rgba(128,128,128,.3); margin: .8em 0; }
         #MediaInsightsPage .mi-radios.mi-inList { margin: .6em 0 1em; }
         #MediaInsightsPage .mi-sub > .mi-reset { float: right; }
@@ -372,7 +377,8 @@
                 </div>
                 <div class="mi-sub">
                     <div class="checkboxListLabel mi-listLabel">Jellyfin web UI</div>
-                    <div id="MediaInsightsFtMissing" class="fieldDescription" style="display:none;color:#ff9800;">Showing insights in the web UI needs the <a is="emby-linkbutton" class="button-link" href="https://github.com/IAmParadox27/jellyfin-plugin-file-transformation" target="_blank">File Transformation</a> plugin, which is not installed or not loaded. Install it from the plugin catalog and restart Jellyfin.</div>
+                    <div class="fieldDescription">Needs the <a is="emby-linkbutton" class="button-link" href="https://github.com/IAmParadox27/jellyfin-plugin-file-transformation" target="_blank">File Transformation</a> plugin, which lets this plugin add its part to the web pages.</div>
+                    <div id="MediaInsightsFtMissing" class="fieldDescription" style="display:none;color:#ff9800;">File Transformation is not installed or not loaded, so nothing is shown in the web UI. Install it from the plugin catalog and restart Jellyfin.</div>
                     <div class="checkboxList paperList checkboxList-paperList mi-list mi-webList">
                         <label id="WebRowRenewal"><input id="WebShowRenewal" type="checkbox" is="emby-checkbox" /><span>Renewal status for shows</span></label>
                         <label id="WebRowConsensus"><input id="WebShowConsensus" type="checkbox" is="emby-checkbox" /><span>Consensus summary</span></label>
@@ -382,14 +388,41 @@
                     <div class="checkboxListLabel mi-listLabel" style="margin-top:1.8em">Other apps (API)</div>
                     <details class="mi-box">
                         <summary>How apps read the insights</summary>
-                        <p class="fieldDescription">The insights are served by the API, so any Jellyfin client can read them for a film or show. Episodes and seasons return their show. The request needs a signed-in user's token or an API key (Dashboard &gt; API Keys), and users only get titles they have access to.</p>
-                        <pre style="white-space:pre-wrap;font-size:.85em;opacity:.85;">GET /MediaInsights/Items/{itemId}
-    Authorization: MediaBrowser Token="&lt;token&gt;"
+                        <p class="fieldDescription"><b>Request.</b> One call per film or show, with the Jellyfin item ID (the same ID as in <code>/Items/{itemId}</code>). An episode or season returns its show. Send a signed-in user's token or an API key (Dashboard &gt; API Keys) in the Authorization header; users only get titles they can see.</p>
+                        <pre class="mi-code">GET /MediaInsights/Items/{itemId}?language=sv
+Authorization: MediaBrowser Token="&lt;token&gt;"
 
-    curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
-      https://your-server/MediaInsights/Items/{itemId}</pre>
-                        <p class="fieldDescription">The JSON has title, akaTitle, year, tagline, consensusLabel, headlineId, consensus, consensusShort, plotShort, plotLong, mood, headsup, awards, trivia (a list), triviaSource (the Wikipedia article, to credit under CC BY-SA), renewal (shows), language, model and generated. A 404 means nothing has been written for that title yet.</p>
-                        <p class="fieldDescription">Language: the one the app asks for (<code>?language=sv</code>), else the one the browser or app sends, else the library's metadata language, else English.</p>
+curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
+  'https://your-server/MediaInsights/Items/{itemId}?language=sv'</pre>
+                        <p class="fieldDescription"><b>Language.</b> <code>?language=</code> takes a code such as <code>sv</code> or <code>pt-BR</code>. Without it: the Accept-Language header, then the library's metadata language, then English. Texts missing in that language come in English.</p>
+                        <p class="fieldDescription"><b>Answers.</b> 200 with JSON; 404 when nothing has been written for the title yet. Fields without a value are null or left out, so check before showing them. <code>GET /MediaInsights/Items/{itemId}/Renewal</code> gives only the renewal object (204 when a show has none).</p>
+                        <table class="mi-apiTable">
+                                <tr><th colspan="2">Texts</th></tr>
+                                <tr><td><code>consensus</code></td><td>3–5 sentences on how critics received the title</td></tr>
+                                <tr><td><code>consensusShort</code></td><td>The consensus in one sentence (show it with a "More" link to <code>consensus</code>)</td></tr>
+                                <tr><td><code>consensusLabel</code></td><td>A specific headline when one fits, such as "A cult classic", else null</td></tr>
+                                <tr><td><code>headlineId</code></td><td>The headline's stable ID: Classic, Reappraised, Cult, Mindbender, Underseen or Cut-short</td></tr>
+                                <tr><td><code>mood</code></td><td>One line on the feel of the title</td></tr>
+                                <tr><td><code>headsup</code></td><td>One line when the tone or content could surprise, else null</td></tr>
+                                <tr><td><code>awards</code></td><td>One line on major wins and nominations, else null</td></tr>
+                                <tr><td><code>trivia</code></td><td>A list of trivia items (strings), possibly empty</td></tr>
+                                <tr><td><code>triviaSource</code></td><td>The Wikipedia article the trivia came from; credit it under CC BY-SA</td></tr>
+                                <tr><td><code>plotShort, plotLong</code></td><td>The plot in a sentence and in a paragraph; <code>plotSource</code> is omdb or ai</td></tr>
+                                <tr><th colspan="2">Titles</th></tr>
+                                <tr><td><code>title, year</code></td><td>The main title (the library's, or per the Main title setting) and year</td></tr>
+                                <tr><td><code>akaTitle</code></td><td>A second title to show as "aka", or null</td></tr>
+                                <tr><td><code>tagline</code></td><td>The tagline; <code>taglineLanguage</code> says which language it is in</td></tr>
+                                <tr><th colspan="2">Headings and hints</th></tr>
+                                <tr><td><code>moodLabel</code><br /><code>headsupLabel</code><br /><code>awardsLabel</code><br /><code>triviaLabel</code></td><td>Headings in the answer's language (or your own titles)</td></tr>
+                                <tr><td><code>uiText</code></td><td><code>quickTake</code> (consensus section title), <code>headlineFormat</code> (replace or prefix), <code>more</code>, <code>aiSummary</code>, <code>source</code></td></tr>
+                                <tr><td><code>awardsPlacement</code></td><td>Where these settings show awards: line or trivia</td></tr>
+                                <tr><th colspan="2">About the answer</th></tr>
+                                <tr><td><code>language, languages</code></td><td>The language of the texts, and all languages written</td></tr>
+                                <tr><td><code>skip</code></td><td>null; negative (critics disliked it: no consensus, mood, heads-up or awards) or unknown (too little known)</td></tr>
+                                <tr><td><code>generated, model</code></td><td>When and by which Claude model the texts were written</td></tr>
+                                <tr><td><code>renewal</code></td><td>Shows only: <code>line</code> (ready to show, such as "Season 4 confirmed"), <code>sourceLabel</code>, <code>state</code> (renewed, finalSeason, cancelled, notConfirmed or revival), <code>season</code> and dates</td></tr>
+                        </table>
+                        <p class="fieldDescription">Insight types turned off above are left out of the answer. Full reference with an example answer: <a is="emby-linkbutton" class="button-link" href="https://github.com/perlingon/jellyfin-plugin-media-insights#api" target="_blank">README on GitHub</a>.</p>
                     </details>
                 </div>
 
