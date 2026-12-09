@@ -19,6 +19,10 @@
         #MediaInsightsPage .mi-insight { margin-top: 1.6em; }
         #MediaInsightsPage .mi-insight > .emby-checkbox-label { font-weight: 600; }
         #MediaInsightsPage .mi-typesLabel { margin-top: 2em; }
+        #MediaInsightsPage .mi-radios { margin: 1.5em 0 1em; }
+        #MediaInsightsPage .mi-radios .radio-label-block { display: flex; align-items: center; gap: .5em; margin: .5em 0; }
+        #MediaInsightsPage .mi-radioNote { display: none; }
+        #MediaInsightsPage .mi-radios.mi-missing .mi-radioNote { display: block; }
         #MediaInsightsPage .mi-web { margin: 1.4em 0 1.2em; }
         #MediaInsightsPage .mi-sub > .mi-reset { float: right; }
         #MediaInsightsPage details > .mi-reset { float: right; margin-top: -3.4em; }
@@ -190,12 +194,11 @@
                         <div class="fieldDescription checkboxFieldDescription"><p>Shows only. Cancelled while well liked, with critics or fans wanting more: an unresolved story, or an acclaimed show cut off after a season or two. Not for shows that ended on their makers' terms.</p><p>Needs the renewal check, which tells it how a show ended. <span class="mi-needs">Needs the TMDb key under API keys.</span></p></div>
                     </div>
                     </div>
-                    <div class="selectContainer" style="margin-top:1.5em">
-                        <label class="selectLabel" for="HeadlineFormat">When a headline fits</label>
-                        <select id="HeadlineFormat" is="emby-select">
-                            <option value="replace">Show the headline instead: A cult classic</option>
-                            <option value="prefix">Show the section title, then the headline: Consensus – A cult classic</option>
-                        </select>
+                    <div id="HeadlineFormatBox" class="mi-radios" role="radiogroup" aria-labelledby="HeadlineFormatLabel">
+                        <div id="HeadlineFormatLabel" class="checkboxListLabel mi-listLabel">When a headline fits</div>
+                        <label class="radio-label-block"><input type="radio" is="emby-radio" name="HeadlineFormat" value="replace" /><span>Show the headline instead: <i>A cult classic</i></span></label>
+                        <label class="radio-label-block"><input type="radio" is="emby-radio" name="HeadlineFormat" value="prefix" /><span>Show the section title, then the headline: <i>Consensus – A cult classic</i></span></label>
+                        <div class="fieldDescription mi-radioNote">Turn on at least one headline above to choose.</div>
                     </div>
                     <div class="checkboxContainer checkboxContainer-withDescription" style="margin-top:1em">
                         <label class="emby-checkbox-label"><input id="HeadlineAsTag" type="checkbox" is="emby-checkbox" /><span>Add the consensus headline as a Jellyfin tag</span></label>
@@ -862,7 +865,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
     <script type="text/javascript">
         (function () {
             var pluginId = '6f0c3a1e-8d2b-4b7a-9c55-2e4f1d7a9b31';
-            var text = ['ApiKey', 'Model', 'Effort', 'Languages', 'TmdbApiKey', 'OmdbApiKey', 'OverviewMode', 'AwardsPlacement', 'ConsensusHeading', 'HeadlineFormat', 'PriceOverrides'];
+            var text = ['ApiKey', 'Model', 'Effort', 'Languages', 'TmdbApiKey', 'OmdbApiKey', 'OverviewMode', 'AwardsPlacement', 'ConsensusHeading', 'PriceOverrides'];
             var numbers = ['HideNotConfirmedMonths', 'RenewalWebChecksPerRun', 'RenewalMaxSearches', 'MonthlyCostCapUsd', 'TitlesPerRun', 'HiddenGemMaxTmdbVotes', 'TriviaMaxWords', 'TriviaMaxItems'];
             var checks = ['UseTranslations', 'EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'WriteConsensus', 'WriteMood', 'WriteHeadsUp', 'TranslateUi', 'UseBatchApi', 'FetchPlots', 'EnableRenewalCheck', 'RevivalWatch', 'WriteSeriesStatus', 'CheckNewSeries', 'WriteNewTitles',
                 'HeadlineAsTag', 'WebShowConsensus', 'WebShowMood', 'WebShowHeadsUp', 'WebShowTrivia', 'WebShowAwards', 'WebShowRenewal'];
@@ -887,6 +890,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     page.querySelectorAll('[data-headline]').forEach(function (c) {
                         c.checked = off.indexOf(c.getAttribute('data-headline').toLowerCase()) < 0 && off.indexOf(c.getAttribute('data-name').toLowerCase()) < 0;
                     });
+                    page.querySelectorAll('[name="HeadlineFormat"]').forEach(function (r) { r.checked = r.value === (config.HeadlineFormat === 'prefix' ? 'prefix' : 'replace'); });
                     refresh();
                     Dashboard.hideLoadingMsg();
                     var names = null;
@@ -935,6 +939,10 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     box.classList.toggle('mi-missing', missing);
                     box.querySelectorAll('input').forEach(function (i) { i.disabled = missing; });
                 });
+                // How a headline is shown only matters while at least one headline may be used.
+                var anyHeadline = Array.prototype.some.call(page.querySelectorAll('[data-headline]'), function (c) { return c.checked; });
+                page.querySelector('#HeadlineFormatBox').classList.toggle('mi-missing', !anyHeadline);
+                page.querySelectorAll('[name="HeadlineFormat"]').forEach(function (r) { r.disabled = !anyHeadline; });
                 page.querySelectorAll('.mi-sub').forEach(function (box) {
                     var show = true, v;
                     if ((v = box.getAttribute('data-show-if'))) show = show && v.split('|').some(on);
@@ -1115,6 +1123,8 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     // The script is added to the web UI while any part is shown there.
                     var webParts = { WebShowConsensus: 'WriteConsensus', WebShowMood: 'WriteMood', WebShowHeadsUp: 'WriteHeadsUp', WebShowTrivia: 'FetchWikipediaTrivia', WebShowAwards: 'FetchWikidataAwards', WebShowRenewal: 'EnableRenewalCheck' };
                     config.ShowInWebUi = Object.keys(webParts).some(function (k) { return config[k] && config[webParts[k]]; });
+                    var format = page.querySelector('[name="HeadlineFormat"]:checked');
+                    config.HeadlineFormat = format ? format.value : 'replace';
                     var mode = page.querySelector('#TitleMode').value;
                     config.OriginalTitleForOwnLanguages = mode !== 'library';
                     config.LocalizedTitleAsMain = mode === 'localized';
