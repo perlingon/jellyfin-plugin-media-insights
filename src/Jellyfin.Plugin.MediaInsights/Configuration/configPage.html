@@ -22,6 +22,8 @@
         #MediaInsightsPage .mi-radios { margin: 1.5em 0 1em; }
         #MediaInsightsPage .mi-radios .radio-label-block { display: flex; align-items: center; gap: .5em; margin: .5em 0; }
         #MediaInsightsPage .mi-advanced { margin: .8em 0 0; }
+        #MediaInsightsPage .mi-sep { border: 0; border-top: 1px solid rgba(128,128,128,.3); margin: .8em 0; }
+        #MediaInsightsPage .mi-radios.mi-inList { margin: .6em 0 1em; }
         #MediaInsightsPage .mi-web { margin: 1.4em 0 1.2em; }
         #MediaInsightsPage .mi-sub > .mi-reset { float: right; }
         #MediaInsightsPage details > .mi-reset { float: right; margin-top: -3.4em; }
@@ -159,8 +161,8 @@
                             <input id="ConsensusHeading" type="text" is="emby-input" placeholder="Consensus" />
                             <div class="fieldDescription">The title above the consensus on detail pages. Leave empty for "Consensus", translated into each language; your own text is shown as written in every language.</div>
                         </div>
-                        <p class="fieldDescription mi-listIntro">A headline is added when one clearly fits; most titles get none. Turning one off hides it but keeps it stored, so turning it back on restores it.</p>
-                        <div class="checkboxListLabel mi-listLabel">More specific headlines that may be used</div>
+                        <div class="checkboxListLabel mi-listLabel" style="margin-top:1.5em">More specific headlines that may be used</div>
+                        <p class="fieldDescription mi-listIntro" style="margin-top:.2em">A headline is added when one clearly fits; most titles get none. Turning one off hides it but keeps it stored, so turning it back on restores it.</p>
                         <div class="checkboxList paperList checkboxList-paperList mi-list">
                         <div class="checkboxContainer checkboxContainer-withDescription">
                             <label class="emby-checkbox-label"><input id="HeadlineModernClassic" data-headline="Classic" data-name="A modern classic" type="checkbox" is="emby-checkbox" /><span>A modern classic <span class="mi-tagId">Classic</span></span></label>
@@ -193,15 +195,16 @@
                             <label class="emby-checkbox-label"><input id="HeadlineCancelledTooSoon" data-headline="Cut-short" data-name="Cancelled too soon" type="checkbox" is="emby-checkbox" /><span>Cancelled too soon <span class="mi-tagId">Cut-short</span></span></label>
                             <div class="fieldDescription checkboxFieldDescription"><p>Shows only. Cancelled while well liked, with critics or fans wanting more: an unresolved story, or an acclaimed show cut off after a season or two. Not for shows that ended on their makers' terms.</p><p>Needs the renewal check, which tells it how a show ended. <span class="mi-needs">Needs the TMDb key under API keys.</span></p></div>
                         </div>
-                        </div>
-                        <div id="HeadlineFormatBox" class="mi-radios" role="radiogroup" aria-labelledby="HeadlineFormatLabel">
+                        <hr id="HeadlineSep" class="mi-sep" />
+                        <div id="HeadlineFormatBox" class="mi-radios mi-inList" role="radiogroup" aria-labelledby="HeadlineFormatLabel">
                             <div id="HeadlineFormatLabel" class="checkboxListLabel mi-listLabel">When a headline fits</div>
                             <label class="radio-label-block"><input type="radio" is="emby-radio" name="HeadlineFormat" value="replace" /><span>Show the headline instead: <i>A cult classic</i></span></label>
                             <label class="radio-label-block"><input type="radio" is="emby-radio" name="HeadlineFormat" value="prefix" /><span>Show the section title, then the headline: <i>Consensus – A cult classic</i></span></label>
                         </div>
-                        <div id="HeadlineAsTagBox" class="checkboxContainer checkboxContainer-withDescription" style="margin-top:1em">
+                        <div id="HeadlineAsTagBox" class="checkboxContainer checkboxContainer-withDescription">
                             <label class="emby-checkbox-label"><input id="HeadlineAsTag" type="checkbox" is="emby-checkbox" /><span>Add the headline as a tag</span></label>
                             <div class="fieldDescription checkboxFieldDescription"><p>Adds the headline's one-word ID (shown after each name above, such as Cult) to the title's tags (also in the .nfo when that is on), so other plugins can build collections from it. The ID stays the same if the wording changes.</p><p>Tags you set yourself are never touched. Applied on the next run.</p></div>
+                        </div>
                         </div>
                     </details>
                     <div class="toggleContainer mi-web"><label><input id="WebShowConsensus" data-invert type="checkbox" is="emby-toggle" /><span>Hide from the Jellyfin web UI</span></label></div>
@@ -977,6 +980,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                 var anyHeadline = Array.prototype.some.call(page.querySelectorAll('[data-headline]'), function (c) { return c.checked; });
                 page.querySelector('#HeadlineFormatBox').style.display = anyHeadline ? '' : 'none';
                 page.querySelector('#HeadlineAsTagBox').style.display = anyHeadline ? '' : 'none';
+                page.querySelector('#HeadlineSep').style.display = anyHeadline ? '' : 'none';
                 page.querySelectorAll('.mi-sub').forEach(function (box) {
                     var show = true, v;
                     if ((v = box.getAttribute('data-show-if'))) show = show && v.split('|').some(on);
