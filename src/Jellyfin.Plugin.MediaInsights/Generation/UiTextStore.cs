@@ -208,7 +208,7 @@ public class UiTextStore
     public async Task<List<string>> EnsureAsync(IEnumerable<string> languages, PluginConfiguration cfg, CancellationToken ct)
     {
         var wanted = languages.Select(UiTexts.Main).Where(l => l.Length == 2 && l != "en").Distinct().ToList();
-        if (wanted.All(UiTexts.All.ContainsKey))
+        if (wanted.All(l => UiTexts.All.TryGetValue(l, out var t) && t.Problem() is null))
         {
             return new();
         }
@@ -285,7 +285,7 @@ public class UiTextStore
         var prompt =
             $"These are the fixed interface texts of a media server plugin, in English. Write them in {LanguageName(lang)}, "
             + "as short, natural interface wording that a native speaker would expect on a TV app's detail page "
-            + "(headings for mood, heads-up, awards and trivia; quickTake, the default heading of a short critics' summary; "
+            + "(headings for mood, heads-up, awards and trivia; quickTake, the default heading of a short critics' summary; consensus, a heading meaning a critics' consensus; "
             + "more, a link that expands a text; aiSummary, a small note that a text was written by AI; source, as in "
             + "\"Source: Wikipedia\"; and parts of a line about whether a TV series comes back). "
             + "Keep every placeholder exactly as it is: {0} is a season number, a date or a year; in seasonsConfirmed and "

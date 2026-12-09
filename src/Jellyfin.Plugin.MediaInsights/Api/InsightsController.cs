@@ -168,6 +168,17 @@ public class InsightsController : ControllerBase
             answer.ConsensusShort = null;
         }
 
+        if (answer.Ui is { } ui)
+        {
+            var heading = cfg.ConsensusHeading?.Trim();
+            if (!string.IsNullOrEmpty(heading) && !string.Equals(heading, "Consensus", StringComparison.Ordinal))
+            {
+                ui.QuickTake = heading; // the admin's own wording, as written
+            }
+
+            ui.HeadlineFormat = cfg.HeadlineFormat == "prefix" ? "prefix" : "replace";
+        }
+
         if (!string.IsNullOrEmpty(answer.Awards))
         {
             answer.AwardsPlacement = cfg.AwardsPlacement == "trivia" ? "trivia" : "line";

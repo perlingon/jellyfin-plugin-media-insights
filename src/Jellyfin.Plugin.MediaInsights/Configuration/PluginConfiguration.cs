@@ -110,6 +110,15 @@ public class PluginConfiguration : BasePluginConfiguration
     /// </summary>
     public bool WriteConsensus { get; set; } = true;
 
+    /// <summary>
+    /// Heading above the consensus. The default "Consensus" is shown in each language's own
+    /// word; any other text is shown as written. Empty means the default.
+    /// </summary>
+    public string ConsensusHeading { get; set; } = "Consensus";
+
+    /// <summary>"replace": a headline replaces the heading; "prefix": "Consensus – A cult classic".</summary>
+    public string HeadlineFormat { get; set; } = "replace";
+
     /// <summary>Serve the mood line; written either way (see <see cref="WriteConsensus"/>).</summary>
     public bool WriteMood { get; set; } = true;
 

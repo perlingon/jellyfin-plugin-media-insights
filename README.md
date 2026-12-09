@@ -94,8 +94,9 @@ show's insights are returned. `404` when there are none yet.
 
 `moodLabel`, `headsupLabel`, `awardsLabel` and `triviaLabel` are fixed headings in the language
 of the texts (see "Fixed wording" below; English when a language has none yet). `uiText` has
-small interface words in the same language: `quickTake` (default heading when there is no tag),
-`more`, `aiSummary` and `source`. Before 1.4.0.3
+small interface words in the same language: `quickTake` (the consensus heading from the
+settings, "Consensus" by default), `headlineFormat` (`replace`: a headline replaces the heading;
+`prefix`: "Consensus – A cult classic"), `more`, `aiSummary` and `source`. Before 1.4.0.3
 `consensusLabel` was called `label`.
 
 `skip` is `"negative"` (critics disliked it: no consensus, tag, mood,

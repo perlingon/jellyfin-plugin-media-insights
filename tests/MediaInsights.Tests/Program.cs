@@ -202,7 +202,8 @@ var legacy = System.Text.Json.JsonSerializer.Deserialize<Insights>("{\"label\":\
 var ljson = System.Text.Json.JsonSerializer.Serialize(legacy.Localized("sv"));
 Check(legacy.Label == "A cult classic" && ljson.Contains("\"consensusLabel\":\"A cult classic\"") && !ljson.Contains("\"label\"") && ljson.Contains("\"moodLabel\":\"Stämning\"") == false && ljson.Contains("\"moodLabel\":\"Mood\""), "old label field read, served as consensusLabel");
 Check(plSv.MoodLabel == "Stämning" && plSv.HeadsUpLabel == "Bra att veta" && plSv.AwardsLabel == "Priser" && plSv.TriviaLabel == "Trivia" && pl.Localized("de").TriviaLabel == "Trivia" && plDe.MoodLabel == "Mood", "field labels follow the texts' language");
-Check(plSv.Ui?.More == "Mer" && plSv.Ui.QuickTake == "The quick take" && plDe.Ui?.More == "More" && JsonSerializer.Serialize(plSv).Contains("\"uiText\":{"), "web UI words follow the texts' language");
+Check(plSv.Ui?.More == "Mer" && plSv.Ui.QuickTake == "Consensus" && plDe.Ui?.More == "More" && JsonSerializer.Serialize(plSv).Contains("\"uiText\":{"), "web UI words follow the texts' language");
+Check(plDe.Ui?.QuickTake == "Consensus" && plDe.Ui.HeadlineFormat == "replace", "consensus heading defaults to Consensus");
 var plNfo = Path.Combine(Path.GetTempPath(), "mi-pl.nfo");
 File.WriteAllText(plNfo, "<?xml version=\"1.0\"?>\n<movie>\n  <title>X</title>\n</movie>\n");
 InsightsStore.WriteNfo(plNfo, pl);

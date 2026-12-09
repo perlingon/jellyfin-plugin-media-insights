@@ -419,7 +419,7 @@ public class Insights
         copy.HeadsUpLabel = labels.HeadsUp;
         copy.AwardsLabel = labels.Awards;
         copy.TriviaLabel = labels.Trivia;
-        copy.Ui = new InsightsUiText { QuickTake = labels.QuickTake, More = labels.More, AiSummary = labels.AiSummary, Source = labels.Source };
+        copy.Ui = new InsightsUiText { QuickTake = string.IsNullOrWhiteSpace(labels.Consensus) ? labels.QuickTake : labels.Consensus, More = labels.More, AiSummary = labels.AiSummary, Source = labels.Source };
         copy.OriginalLanguages = null;
         copy.OriginalTitle = null;
         copy.AkaTitle = TitleIn(wanted);
@@ -509,9 +509,16 @@ public class InsightsText
 /// <summary>Small interface words for apps that show the texts, in the answer's language.</summary>
 public class InsightsUiText
 {
-    /// <summary>Default heading when the title has no tag ("The quick take").</summary>
+    /// <summary>The consensus heading from the settings ("Consensus" by default, translated).</summary>
     [JsonPropertyName("quickTake")]
     public string QuickTake { get; set; } = string.Empty;
+
+    /// <summary>
+    /// How a consensus headline uses the heading: "replace" (the headline is the heading) or
+    /// "prefix" ("Consensus – A cult classic").
+    /// </summary>
+    [JsonPropertyName("headlineFormat")]
+    public string HeadlineFormat { get; set; } = "replace";
 
     /// <summary>Link that shows the long consensus ("More").</summary>
     [JsonPropertyName("more")]

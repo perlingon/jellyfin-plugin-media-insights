@@ -64,7 +64,8 @@
     function uiText(data) {
         var u = data.uiText || {};
         return {
-            take: u.quickTake || 'The quick take',
+            take: u.quickTake || 'Consensus',
+            prefix: u.headlineFormat === 'prefix',
             trivia: data.triviaLabel || 'Trivia',
             more: u.more || 'More',
             heads: (data.headsupLabel || 'Heads-up') + ':',
@@ -86,10 +87,10 @@
         var insights = [];
         var labels = [].concat(data.labels || [], (data.consensusLabel || data.label) ? String(data.consensusLabel || data.label).split(',') : [])
             .map(function (l) { return String(l).trim(); }).filter(Boolean);
-        // A tag such as "A cult classic" replaces "The quick take" as the heading.
+        // A headline such as "A cult classic" replaces the heading, or follows it ("Consensus – A cult classic").
         if (!on('consensus')) labels = [];
         var heading = labels.length
-            ? '<h2 class="sectionTitle mi-labelTitle">' + labels.map(function (l) { return esc(l.charAt(0).toUpperCase() + l.slice(1)); }).join(' \u00b7 ') + '</h2>'
+            ? '<h2 class="sectionTitle mi-labelTitle">' + (T.prefix ? esc(T.take) + ' \u2013 ' : '') + labels.map(function (l) { return esc(l.charAt(0).toUpperCase() + l.slice(1)); }).join(' \u00b7 ') + '</h2>'
             : '<h2 class="sectionTitle">' + esc(T.take) + '</h2>';
         if (data.mood && on('mood')) insights.push('<p class="mi-line tagline">' + esc(data.mood.charAt(0).toUpperCase() + data.mood.slice(1)) + '</p>');
         if (!on('consensus')) {
