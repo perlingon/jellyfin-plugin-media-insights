@@ -170,14 +170,19 @@ public class InsightsController : ControllerBase
 
         if (answer.Ui is { } ui)
         {
-            var heading = cfg.ConsensusHeading?.Trim();
-            if (!string.IsNullOrEmpty(heading) && !string.Equals(heading, "Consensus", StringComparison.Ordinal))
+            if (Configuration.PluginConfiguration.OwnTitle(cfg.ConsensusHeading, "Consensus") is { } heading)
             {
                 ui.QuickTake = heading; // the admin's own wording, as written
             }
 
             ui.HeadlineFormat = cfg.HeadlineFormat == "prefix" ? "prefix" : "replace";
         }
+
+        // Own titles are shown as written in every language; empty keeps the translated default.
+        answer.MoodLabel = Configuration.PluginConfiguration.OwnTitle(cfg.MoodTitle, "Mood") ?? answer.MoodLabel;
+        answer.HeadsUpLabel = Configuration.PluginConfiguration.OwnTitle(cfg.HeadsUpTitle, "Heads-up") ?? answer.HeadsUpLabel;
+        answer.TriviaLabel = Configuration.PluginConfiguration.OwnTitle(cfg.TriviaTitle, "Trivia") ?? answer.TriviaLabel;
+        answer.AwardsLabel = Configuration.PluginConfiguration.OwnTitle(cfg.AwardsTitle, "Awards") ?? answer.AwardsLabel;
 
         if (!string.IsNullOrEmpty(answer.Awards))
         {

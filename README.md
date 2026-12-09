@@ -474,7 +474,7 @@ renewals, then what the web UI shows. Settings that only matter under another on
 are hidden until it is on. Under each task header the page shows when the task
 runs, with a link to change that under Dashboard > Scheduled Tasks.
 
-Under **Write insights for**, each insight type (consensus, mood line, heads-up,
+Under **Generate insights for**, each insight type (consensus, mood line, heads-up,
 trivia, awards, plot summaries) has its own switch, all on by default. Turning off
 the consensus, mood line or heads-up only hides it from the API and the web UI: it is
 still written in the same Claude call (and kept in the .nfo), so turning it back on
@@ -484,7 +484,10 @@ Consensus headlines can be turned off one by one; the stored texts keep them, so
 turning one back on brings it back. With **Add the headline as a tag** on
 (off by default), each title with a headline gets its ID among its tags
 and a `<tag>` in the .nfo, so collection plugins can build on it; the plugin only
-ever removes a tag it added itself (kept in `headline-tags.json`). **Max trivia items per title** (default 3) caps the
+ever removes a tag it added itself (kept in `headline-tags.json`). Each type's **Advanced settings** has an optional title (for the consensus and trivia, the
+section title): left empty, the default is shown in each language's own word; your own text is
+shown as written in every language. The web UI switches read **Hide from the Jellyfin web UI**
+(off by default). **Max trivia items per title** (default 3) caps the
 trivia; lowering it applies at once, raising it to titles written afterwards.
 
 Some values are fixed rather than settings: little-known titles are retried after

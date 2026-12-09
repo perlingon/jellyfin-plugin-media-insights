@@ -114,7 +114,26 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Heading above the consensus. The default "Consensus" is shown in each language's own
     /// word; any other text is shown as written. Empty means the default.
     /// </summary>
-    public string ConsensusHeading { get; set; } = "Consensus";
+    public string ConsensusHeading { get; set; } = string.Empty;
+
+    /// <summary>Own title for the mood line (apps); empty = "Mood", translated.</summary>
+    public string MoodTitle { get; set; } = string.Empty;
+
+    /// <summary>Own title before the heads-up; empty = "Heads-up", translated.</summary>
+    public string HeadsUpTitle { get; set; } = string.Empty;
+
+    /// <summary>Own title above the trivia; empty = "Trivia", translated.</summary>
+    public string TriviaTitle { get; set; } = string.Empty;
+
+    /// <summary>Own title before the awards line; empty = "Awards", translated.</summary>
+    public string AwardsTitle { get; set; } = string.Empty;
+
+    /// <summary>An own title as written, or null for the translated default.</summary>
+    public static string? OwnTitle(string? value, string english)
+    {
+        var v = value?.Trim();
+        return string.IsNullOrEmpty(v) || string.Equals(v, english, StringComparison.Ordinal) ? null : v;
+    }
 
     /// <summary>"replace": a headline replaces the heading; "prefix": "Consensus – A cult classic".</summary>
     public string HeadlineFormat { get; set; } = "replace";
