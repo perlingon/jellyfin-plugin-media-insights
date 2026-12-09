@@ -24,7 +24,6 @@
         #MediaInsightsPage .mi-advanced { margin: .8em 0 0; }
         #MediaInsightsPage .mi-sep { border: 0; border-top: 1px solid rgba(128,128,128,.3); margin: .8em 0; }
         #MediaInsightsPage .mi-radios.mi-inList { margin: .6em 0 1em; }
-        #MediaInsightsPage .mi-web { margin: 1.4em 0 1.2em; }
         #MediaInsightsPage .mi-sub > .mi-reset { float: right; }
         #MediaInsightsPage details > .mi-reset { float: right; margin-top: -3.4em; }
         #MediaInsightsPage details > .mi-reset + .mi-resetNote { margin: 0 0 1em; }
@@ -148,7 +147,6 @@
                 </div>
 
                 <div class="checkboxListLabel mi-listLabel mi-typesLabel">What to write</div>
-                <div id="MediaInsightsFtMissing" class="fieldDescription" style="display:none;color:#ff9800;">The web UI options need the <a is="emby-linkbutton" class="button-link" href="https://github.com/IAmParadox27/jellyfin-plugin-file-transformation" target="_blank">File Transformation</a> plugin, which is not installed or not loaded. Install it from the plugin catalog and restart Jellyfin.</div>
                 <div class="checkboxContainer checkboxContainer-withDescription mi-insight">
                     <label class="emby-checkbox-label"><input id="WriteConsensus" type="checkbox" is="emby-checkbox" /><span>Consensus</span></label>
                     <div class="fieldDescription checkboxFieldDescription">A short critics' consensus, with a longer version behind "More", and a headline when one clearly fits.</div>
@@ -207,7 +205,6 @@
                         </div>
                         </div>
                     </details>
-                    <div class="toggleContainer mi-web"><label><input id="WebShowConsensus" data-invert type="checkbox" is="emby-toggle" /><span>Hide from the Jellyfin web UI</span></label></div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription mi-insight">
                     <label class="emby-checkbox-label"><input id="WriteMood" type="checkbox" is="emby-checkbox" /><span>Mood line</span></label>
@@ -222,7 +219,6 @@
                             <div class="fieldDescription">Apps can show it with the mood line; the web UI shows the line without a title. Leave empty for "Mood", translated into each language; your own text is shown as written in every language.</div>
                         </div>
                     </details>
-                    <div class="toggleContainer mi-web"><label><input id="WebShowMood" data-invert type="checkbox" is="emby-toggle" /><span>Hide from the Jellyfin web UI</span></label></div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription mi-insight">
                     <label class="emby-checkbox-label"><input id="WriteHeadsUp" type="checkbox" is="emby-checkbox" /><span>Heads-up</span></label>
@@ -237,7 +233,6 @@
                             <div class="fieldDescription">Shown before the warning, as in "Heads-up: …". Leave empty for "Heads-up", translated into each language; your own text is shown as written in every language.</div>
                         </div>
                     </details>
-                    <div class="toggleContainer mi-web"><label><input id="WebShowHeadsUp" data-invert type="checkbox" is="emby-toggle" /><span>Hide from the Jellyfin web UI</span></label></div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription mi-insight">
                     <label class="emby-checkbox-label"><input id="FetchWikipediaTrivia" type="checkbox" is="emby-checkbox" /><span>Trivia</span></label>
@@ -262,7 +257,6 @@
                             <div class="fieldDescription">Claude keeps only items that pass the quality bar, so many titles get fewer. Lowering it applies at once; raising it applies to titles written after the change. Default 3.</div>
                         </div>
                     </details>
-                    <div class="toggleContainer mi-web"><label><input id="WebShowTrivia" data-invert type="checkbox" is="emby-toggle" /><span>Hide from the Jellyfin web UI</span></label></div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription mi-insight">
                     <label class="emby-checkbox-label"><input id="FetchWikidataAwards" type="checkbox" is="emby-checkbox" /><span>Awards</span></label>
@@ -285,7 +279,6 @@
                             <div class="fieldDescription">In the web UI, and sent to apps through the API as a hint (<code>awardsPlacement</code>); the awards stay in their own field, so apps decide.</div>
                         </div>
                     </details>
-                    <div class="toggleContainer mi-web"><label><input id="WebShowAwards" data-invert type="checkbox" is="emby-toggle" /><span>Hide from the Jellyfin web UI</span></label></div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription mi-insight">
                     <label class="emby-checkbox-label"><input id="FetchPlots" type="checkbox" is="emby-checkbox" /><span>Plot summaries</span></label>
@@ -345,7 +338,6 @@
                         <label class="emby-checkbox-label"><input id="RevivalWatch" type="checkbox" is="emby-checkbox" /><span>Watch ended shows for revivals</span></label>
                         <div class="fieldDescription checkboxFieldDescription">Daily, TMDb changes to ended shows. Weekly, new TMDb entries with the same title, and one news search for announced revivals. <span class="mi-needs">Needs the TMDb key under API keys.</span></div>
                     </div>
-                    <div class="toggleContainer mi-web"><label><input id="WebShowRenewal" data-invert type="checkbox" is="emby-toggle" /><span>Hide the renewal line from the Jellyfin web UI</span></label></div>
                 </div>
 
                 <div class="mi-parent">
@@ -375,17 +367,31 @@
                     </div>
                 </div>
 
-                <details class="mi-box">
-                    <summary>Use in other apps (API)</summary>
-                    <p class="fieldDescription">The insights are served by the API, so any Jellyfin client can read them for a film or show. Episodes and seasons return their show. The request needs a signed-in user's token or an API key (Dashboard &gt; API Keys), and users only get titles they have access to.</p>
-                    <pre style="white-space:pre-wrap;font-size:.85em;opacity:.85;">GET /MediaInsights/Items/{itemId}
-Authorization: MediaBrowser Token="&lt;token&gt;"
+                <div class="mi-parent">
+                <div class="checkboxListLabel mi-listLabel">Where insights are shown</div>
+                </div>
+                <div class="mi-sub">
+                    <div class="checkboxListLabel mi-listLabel">Jellyfin web UI</div>
+                    <div id="MediaInsightsFtMissing" class="fieldDescription" style="display:none;color:#ff9800;">Showing insights in the web UI needs the <a is="emby-linkbutton" class="button-link" href="https://github.com/IAmParadox27/jellyfin-plugin-file-transformation" target="_blank">File Transformation</a> plugin, which is not installed or not loaded. Install it from the plugin catalog and restart Jellyfin.</div>
+                    <div class="checkboxList paperList checkboxList-paperList mi-list mi-webList">
+                        <label id="WebRowRenewal"><input id="WebShowRenewal" type="checkbox" is="emby-checkbox" /><span>Renewal status for shows</span></label>
+                        <label id="WebRowConsensus"><input id="WebShowConsensus" type="checkbox" is="emby-checkbox" /><span>Consensus summary</span></label>
+                        <label id="WebRowTrivia"><input id="WebShowTrivia" type="checkbox" is="emby-checkbox" /><span>Trivia</span></label>
+                    </div>
+                    <div class="fieldDescription">On film and show detail pages. The consensus summary includes the mood line, heads-up and awards (awards go with the trivia when they are the last trivia item). Reload the web page after saving.</div>
+                    <div class="checkboxListLabel mi-listLabel" style="margin-top:1.8em">Other apps (API)</div>
+                    <details class="mi-box">
+                        <summary>How apps read the insights</summary>
+                        <p class="fieldDescription">The insights are served by the API, so any Jellyfin client can read them for a film or show. Episodes and seasons return their show. The request needs a signed-in user's token or an API key (Dashboard &gt; API Keys), and users only get titles they have access to.</p>
+                        <pre style="white-space:pre-wrap;font-size:.85em;opacity:.85;">GET /MediaInsights/Items/{itemId}
+    Authorization: MediaBrowser Token="&lt;token&gt;"
 
-curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
-  https://your-server/MediaInsights/Items/{itemId}</pre>
-                    <p class="fieldDescription">The JSON has title, akaTitle, year, tagline, consensusLabel, headlineId, consensus, consensusShort, plotShort, plotLong, mood, headsup, awards, trivia (a list), triviaSource (the Wikipedia article, to credit under CC BY-SA), renewal (shows), language, model and generated. A 404 means nothing has been written for that title yet.</p>
-                    <p class="fieldDescription">Language: the one the app asks for (<code>?language=sv</code>), else the one the browser or app sends, else the library's metadata language, else English.</p>
-                </details>
+    curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
+      https://your-server/MediaInsights/Items/{itemId}</pre>
+                        <p class="fieldDescription">The JSON has title, akaTitle, year, tagline, consensusLabel, headlineId, consensus, consensusShort, plotShort, plotLong, mood, headsup, awards, trivia (a list), triviaSource (the Wikipedia article, to credit under CC BY-SA), renewal (shows), language, model and generated. A 404 means nothing has been written for that title yet.</p>
+                        <p class="fieldDescription">Language: the one the app asks for (<code>?language=sv</code>), else the one the browser or app sends, else the library's metadata language, else English.</p>
+                    </details>
+                </div>
 
                 <div style="margin-top:2em">
                     <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>Save</span></button>
@@ -903,19 +909,18 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
             var text = ['ApiKey', 'Model', 'Effort', 'Languages', 'TmdbApiKey', 'OmdbApiKey', 'OverviewMode', 'AwardsPlacement', 'ConsensusHeading', 'MoodTitle', 'HeadsUpTitle', 'TriviaTitle', 'AwardsTitle', 'PriceOverrides'];
             var numbers = ['HideNotConfirmedMonths', 'RenewalWebChecksPerRun', 'RenewalMaxSearches', 'MonthlyCostCapUsd', 'TitlesPerRun', 'HiddenGemMaxTmdbVotes', 'TriviaMaxWords', 'TriviaMaxItems'];
             var checks = ['UseTranslations', 'EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'WriteConsensus', 'WriteMood', 'WriteHeadsUp', 'TranslateUi', 'UseBatchApi', 'FetchPlots', 'EnableRenewalCheck', 'RevivalWatch', 'WriteSeriesStatus', 'CheckNewSeries', 'WriteNewTitles',
-                'HeadlineAsTag', 'WebShowConsensus', 'WebShowMood', 'WebShowHeadsUp', 'WebShowTrivia', 'WebShowAwards', 'WebShowRenewal'];
+                'HeadlineAsTag', 'WebShowConsensus', 'WebShowTrivia', 'WebShowRenewal'];
             var page = document.querySelector('#MediaInsightsPage');
 
             page.addEventListener('pageshow', function () {
                 Dashboard.showLoadingMsg();
                 ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                     text.concat(numbers).forEach(function (k) { page.querySelector('#' + k).value = config[k] == null ? '' : config[k]; });
-                    // data-invert: the switch says "Hide", the setting stores "show".
-                    checks.forEach(function (k) { var el = page.querySelector('#' + k); el.checked = el.hasAttribute('data-invert') ? !config[k] : config[k]; });
+                    checks.forEach(function (k) { page.querySelector('#' + k).checked = config[k]; });
                     if (config.ConsensusHeading === 'Consensus') page.querySelector('#ConsensusHeading').value = '';
-                    // Before 1.14 one switch turned the whole web UI part off; show that as every part off.
+                    // Before 1.14 one switch turned the whole web UI part off; show that as nothing shown.
                     if (config.ShowInWebUi === false && ['WebShowConsensus', 'WebShowMood', 'WebShowHeadsUp', 'WebShowTrivia', 'WebShowAwards', 'WebShowRenewal'].every(function (k) { return config[k] !== false; })) {
-                        page.querySelectorAll('.mi-web input').forEach(function (box) { box.checked = true; });
+                        page.querySelectorAll('.mi-webList input').forEach(function (box) { box.checked = false; });
                     }
                     if (config.UseTranslations === null || config.UseTranslations === undefined) {
                         // Saved before the switch existed: on when anything was being translated.
@@ -958,7 +963,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     fetch(ApiClient.getUrl('MediaInsights/web/config'), { headers: { Authorization: 'MediaBrowser Token="' + ApiClient.accessToken() + '"' } })
                         .then(function (r) { return r.json(); })
                         .then(function (s) {
-                            page.querySelectorAll('.mi-web input').forEach(function (box) { box.disabled = !s.fileTransformation; });
+                            page.querySelectorAll('.mi-webList input').forEach(function (box) { box.disabled = !s.fileTransformation; });
                             page.querySelector('#MediaInsightsFtMissing').style.display = s.fileTransformation ? 'none' : 'block';
                         })
                         .catch(function () { });
@@ -981,6 +986,11 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                 page.querySelector('#HeadlineFormatBox').style.display = anyHeadline ? '' : 'none';
                 page.querySelector('#HeadlineAsTagBox').style.display = anyHeadline ? '' : 'none';
                 page.querySelector('#HeadlineSep').style.display = anyHeadline ? '' : 'none';
+                // Web UI rows only for what is written.
+                var awardsInTrivia = page.querySelector('#AwardsPlacement').value === 'trivia';
+                page.querySelector('#WebRowRenewal').style.display = on('EnableRenewalCheck') ? '' : 'none';
+                page.querySelector('#WebRowConsensus').style.display = on('WriteConsensus') || on('WriteMood') || on('WriteHeadsUp') || (on('FetchWikidataAwards') && !awardsInTrivia) ? '' : 'none';
+                page.querySelector('#WebRowTrivia').style.display = on('FetchWikipediaTrivia') || (on('FetchWikidataAwards') && awardsInTrivia) ? '' : 'none';
                 page.querySelectorAll('.mi-sub').forEach(function (box) {
                     var show = true, v;
                     if ((v = box.getAttribute('data-show-if'))) show = show && v.split('|').some(on);
@@ -1157,10 +1167,14 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                 ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                     text.forEach(function (k) { config[k] = page.querySelector('#' + k).value; });
                     numbers.forEach(function (k) { config[k] = parseFloat(page.querySelector('#' + k).value); });
-                    checks.forEach(function (k) { var el = page.querySelector('#' + k); config[k] = el.hasAttribute('data-invert') ? !el.checked : el.checked; });
+                    checks.forEach(function (k) { config[k] = page.querySelector('#' + k).checked; });
                     // The script is added to the web UI while any part is shown there.
-                    var webParts = { WebShowConsensus: 'WriteConsensus', WebShowMood: 'WriteMood', WebShowHeadsUp: 'WriteHeadsUp', WebShowTrivia: 'FetchWikipediaTrivia', WebShowAwards: 'FetchWikidataAwards', WebShowRenewal: 'EnableRenewalCheck' };
-                    config.ShowInWebUi = Object.keys(webParts).some(function (k) { return config[k] && config[webParts[k]]; });
+                    // The web UI list has three rows; the mood line and heads-up go with the consensus
+                    // summary, awards with the trivia when they are the last trivia item.
+                    config.WebShowMood = config.WebShowHeadsUp = config.WebShowConsensus;
+                    config.WebShowAwards = config.AwardsPlacement === 'trivia' ? config.WebShowTrivia : config.WebShowConsensus;
+                    var webParts = { WebShowConsensus: ['WriteConsensus', 'WriteMood', 'WriteHeadsUp', 'FetchWikidataAwards'], WebShowTrivia: ['FetchWikipediaTrivia', 'FetchWikidataAwards'], WebShowRenewal: ['EnableRenewalCheck'] };
+                    config.ShowInWebUi = Object.keys(webParts).some(function (k) { return config[k] && webParts[k].some(function (p) { return config[p]; }); });
                     var format = page.querySelector('[name="HeadlineFormat"]:checked');
                     config.HeadlineFormat = format ? format.value : 'replace';
                     var mode = page.querySelector('#TitleMode').value;
