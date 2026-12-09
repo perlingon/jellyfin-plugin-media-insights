@@ -440,9 +440,20 @@ grep -o '"used":[0-9]*,"decidedAt":[0-9]*' searches.jsonl | sort | uniq -c
 Prices come from [`prices.json`](prices.json) in this repository, which the plugin
 fetches about once a day; the copy built into each version is the fallback. Prices
 are looked up by the model id Claude reports. A model without a price shows as
-"price unknown" and is left out of the totals rather than guessed; add it under
-**Own prices** in the settings, in the same format. `prices.json` only ever gets new
-fields, so older plugin versions keep reading it.
+"price unknown" and is left out of the totals rather than guessed. `prices.json` only
+ever gets new fields, so older plugin versions keep reading it.
+
+To price a model the plugin doesn't know yet, put your own prices in the plugin's XML
+config (`plugins/configurations/Jellyfin.Plugin.MediaInsights.xml` in Jellyfin's data
+folder), in the `prices.json` format, US dollars per million tokens. Stop Jellyfin
+first, or it may write the file back over your edit:
+
+```xml
+<PriceOverrides>{"models": {"claude-example-model": {"input": 2, "output": 10}}}</PriceOverrides>
+```
+
+Your prices go on top of the others, and the Costs section on the Overview tab says
+when they are in use. Invalid JSON is ignored.
 
 **Monthly cost cap** (US$10 by default, 0 turns it off) stops scheduled runs once this month's
 estimate reaches the cap. A run can go over by the call that crosses it, and calls
