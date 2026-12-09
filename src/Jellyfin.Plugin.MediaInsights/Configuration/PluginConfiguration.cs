@@ -103,6 +103,28 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Also write the texts into the title's .nfo file (kept when Jellyfin rewrites it). Off by default: it writes into the media folders.</summary>
     public bool WriteToNfo { get; set; }
 
+    /// <summary>
+    /// Serve the consensus (short and long) and its headline. Off still writes them in the same
+    /// Claude call, so turning it back on brings them back at once; they are only hidden from the
+    /// API and the web UI (the .nfo keeps everything, as the plugin's backup).
+    /// </summary>
+    public bool WriteConsensus { get; set; } = true;
+
+    /// <summary>
+    /// Heading above the consensus. The default "Consensus" is shown in each language's own
+    /// word; any other text is shown as written. Empty means the default.
+    /// </summary>
+    public string ConsensusHeading { get; set; } = "Consensus";
+
+    /// <summary>"replace": a headline replaces the heading; "prefix": "Consensus – A cult classic".</summary>
+    public string HeadlineFormat { get; set; } = "replace";
+
+    /// <summary>Serve the mood line; written either way (see <see cref="WriteConsensus"/>).</summary>
+    public bool WriteMood { get; set; } = true;
+
+    /// <summary>Serve the heads-up; written either way (see <see cref="WriteConsensus"/>).</summary>
+    public bool WriteHeadsUp { get; set; } = true;
+
     /// <summary>Draw trivia from the title's English Wikipedia article.</summary>
     public bool FetchWikipediaTrivia { get; set; } = true;
 
@@ -183,6 +205,11 @@ public class PluginConfiguration : BasePluginConfiguration
             return true;
         }
 
+        if (!WriteConsensus)
+        {
+            return false;
+        }
+
         var name = Generation.Insights.CurrentLabel(label);
         var id = Generation.Insights.HeadlineId(label);
         return !DisabledTags.Split(',').Select(t => t.Trim()).Any(t =>
@@ -204,12 +231,24 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Web UI: show the awards line.</summary>
     public bool WebShowAwards { get; set; } = true;
 
+    /// <summary>Web UI: show the consensus (and its headline).</summary>
+    public bool WebShowConsensus { get; set; } = true;
+
+    /// <summary>Web UI: where awards show: "line" (own line after the heads-up) or "trivia" (last trivia item).</summary>
+    public string AwardsPlacement { get; set; } = "line";
+
     /// <summary>Web UI: show the renewal line on show pages.</summary>
     public bool WebShowRenewal { get; set; } = true;
 
     public int TriviaCandidates { get; set; } = 40;
 
     public int TriviaMaxWords { get; set; } = 40;
+
+    /// <summary>Most trivia items kept per title (1-10). Fewer pass the quality bar on many titles.</summary>
+    public int TriviaMaxItems { get; set; } = 3;
+
+    /// <summary><see cref="TriviaMaxItems"/> kept within 1-10.</summary>
+    public int TriviaLimit() => Math.Clamp(TriviaMaxItems, 1, 10);
 
     public int TriviaMaxSourceWords { get; set; } = 150;
 

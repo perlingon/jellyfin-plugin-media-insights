@@ -661,6 +661,7 @@ public class ClaudeWriter
                 ["director_also_acts"] = t.DirectorAlsoActs,
                 ["prominent_person"] = t.ProminentPerson,
             }).ToList(),
+            ["max_trivia"] = cfg.TriviaLimit(),
             ["wikidata_awards"] = awards is null
                 ? "not available"
                 : awards.Select(a => new Dictionary<string, string?>

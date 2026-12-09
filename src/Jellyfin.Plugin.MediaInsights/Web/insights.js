@@ -64,10 +64,12 @@
     function uiText(data) {
         var u = data.uiText || {};
         return {
-            take: u.quickTake || 'The quick take',
+            take: u.quickTake || 'Consensus',
+            prefix: u.headlineFormat === 'prefix',
             trivia: data.triviaLabel || 'Trivia',
             more: u.more || 'More',
             heads: (data.headsupLabel || 'Heads-up') + ':',
+            awards: (data.awardsLabel || 'Awards') + ':',
             ai: u.aiSummary || 'AI summary',
             source: u.source || 'Source'
         };
@@ -78,18 +80,22 @@
     }
 
     // parts: which parts the settings show (missing from an older plugin answer: all).
-    function render(data, parts) {
+    // awardsIn: "line" (own line after the heads-up) or "trivia" (last trivia item; older plugins).
+    function render(data, parts, awardsIn) {
         var on = function (k) { return !parts || parts[k] !== false; };
         var T = uiText(data);
         var insights = [];
         var labels = [].concat(data.labels || [], (data.consensusLabel || data.label) ? String(data.consensusLabel || data.label).split(',') : [])
             .map(function (l) { return String(l).trim(); }).filter(Boolean);
-        // A tag such as "A cult classic" replaces "The quick take" as the heading.
+        // A headline such as "A cult classic" replaces the heading, or follows it ("Consensus – A cult classic").
+        if (!on('consensus')) labels = [];
         var heading = labels.length
-            ? '<h2 class="sectionTitle mi-labelTitle">' + labels.map(function (l) { return esc(l.charAt(0).toUpperCase() + l.slice(1)); }).join(' \u00b7 ') + '</h2>'
+            ? '<h2 class="sectionTitle mi-labelTitle">' + (T.prefix ? esc(T.take) + ' \u2013 ' : '') + labels.map(function (l) { return esc(l.charAt(0).toUpperCase() + l.slice(1)); }).join(' \u00b7 ') + '</h2>'
             : '<h2 class="sectionTitle">' + esc(T.take) + '</h2>';
         if (data.mood && on('mood')) insights.push('<p class="mi-line tagline">' + esc(data.mood.charAt(0).toUpperCase() + data.mood.slice(1)) + '</p>');
-        if (data.consensusShort && data.consensus) {
+        if (!on('consensus')) {
+            // turned off in the settings
+        } else if (data.consensusShort && data.consensus) {
             insights.push('<p class="mi-consensus mi-consensusShort">' + esc(data.consensusShort) +
                 ' <button type="button" class="button-link mi-more">' + esc(T.more) + '</button></p>' +
                 '<p class="mi-consensus mi-consensusLong" hidden>' + esc(data.consensus) + '</p>');
@@ -97,9 +103,11 @@
             insights.push('<p class="mi-consensus">' + esc(data.consensus || data.consensusShort) + '</p>');
         }
         if (data.headsup && on('headsup')) insights.push('<p class="mi-line"><b>' + esc(T.heads) + '</b> ' + esc(data.headsup) + '</p>');
+        var awardsLine = awardsIn === 'line';
+        if (data.awards && on('awards') && awardsLine) insights.push('<p class="mi-line mi-awards"><b>' + esc(T.awards) + '</b> ' + esc(data.awards) + '</p>');
 
         var items = (on('trivia') ? data.trivia || [] : []).map(function (t) { return '<li>' + esc(t) + '</li>'; });
-        if (data.awards && on('awards')) items.push('<li class="mi-awards">' + esc(data.awards) + '</li>');
+        if (data.awards && on('awards') && !awardsLine) items.push('<li class="mi-awards">' + esc(data.awards) + '</li>');
         var hasTrivia = items.length > 0;
         var triviaSource = data.triviaSource && data.trivia && data.trivia.length && on('trivia')
             ? esc(T.source) + ': <a href="' + esc(data.triviaSource) + '" target="_blank" rel="noopener">Wikipedia</a> (CC BY-SA)'
@@ -226,7 +234,7 @@
                 .catch(function (e) { log('item', id, String(e)); return null; }));
             p.then(function (data) {
                 if (!data || (data.skip && data.skip !== 'negative' && data.skip !== 'unknown') || itemId() !== id || page.querySelector('.mediaInsights')) return;
-                var html = render(data, cfg.show);
+                var html = render(data, cfg.show, cfg.awardsPlacement || 'trivia');
                 if (!html) return;
                 var block = document.createElement('div');
                 block.className = 'mediaInsights detailSection';

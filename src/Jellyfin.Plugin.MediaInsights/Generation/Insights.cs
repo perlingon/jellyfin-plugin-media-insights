@@ -191,6 +191,14 @@ public class Insights
     [JsonPropertyName("consensusLabel")]
     public string? Label { get; set; }
 
+    /// <summary>
+    /// Where the server's settings place awards: "line" (own line) or "trivia" (last trivia item).
+    /// A hint for apps, set only in API answers when there are awards.
+    /// </summary>
+    [JsonPropertyName("awardsPlacement")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AwardsPlacement { get; set; }
+
     /// <summary>The headline's stable one-word ID (e.g. "Cult"), set only in API answers.</summary>
     [JsonPropertyName("headlineId")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -272,7 +280,7 @@ public class Insights
     [JsonPropertyName("triviaSource")]
     public string? TriviaSource { get; set; }
 
-    /// <summary>0-3 trivia items, at most 40 words each.</summary>
+    /// <summary>A few trivia items (TriviaMaxItems, default 3), at most TriviaMaxWords words each.</summary>
     [JsonPropertyName("trivia")]
     public List<string> Trivia { get; set; } = new();
 
@@ -411,7 +419,7 @@ public class Insights
         copy.HeadsUpLabel = labels.HeadsUp;
         copy.AwardsLabel = labels.Awards;
         copy.TriviaLabel = labels.Trivia;
-        copy.Ui = new InsightsUiText { QuickTake = labels.QuickTake, More = labels.More, AiSummary = labels.AiSummary, Source = labels.Source };
+        copy.Ui = new InsightsUiText { QuickTake = string.IsNullOrWhiteSpace(labels.Consensus) ? labels.QuickTake : labels.Consensus, More = labels.More, AiSummary = labels.AiSummary, Source = labels.Source };
         copy.OriginalLanguages = null;
         copy.OriginalTitle = null;
         copy.AkaTitle = TitleIn(wanted);
@@ -501,9 +509,16 @@ public class InsightsText
 /// <summary>Small interface words for apps that show the texts, in the answer's language.</summary>
 public class InsightsUiText
 {
-    /// <summary>Default heading when the title has no tag ("The quick take").</summary>
+    /// <summary>The consensus heading from the settings ("Consensus" by default, translated).</summary>
     [JsonPropertyName("quickTake")]
     public string QuickTake { get; set; } = string.Empty;
+
+    /// <summary>
+    /// How a consensus headline uses the heading: "replace" (the headline is the heading) or
+    /// "prefix" ("Consensus – A cult classic").
+    /// </summary>
+    [JsonPropertyName("headlineFormat")]
+    public string HeadlineFormat { get; set; } = "replace";
 
     /// <summary>Link that shows the long consensus ("More").</summary>
     [JsonPropertyName("more")]

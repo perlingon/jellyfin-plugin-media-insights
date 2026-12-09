@@ -35,13 +35,14 @@ public class WebController : ControllerBase
         var ft = Web.WebUiInjector.Registered;
         var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
         var show = ft && cfg.ShowInWebUi;
-        // Which parts the detail page shows (the consensus always, when there is one).
+        // Which parts the detail page shows, and where awards go.
         return Content(
             JsonSerializer.Serialize(new
             {
                 showInWebUi = show,
                 fileTransformation = ft,
-                show = new { mood = cfg.WebShowMood, headsup = cfg.WebShowHeadsUp, trivia = cfg.WebShowTrivia, awards = cfg.WebShowAwards, renewal = cfg.WebShowRenewal },
+                show = new { consensus = cfg.WebShowConsensus, mood = cfg.WebShowMood, headsup = cfg.WebShowHeadsUp, trivia = cfg.WebShowTrivia, awards = cfg.WebShowAwards, renewal = cfg.WebShowRenewal },
+                awardsPlacement = cfg.AwardsPlacement == "trivia" ? "trivia" : "line",
             }),
             "application/json");
     }

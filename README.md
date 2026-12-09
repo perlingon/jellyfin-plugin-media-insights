@@ -13,10 +13,11 @@ can show them on their detail pages:
 | `tagline` | in the asked language when TMDb has one, else English (`taglineLanguage` says which) |
 | `consensusLabel` | A consensus headline when it fits: `A modern classic`, `Aged like fine wine`, `A cult classic`, `A mind-bender`, `A hidden gem` (only under 300 TMDb votes by default) or `Cancelled too soon` (shows) |
 | `headlineId` | The headline's stable one-word ID: `Classic`, `Reappraised`, `Cult`, `Mindbender`, `Underseen` or `Cut-short`. Stays the same when a headline's wording changes |
+| `awardsPlacement` | Where the server's settings place awards: `line` (own line) or `trivia` (last trivia item). A hint; `awards` stays its own field. Only when there are awards |
 | `mood` | one line on the headspace it suits ("tense and gripping") |
 | `headsup` | one line when the tone or weight could surprise |
 | `awards` | one line on the awards it won and was nominated for |
-| `trivia` | 0–3 trivia items of at most 40 words |
+| `trivia` | Up to 3 trivia items (setting **Max trivia items per title**), each of at most 40 words |
 
 The texts are written by Claude (Anthropic) from the title's metadata, a web
 search on how critics received it, trivia drawn from the production,
@@ -93,8 +94,9 @@ show's insights are returned. `404` when there are none yet.
 
 `moodLabel`, `headsupLabel`, `awardsLabel` and `triviaLabel` are fixed headings in the language
 of the texts (see "Fixed wording" below; English when a language has none yet). `uiText` has
-small interface words in the same language: `quickTake` (default heading when there is no tag),
-`more`, `aiSummary` and `source`. Before 1.4.0.3
+small interface words in the same language: `quickTake` (the consensus heading from the
+settings, "Consensus" by default), `headlineFormat` (`replace`: a headline replaces the heading;
+`prefix`: "Consensus – A cult classic"), `more`, `aiSummary` and `source`. Before 1.4.0.3
 `consensusLabel` was called `label`.
 
 `skip` is `"negative"` (critics disliked it: no consensus, tag, mood,
@@ -448,13 +450,15 @@ with an unknown price don't count towards it.
 
 ## Jellyfin web UI
 
-With **Show insights on detail pages in the web UI** on (the default), the
-plugin adds a small script to the Jellyfin web client that shows the consensus,
-mood, heads-up, awards and trivia under the overview on film and show pages.
+Each insight type (consensus, mood line, heads-up, trivia, awards) and the
+renewal line has its own **Show in the web UI** switch (on by default). While any
+of them is on, the plugin adds a small script to the Jellyfin web client that
+shows those parts under the overview on film and show pages. Awards show as their
+own line after the heads-up, or as the last trivia item (setting **Where awards show**).
 On show pages (and their seasons and episodes) the renewal status `line` is
 shown after the external links, in the page's language, when there is one.
 This needs the [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation)
-plugin. Without it the setting is greyed out. Reload the web page after
+plugin. Without it the web UI switches are greyed out. Reload the web page after
 changing it.
 
 ## Settings
@@ -470,12 +474,18 @@ renewals, then what the web UI shows. Settings that only matter under another on
 are hidden until it is on. Under each task header the page shows when the task
 runs, with a link to change that under Dashboard > Scheduled Tasks.
 
+Under **Write insights for**, each insight type (consensus, mood line, heads-up,
+trivia, awards, plot summaries) has its own switch, all on by default. Turning off
+the consensus, mood line or heads-up only hides it from the API and the web UI: it is
+still written in the same Claude call (and kept in the .nfo), so turning it back on
+brings it back at once. Trivia, awards and plots are not fetched while off.
+
 Consensus headlines can be turned off one by one; the stored texts keep them, so
-turning one back on brings it back. With **Add the consensus headline as a Jellyfin
-tag** on (off by default), each title with a headline gets its ID as a Jellyfin tag
+turning one back on brings it back. With **Add the headline as a tag** on
+(off by default), each title with a headline gets its ID among its tags
 and a `<tag>` in the .nfo, so collection plugins can build on it; the plugin only
-ever removes a tag it added itself (kept in `headline-tags.json`). The web UI can leave out the mood line, the
-heads-up, trivia, awards and the renewal line.
+ever removes a tag it added itself (kept in `headline-tags.json`). **Max trivia items per title** (default 3) caps the
+trivia; lowering it applies at once, raising it to titles written afterwards.
 
 Some values are fixed rather than settings: little-known titles are retried after
 30 days (the Overview tab has **Retry unknown titles now**), texts from older
