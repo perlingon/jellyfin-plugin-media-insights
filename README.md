@@ -481,8 +481,8 @@ still written in the same Claude call (and kept in the .nfo), so turning it back
 brings it back at once. Trivia, awards and plots are not fetched while off.
 
 Consensus headlines can be turned off one by one; the stored texts keep them, so
-turning one back on brings it back. With **Add the consensus headline as a Jellyfin
-tag** on (off by default), each title with a headline gets its ID as a Jellyfin tag
+turning one back on brings it back. With **Add the headline as a tag** on
+(off by default), each title with a headline gets its ID among its tags
 and a `<tag>` in the .nfo, so collection plugins can build on it; the plugin only
 ever removes a tag it added itself (kept in `headline-tags.json`). **Max trivia items per title** (default 3) caps the
 trivia; lowering it applies at once, raising it to titles written afterwards.
