@@ -197,7 +197,7 @@
                         <label class="radio-label-block"><input type="radio" is="emby-radio" name="HeadlineFormat" value="replace" /><span>Show the headline instead: <i>A cult classic</i></span></label>
                         <label class="radio-label-block"><input type="radio" is="emby-radio" name="HeadlineFormat" value="prefix" /><span>Show the section title, then the headline: <i>Consensus – A cult classic</i></span></label>
                     </div>
-                    <div class="checkboxContainer checkboxContainer-withDescription" style="margin-top:1em">
+                    <div id="HeadlineAsTagBox" class="checkboxContainer checkboxContainer-withDescription" style="margin-top:1em">
                         <label class="emby-checkbox-label"><input id="HeadlineAsTag" type="checkbox" is="emby-checkbox" /><span>Add the consensus headline as a Jellyfin tag</span></label>
                         <div class="fieldDescription checkboxFieldDescription"><p>Adds the headline's one-word ID (shown after each name above, such as Cult) as a Jellyfin tag (also in the .nfo when that is on), so other plugins can build collections from it. The ID stays the same if the wording changes.</p><p>Tags you set yourself are never touched. Applied on the next run.</p></div>
                     </div>
@@ -939,6 +939,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                 // How a headline is shown only matters while at least one headline may be used.
                 var anyHeadline = Array.prototype.some.call(page.querySelectorAll('[data-headline]'), function (c) { return c.checked; });
                 page.querySelector('#HeadlineFormatBox').style.display = anyHeadline ? '' : 'none';
+                page.querySelector('#HeadlineAsTagBox').style.display = anyHeadline ? '' : 'none';
                 page.querySelectorAll('.mi-sub').forEach(function (box) {
                     var show = true, v;
                     if ((v = box.getAttribute('data-show-if'))) show = show && v.split('|').some(on);
