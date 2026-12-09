@@ -21,8 +21,6 @@
         #MediaInsightsPage .mi-typesLabel { margin-top: 2em; }
         #MediaInsightsPage .mi-radios { margin: 1.5em 0 1em; }
         #MediaInsightsPage .mi-radios .radio-label-block { display: flex; align-items: center; gap: .5em; margin: .5em 0; }
-        #MediaInsightsPage .mi-radioNote { display: none; }
-        #MediaInsightsPage .mi-radios.mi-missing .mi-radioNote { display: block; }
         #MediaInsightsPage .mi-web { margin: 1.4em 0 1.2em; }
         #MediaInsightsPage .mi-sub > .mi-reset { float: right; }
         #MediaInsightsPage details > .mi-reset { float: right; margin-top: -3.4em; }
@@ -198,7 +196,6 @@
                         <div id="HeadlineFormatLabel" class="checkboxListLabel mi-listLabel">When a headline fits</div>
                         <label class="radio-label-block"><input type="radio" is="emby-radio" name="HeadlineFormat" value="replace" /><span>Show the headline instead: <i>A cult classic</i></span></label>
                         <label class="radio-label-block"><input type="radio" is="emby-radio" name="HeadlineFormat" value="prefix" /><span>Show the section title, then the headline: <i>Consensus – A cult classic</i></span></label>
-                        <div class="fieldDescription mi-radioNote">Turn on at least one headline above to choose.</div>
                     </div>
                     <div class="checkboxContainer checkboxContainer-withDescription" style="margin-top:1em">
                         <label class="emby-checkbox-label"><input id="HeadlineAsTag" type="checkbox" is="emby-checkbox" /><span>Add the consensus headline as a Jellyfin tag</span></label>
@@ -941,8 +938,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                 });
                 // How a headline is shown only matters while at least one headline may be used.
                 var anyHeadline = Array.prototype.some.call(page.querySelectorAll('[data-headline]'), function (c) { return c.checked; });
-                page.querySelector('#HeadlineFormatBox').classList.toggle('mi-missing', !anyHeadline);
-                page.querySelectorAll('[name="HeadlineFormat"]').forEach(function (r) { r.disabled = !anyHeadline; });
+                page.querySelector('#HeadlineFormatBox').style.display = anyHeadline ? '' : 'none';
                 page.querySelectorAll('.mi-sub').forEach(function (box) {
                     var show = true, v;
                     if ((v = box.getAttribute('data-show-if'))) show = show && v.split('|').some(on);
