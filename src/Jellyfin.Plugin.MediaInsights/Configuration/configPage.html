@@ -156,9 +156,9 @@
                     <details class="mi-box mi-advanced">
                         <summary>Advanced settings</summary>
                         <div class="inputContainer">
-                            <label class="inputLabel inputLabelUnfocused" for="ConsensusHeading">Section title</label>
-                            <input id="ConsensusHeading" type="text" is="emby-input" />
-                            <div class="fieldDescription">The title above the consensus on detail pages. "Consensus" is shown in each language's own word; your own text is shown as written. Default Consensus.</div>
+                            <label class="inputLabel inputLabelUnfocused" for="ConsensusHeading">Section title <span class="mi-optional">(optional)</span></label>
+                            <input id="ConsensusHeading" type="text" is="emby-input" placeholder="Consensus" />
+                            <div class="fieldDescription">The title above the consensus on detail pages. Leave empty for "Consensus", translated into each language; your own text is shown as written in every language.</div>
                         </div>
                         <p class="fieldDescription mi-listIntro">A headline is added when one clearly fits; most titles get none. Turning one off hides it but keeps it stored, so turning it back on restores it.</p>
                         <div class="checkboxListLabel mi-listLabel">More specific headlines that may be used</div>
@@ -205,21 +205,37 @@
                             <div class="fieldDescription checkboxFieldDescription"><p>Adds the headline's one-word ID (shown after each name above, such as Cult) to the title's tags (also in the .nfo when that is on), so other plugins can build collections from it. The ID stays the same if the wording changes.</p><p>Tags you set yourself are never touched. Applied on the next run.</p></div>
                         </div>
                     </details>
-                    <div class="toggleContainer mi-web"><label><input id="WebShowConsensus" type="checkbox" is="emby-toggle" /><span>Show in the web UI</span></label></div>
+                    <div class="toggleContainer mi-web"><label><input id="WebShowConsensus" data-invert type="checkbox" is="emby-toggle" /><span>Hide from the Jellyfin web UI</span></label></div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription mi-insight">
                     <label class="emby-checkbox-label"><input id="WriteMood" type="checkbox" is="emby-checkbox" /><span>Mood line</span></label>
                     <div class="fieldDescription checkboxFieldDescription">One line on the feel of the title, such as "Tense, cold and quietly funny".</div>
                 </div>
                 <div class="mi-sub" data-show-if="WriteMood">
-                    <div class="toggleContainer mi-web"><label><input id="WebShowMood" type="checkbox" is="emby-toggle" /><span>Show in the web UI</span></label></div>
+                    <details class="mi-box mi-advanced">
+                        <summary>Advanced settings</summary>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="MoodTitle">Title <span class="mi-optional">(optional)</span></label>
+                            <input id="MoodTitle" type="text" is="emby-input" placeholder="Mood" />
+                            <div class="fieldDescription">Apps can show it with the mood line; the web UI shows the line without a title. Leave empty for "Mood", translated into each language; your own text is shown as written in every language.</div>
+                        </div>
+                    </details>
+                    <div class="toggleContainer mi-web"><label><input id="WebShowMood" data-invert type="checkbox" is="emby-toggle" /><span>Hide from the Jellyfin web UI</span></label></div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription mi-insight">
                     <label class="emby-checkbox-label"><input id="WriteHeadsUp" type="checkbox" is="emby-checkbox" /><span>Heads-up</span></label>
                     <div class="fieldDescription checkboxFieldDescription">A warning when the tone or content could surprise, such as graphic violence in a film sold as a comedy. Most titles get none.</div>
                 </div>
                 <div class="mi-sub" data-show-if="WriteHeadsUp">
-                    <div class="toggleContainer mi-web"><label><input id="WebShowHeadsUp" type="checkbox" is="emby-toggle" /><span>Show in the web UI</span></label></div>
+                    <details class="mi-box mi-advanced">
+                        <summary>Advanced settings</summary>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="HeadsUpTitle">Title <span class="mi-optional">(optional)</span></label>
+                            <input id="HeadsUpTitle" type="text" is="emby-input" placeholder="Heads-up" />
+                            <div class="fieldDescription">Shown before the warning, as in "Heads-up: …". Leave empty for "Heads-up", translated into each language; your own text is shown as written in every language.</div>
+                        </div>
+                    </details>
+                    <div class="toggleContainer mi-web"><label><input id="WebShowHeadsUp" data-invert type="checkbox" is="emby-toggle" /><span>Hide from the Jellyfin web UI</span></label></div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription mi-insight">
                     <label class="emby-checkbox-label"><input id="FetchWikipediaTrivia" type="checkbox" is="emby-checkbox" /><span>Trivia</span></label>
@@ -228,6 +244,11 @@
                 <div class="mi-sub" data-show-if="FetchWikipediaTrivia">
                     <details class="mi-box mi-advanced">
                         <summary>Advanced settings</summary>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="TriviaTitle">Section title <span class="mi-optional">(optional)</span></label>
+                            <input id="TriviaTitle" type="text" is="emby-input" placeholder="Trivia" />
+                            <div class="fieldDescription">The title above the trivia list. Leave empty for "Trivia", translated into each language; your own text is shown as written in every language.</div>
+                        </div>
                         <div class="inputContainer">
                             <label class="inputLabel inputLabelUnfocused" for="TriviaMaxWords">Max words per trivia item</label>
                             <input id="TriviaMaxWords" type="number" step="1" min="10" is="emby-input" />
@@ -239,7 +260,7 @@
                             <div class="fieldDescription">Claude keeps only items that pass the quality bar, so many titles get fewer. Lowering it applies at once; raising it applies to titles written after the change. Default 3.</div>
                         </div>
                     </details>
-                    <div class="toggleContainer mi-web"><label><input id="WebShowTrivia" type="checkbox" is="emby-toggle" /><span>Show in the web UI</span></label></div>
+                    <div class="toggleContainer mi-web"><label><input id="WebShowTrivia" data-invert type="checkbox" is="emby-toggle" /><span>Hide from the Jellyfin web UI</span></label></div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription mi-insight">
                     <label class="emby-checkbox-label"><input id="FetchWikidataAwards" type="checkbox" is="emby-checkbox" /><span>Awards</span></label>
@@ -248,6 +269,11 @@
                 <div class="mi-sub" data-show-if="FetchWikidataAwards">
                     <details class="mi-box mi-advanced">
                         <summary>Advanced settings</summary>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="AwardsTitle">Title <span class="mi-optional">(optional)</span></label>
+                            <input id="AwardsTitle" type="text" is="emby-input" placeholder="Awards" />
+                            <div class="fieldDescription">Shown before the awards line; not shown when awards are the last trivia item. Leave empty for "Awards", translated into each language; your own text is shown as written in every language.</div>
+                        </div>
                         <div class="selectContainer">
                             <label class="selectLabel" for="AwardsPlacement">Where awards show</label>
                             <select id="AwardsPlacement" is="emby-select">
@@ -257,7 +283,7 @@
                             <div class="fieldDescription">In the web UI, and sent to apps through the API as a hint (<code>awardsPlacement</code>); the awards stay in their own field, so apps decide.</div>
                         </div>
                     </details>
-                    <div class="toggleContainer mi-web"><label><input id="WebShowAwards" type="checkbox" is="emby-toggle" /><span>Show in the web UI</span></label></div>
+                    <div class="toggleContainer mi-web"><label><input id="WebShowAwards" data-invert type="checkbox" is="emby-toggle" /><span>Hide from the Jellyfin web UI</span></label></div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription mi-insight">
                     <label class="emby-checkbox-label"><input id="FetchPlots" type="checkbox" is="emby-checkbox" /><span>Plot summaries</span></label>
@@ -317,7 +343,7 @@
                         <label class="emby-checkbox-label"><input id="RevivalWatch" type="checkbox" is="emby-checkbox" /><span>Watch ended shows for revivals</span></label>
                         <div class="fieldDescription checkboxFieldDescription">Daily, TMDb changes to ended shows. Weekly, new TMDb entries with the same title, and one news search for announced revivals. <span class="mi-needs">Needs the TMDb key under API keys.</span></div>
                     </div>
-                    <div class="toggleContainer mi-web"><label><input id="WebShowRenewal" type="checkbox" is="emby-toggle" /><span>Show the renewal line in the web UI</span></label></div>
+                    <div class="toggleContainer mi-web"><label><input id="WebShowRenewal" data-invert type="checkbox" is="emby-toggle" /><span>Hide the renewal line from the Jellyfin web UI</span></label></div>
                 </div>
 
                 <div class="mi-parent">
@@ -872,7 +898,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
     <script type="text/javascript">
         (function () {
             var pluginId = '6f0c3a1e-8d2b-4b7a-9c55-2e4f1d7a9b31';
-            var text = ['ApiKey', 'Model', 'Effort', 'Languages', 'TmdbApiKey', 'OmdbApiKey', 'OverviewMode', 'AwardsPlacement', 'ConsensusHeading', 'PriceOverrides'];
+            var text = ['ApiKey', 'Model', 'Effort', 'Languages', 'TmdbApiKey', 'OmdbApiKey', 'OverviewMode', 'AwardsPlacement', 'ConsensusHeading', 'MoodTitle', 'HeadsUpTitle', 'TriviaTitle', 'AwardsTitle', 'PriceOverrides'];
             var numbers = ['HideNotConfirmedMonths', 'RenewalWebChecksPerRun', 'RenewalMaxSearches', 'MonthlyCostCapUsd', 'TitlesPerRun', 'HiddenGemMaxTmdbVotes', 'TriviaMaxWords', 'TriviaMaxItems'];
             var checks = ['UseTranslations', 'EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'WriteConsensus', 'WriteMood', 'WriteHeadsUp', 'TranslateUi', 'UseBatchApi', 'FetchPlots', 'EnableRenewalCheck', 'RevivalWatch', 'WriteSeriesStatus', 'CheckNewSeries', 'WriteNewTitles',
                 'HeadlineAsTag', 'WebShowConsensus', 'WebShowMood', 'WebShowHeadsUp', 'WebShowTrivia', 'WebShowAwards', 'WebShowRenewal'];
@@ -881,11 +907,13 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
             page.addEventListener('pageshow', function () {
                 Dashboard.showLoadingMsg();
                 ApiClient.getPluginConfiguration(pluginId).then(function (config) {
-                    text.concat(numbers).forEach(function (k) { page.querySelector('#' + k).value = config[k]; });
-                    checks.forEach(function (k) { page.querySelector('#' + k).checked = config[k]; });
+                    text.concat(numbers).forEach(function (k) { page.querySelector('#' + k).value = config[k] == null ? '' : config[k]; });
+                    // data-invert: the switch says "Hide", the setting stores "show".
+                    checks.forEach(function (k) { var el = page.querySelector('#' + k); el.checked = el.hasAttribute('data-invert') ? !config[k] : config[k]; });
+                    if (config.ConsensusHeading === 'Consensus') page.querySelector('#ConsensusHeading').value = '';
                     // Before 1.14 one switch turned the whole web UI part off; show that as every part off.
-                    if (config.ShowInWebUi === false) {
-                        page.querySelectorAll('.mi-web input').forEach(function (box) { box.checked = false; });
+                    if (config.ShowInWebUi === false && ['WebShowConsensus', 'WebShowMood', 'WebShowHeadsUp', 'WebShowTrivia', 'WebShowAwards', 'WebShowRenewal'].every(function (k) { return config[k] !== false; })) {
+                        page.querySelectorAll('.mi-web input').forEach(function (box) { box.checked = true; });
                     }
                     if (config.UseTranslations === null || config.UseTranslations === undefined) {
                         // Saved before the switch existed: on when anything was being translated.
@@ -1126,7 +1154,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                 ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                     text.forEach(function (k) { config[k] = page.querySelector('#' + k).value; });
                     numbers.forEach(function (k) { config[k] = parseFloat(page.querySelector('#' + k).value); });
-                    checks.forEach(function (k) { config[k] = page.querySelector('#' + k).checked; });
+                    checks.forEach(function (k) { var el = page.querySelector('#' + k); config[k] = el.hasAttribute('data-invert') ? !el.checked : el.checked; });
                     // The script is added to the web UI while any part is shown there.
                     var webParts = { WebShowConsensus: 'WriteConsensus', WebShowMood: 'WriteMood', WebShowHeadsUp: 'WriteHeadsUp', WebShowTrivia: 'FetchWikipediaTrivia', WebShowAwards: 'FetchWikidataAwards', WebShowRenewal: 'EnableRenewalCheck' };
                     config.ShowInWebUi = Object.keys(webParts).some(function (k) { return config[k] && config[webParts[k]]; });

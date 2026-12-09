@@ -204,6 +204,7 @@ Check(legacy.Label == "A cult classic" && ljson.Contains("\"consensusLabel\":\"A
 Check(plSv.MoodLabel == "Stämning" && plSv.HeadsUpLabel == "Bra att veta" && plSv.AwardsLabel == "Priser" && plSv.TriviaLabel == "Trivia" && pl.Localized("de").TriviaLabel == "Trivia" && plDe.MoodLabel == "Mood", "field labels follow the texts' language");
 Check(plSv.Ui?.More == "Mer" && plSv.Ui.QuickTake == "Consensus" && plDe.Ui?.More == "More" && JsonSerializer.Serialize(plSv).Contains("\"uiText\":{"), "web UI words follow the texts' language");
 Check(plDe.Ui?.QuickTake == "Consensus" && plDe.Ui.HeadlineFormat == "replace", "consensus heading defaults to Consensus");
+Check(PluginConfiguration.OwnTitle("", "Trivia") is null && PluginConfiguration.OwnTitle("Trivia", "Trivia") is null && PluginConfiguration.OwnTitle(" Fun facts ", "Trivia") == "Fun facts", "own titles: empty or default keeps the translated title");
 var plNfo = Path.Combine(Path.GetTempPath(), "mi-pl.nfo");
 File.WriteAllText(plNfo, "<?xml version=\"1.0\"?>\n<movie>\n  <title>X</title>\n</movie>\n");
 InsightsStore.WriteNfo(plNfo, pl);
