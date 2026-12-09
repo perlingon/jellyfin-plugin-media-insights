@@ -117,11 +117,6 @@
                         <input id="MonthlyCostCapUsd" type="number" min="0" step="0.5" is="emby-input" />
                         <div class="fieldDescription"><p>Runs stop for the rest of the month once the estimated Claude cost reaches the cap. The call that crosses it can go slightly over.</p><p>0 means no cap. Default 10. The estimates are on the Overview tab.</p></div>
                     </div>
-                    <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="PriceOverrides">Own prices (JSON) <span class="mi-optional">(optional)</span></label>
-                        <textarea id="PriceOverrides" is="emby-textarea" rows="4" style="font-family:monospace" placeholder='{"models": {"claude-example-model": {"input": 2, "output": 10}}}'></textarea>
-                        <div class="fieldDescription">For a model the plugin has no price for yet ("price unknown"). US dollars per million tokens, in the prices.json format. </div>
-                    </div>
                 </details>
 
                 <div class="mi-parent">
@@ -942,7 +937,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
     <script type="text/javascript">
         (function () {
             var pluginId = '6f0c3a1e-8d2b-4b7a-9c55-2e4f1d7a9b31';
-            var text = ['ApiKey', 'Model', 'Effort', 'Languages', 'TmdbApiKey', 'OmdbApiKey', 'OverviewMode', 'AwardsPlacement', 'ConsensusHeading', 'MoodTitle', 'HeadsUpTitle', 'TriviaTitle', 'AwardsTitle', 'PriceOverrides'];
+            var text = ['ApiKey', 'Model', 'Effort', 'Languages', 'TmdbApiKey', 'OmdbApiKey', 'OverviewMode', 'AwardsPlacement', 'ConsensusHeading', 'MoodTitle', 'HeadsUpTitle', 'TriviaTitle', 'AwardsTitle'];
             var numbers = ['HideNotConfirmedMonths', 'RenewalWebChecksPerRun', 'RenewalMaxSearches', 'MonthlyCostCapUsd', 'TitlesPerRun', 'HiddenGemMaxTmdbVotes', 'TriviaMaxWords', 'TriviaMaxItems'];
             var checks = ['UseTranslations', 'EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'WriteConsensus', 'WriteMood', 'WriteHeadsUp', 'TranslateUi', 'UseBatchApi', 'FetchPlots', 'EnableRenewalCheck', 'RevivalWatch', 'WriteSeriesStatus', 'CheckNewSeries', 'WriteNewTitles',
                 'HeadlineAsTag', 'WebShowConsensus', 'WebShowTrivia', 'WebShowRenewal'];
@@ -1154,7 +1149,6 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                 Model: function (v) { return !v ? 'Enter a model, such as claude-sonnet-5-5.' : /^claude-[a-z0-9.\-]+$/.test(v) ? null : 'Model names start with claude-, such as claude-sonnet-5-5.'; },
                 MonthlyCostCapUsd: function (v) { return v === '' ? 'Enter an amount, or 0 for no cap.' : Number(v) >= 0 ? null : 'Enter an amount of 0 or more.'; },
                 OmdbApiKey: function (v) { return v ? null : 'Enter an OMDb key, or turn off plot summaries.'; },
-                PriceOverrides: function (v) { if (!v) return null; try { JSON.parse(v); return null; } catch (e) { return 'This is not valid JSON: ' + e.message; } },
                 TitlesPerRun: wholeNumber(1),
                 HiddenGemMaxTmdbVotes: wholeNumber(0),
                 TriviaMaxWords: wholeNumber(10),
