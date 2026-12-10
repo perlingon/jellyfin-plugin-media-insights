@@ -97,7 +97,7 @@ public class InsightsGenerator
             || TaglineLanguages(item, existing, cfg).Count > 0
             || NeedsVotes(item, existing, cfg)
             || EndTagCheck(item, existing) is not null
-            || existing.NeedsMoodRewrite();
+            || existing.OutdatedParts().Count > 0;
     }
 
     /// <summary>
@@ -283,7 +283,7 @@ public class InsightsGenerator
             Name = $"{item.Name} ({item.ProductionYear})",
             WritePlot = cfg.PlotsOn() && existing.PlotSource is null,
             Languages = wanted.Where(l => existing.Translations is null || !existing.Translations.ContainsKey(l)).ToList(),
-            RewriteMood = existing.NeedsMoodRewrite(),
+            RewriteParts = existing.OutdatedParts(),
         };
         if (EndTagCheck(item, existing) is { } end)
         {
@@ -468,16 +468,19 @@ public class InsightsGenerator
             }
         }
 
-        if (job.RewriteMood)
+        foreach (var part in job.RewriteParts)
         {
             // Marked as done even when nothing came back, so it isn't asked again every run.
-            existing.MoodVersion = Insights.CurrentMoodVersion;
-            if (result.Mood is { } mood)
+            existing.MarkPartCurrent(part);
+            if (result.Rewritten.GetValueOrDefault(part) is { } text)
             {
-                existing.Mood = mood;
+                existing.SetPart(part, part == "mood" ? Insights.Capitalize(text)! : text);
                 foreach (var (lang, t) in existing.Translations)
                 {
-                    t.Mood = result.MoodTranslations.GetValueOrDefault(lang) ?? t.Mood;
+                    if (result.RewrittenTranslations.GetValueOrDefault(lang)?.GetValueOrDefault(part) is { } tr)
+                    {
+                        t.SetPart(part, tr);
+                    }
                 }
             }
         }
@@ -510,7 +513,7 @@ public class InsightsGenerator
             job.WritePlot ? (existing.PlotSource == "ai" ? " the plot" : " (no plot found)") : string.Empty,
             job.Languages.Count + job.PlotLanguages.Count > 0 ? " " + string.Join(", ", job.Languages.Concat(job.PlotLanguages).Distinct()) : string.Empty,
             job.CheckEndTag ? (result.EndTag is null ? "; ending checked, no tag" : "; tagged " + result.EndTag) : string.Empty,
-            job.RewriteMood ? (result.Mood is null ? "; mood line kept" : "; mood line rewritten") : string.Empty);
+            job.RewriteParts.Count > 0 ? "; rewritten under the current rule: " + string.Join(", ", job.RewriteParts.Where(result.Rewritten.ContainsKey)) : string.Empty);
         await SyncOverviewAsync(item, existing, ct).ConfigureAwait(false);
     }
 
@@ -890,7 +893,7 @@ public class InsightsGenerator
         result.TriviaSource = result.Trivia.Count > 0 && p.Raw is { Count: > 0 } ? p.ArticleUrl : null;
         result.Version = Insights.CurrentVersion(item is Series);
         result.EndTagChecked = p.EndTagChecked;
-        result.MoodVersion = Insights.CurrentMoodVersion;
+        result.MarkPartsCurrent();
         result.LostGemChecked = p.EndTagChecked;
         if (result.Skip == "negative")
         {

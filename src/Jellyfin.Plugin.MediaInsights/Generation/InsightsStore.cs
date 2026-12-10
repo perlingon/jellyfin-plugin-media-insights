@@ -201,10 +201,10 @@ public partial class InsightsStore
             if (fromNfo is not null)
             {
                 // .nfo blocks written before 1.16.2.0 lack the one-time check flags; the JSON file has them.
-                if (fromNfo.MoodVersion is null || !fromNfo.EndTagChecked || !fromNfo.LostGemChecked)
+                if (fromNfo.PartVersions is null || !fromNfo.EndTagChecked || !fromNfo.LostGemChecked)
                 {
                     var stored = ReadJson(item);
-                    fromNfo.MoodVersion ??= stored?.MoodVersion;
+                    fromNfo.PartVersions ??= stored?.PartVersions;
                     fromNfo.EndTagChecked |= stored?.EndTagChecked == true;
                     fromNfo.LostGemChecked |= stored?.LostGemChecked == true;
                 }
@@ -390,7 +390,7 @@ public partial class InsightsStore
                 Generated = DateTime.TryParse((string?)el.Attribute("generated"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var g) ? g : DateTime.MinValue,
                 Model = (string?)el.Attribute("model"),
                 Skip = (string?)el.Attribute("skip"),
-                MoodVersion = int.TryParse((string?)el.Attribute("moodversion"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var mv) ? mv : null,
+                PartVersions = ParsePartVersions((string?)el.Attribute("partversions")),
                 EndTagChecked = (string?)el.Attribute("endtagchecked") == "true",
                 LostGemChecked = (string?)el.Attribute("lostgemchecked") == "true",
                 Label = Child("label"),
@@ -433,6 +433,16 @@ public partial class InsightsStore
         }
     }
 
+    /// <summary>"mood:2,consensus:1" → part versions; null when absent.</summary>
+    internal static Dictionary<string, int>? ParsePartVersions(string? text)
+    {
+        var parsed = (text ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(p => p.Split(':'))
+            .Where(p => p.Length == 2 && int.TryParse(p[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+            .ToDictionary(p => p[0], p => int.Parse(p[1], CultureInfo.InvariantCulture));
+        return parsed.Count > 0 ? parsed : null;
+    }
+
     private static Dictionary<string, InsightsText>? ReadTranslations(XElement el)
     {
         var all = el.Elements("translation")
@@ -467,9 +477,9 @@ public partial class InsightsStore
             new XAttribute("model", data.Model ?? string.Empty));
 
         // Flags that stop one-time checks from repeating: the .nfo is read before the JSON file.
-        if (data.MoodVersion is { } mv)
+        if (data.PartVersions is { Count: > 0 } pv)
         {
-            el.Add(new XAttribute("moodversion", mv));
+            el.Add(new XAttribute("partversions", string.Join(',', pv.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + ":" + p.Value.ToString(CultureInfo.InvariantCulture)))));
         }
 
         if (data.EndTagChecked)
