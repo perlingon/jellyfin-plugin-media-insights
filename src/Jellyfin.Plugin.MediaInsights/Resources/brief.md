@@ -19,9 +19,10 @@ Write everything **in your own words**. Never quote or copy Rotten Tomatoes, IMD
   - heavy and gripping
   - calm and receptive
   - tense and gripping
-  - light escape
+  - light and easygoing
+  - warm and bittersweet
   - popcorn and switching your brain off
-  Pick the base that truly fits: `light escape` is for comedies and feel-good titles, not for dark dramas, horror or crime. Then add a short second part that is specific to this title, like the examples below ("Perfect when you need cheering up", "Big screen, loud sound, full attention"), never a stock phrase.
+  Pick the base that truly fits: `light and easygoing` is only for comedies and feel-good titles with little at stake, not for dark dramas, horror or crime. A comedy-drama, or a comedy with real weight (a hard job, money worries, grief, people let down), gets `warm and bittersweet` or another base, even when it is funny. Never frame a title as an escape or escapism. Then add a short second part that is specific to this title, like the examples below ("Perfect when you need cheering up", "Big screen, loud sound, full attention"), never a stock phrase.
   For series, mention the format only when it says something particular (a miniseries for one weekend, ten-minute episodes, a sketch or panel show to dip into anywhere, a long-running procedural). Never write "one episode at a time": it fits every series and says nothing. Call a series bingeable only when it is tightly serialized and ends episodes on cliffhangers that pull you straight into the next one (for example "Hard to stop after one: every episode ends on a hook"). Not for episodic shows, sitcoms, panel shows or slow dramas, however good. When in doubt, don't.
 - **Heads-up** (only when needed): one line that signals the gap between how it looks and how it feels, or how heavy it is. Don't name specific events or themes in detail. Use it where tone, title or poster could mislead, or where it is much heavier than expected. Example: "Harder to watch than the title's dark humour suggests." For series, also usable when the show ends on an unresolved cliffhanger because it was cancelled.
 
@@ -92,7 +93,7 @@ One snippet of 1–2 sentences summarising major wins and nominations (Oscars, B
 
 **Hunt for the Wilderpeople** (2016)
 Consensus: A city kid. A grumpy foster uncle. The New Zealand bush. Taika Waititi's adventure is funny, warm and full of odd characters. Critics loved the mix of deadpan and heart.
-Mood: light escape. Perfect when you need cheering up.
+Mood: Light and easygoing. Perfect when you need cheering up.
 
 **Nitram** (2021)
 Consensus: A portrait of the man behind Australia's worst mass shooting. Restrained, unsettling, never sensational. Caleb Landry Jones won at Cannes for a frighteningly real performance.
