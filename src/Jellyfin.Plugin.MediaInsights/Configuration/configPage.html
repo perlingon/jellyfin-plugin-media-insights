@@ -195,6 +195,14 @@
                             <label class="emby-checkbox-label"><input id="HeadlineCancelledTooSoon" data-headline="Cut-short" data-name="Cancelled too soon" type="checkbox" is="emby-checkbox" /><span>Cancelled too soon <span class="mi-tagId">Cut-short</span></span></label>
                             <div class="fieldDescription checkboxFieldDescription"><p>Shows only. Cancelled while well liked, with critics or fans wanting more: an unresolved story, or an acclaimed show cut off after a season or two. Not for shows that ended on their makers' terms.</p><p>Needs the renewal check, which tells it how a show ended. <span class="mi-needs">Needs the TMDb key under API keys.</span></p></div>
                         </div>
+                        <div class="checkboxContainer checkboxContainer-withDescription" data-needs="TmdbApiKey">
+                            <label class="emby-checkbox-label"><input id="HeadlineLostGem" data-headline="Overlooked" data-name="Cancelled before it was found" type="checkbox" is="emby-checkbox" /><span>Cancelled before it was found <span class="mi-tagId">Overlooked</span></span></label>
+                            <div class="fieldDescription checkboxFieldDescription"><p>Shows only. Both a hidden gem and cancelled too soon, in one headline. Uses the same vote limit as a hidden gem; over it, the show can still get "Cancelled too soon".</p><p><span class="mi-needs">Needs the TMDb key under API keys.</span></p></div>
+                        </div>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label"><input id="HeadlineFlopToCult" data-headline="Flop-to-cult" data-name="From flop to cult classic" type="checkbox" is="emby-checkbox" /><span>From flop to cult classic <span class="mi-tagId">Flop-to-cult</span></span></label>
+                            <div class="fieldDescription checkboxFieldDescription">Both aged like fine wine and a cult classic, in one headline: flopped or panned at release, now with a devoted following.</div>
+                        </div>
                         <hr id="HeadlineSep" class="mi-sep" />
                         <div id="HeadlineFormatBox" class="mi-radios mi-inList" role="radiogroup" aria-labelledby="HeadlineFormatLabel">
                             <div id="HeadlineFormatLabel" class="checkboxListLabel mi-listLabel">When a headline fits</div>
@@ -390,7 +398,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                                 <tr><td><code>consensus</code></td><td>3–5 sentences on how critics received the title</td></tr>
                                 <tr><td><code>consensusShort</code></td><td>The consensus in one sentence (show it with a "More" link to <code>consensus</code>)</td></tr>
                                 <tr><td><code>consensusLabel</code></td><td>A specific headline when one fits, such as "A cult classic", else null</td></tr>
-                                <tr><td><code>headlineId</code></td><td>The headline's stable ID: Classic, Reappraised, Cult, Mindbender, Underseen or Cut-short</td></tr>
+                                <tr><td><code>headlineId</code></td><td>The headline's stable ID: Classic, Reappraised, Cult, Mindbender, Underseen, Cut-short, Overlooked or Flop-to-cult</td></tr>
                                 <tr><td><code>mood</code></td><td>One line on the feel of the title</td></tr>
                                 <tr><td><code>headsup</code></td><td>One line when the tone or content could surprise, else null</td></tr>
                                 <tr><td><code>awards</code></td><td>One line on major wins and nominations, else null</td></tr>

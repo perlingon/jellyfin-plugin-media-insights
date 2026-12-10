@@ -53,6 +53,12 @@ public class FillJob
     /// </summary>
     public bool CheckEndTag { get; set; }
 
+    /// <summary>
+    /// For <see cref="CheckEndTag"/>: "Cancelled before it was found" may be picked (the series
+    /// isn't over the hidden gem vote limit).
+    /// </summary>
+    public bool LostGemAllowed { get; set; } = true;
+
     /// <summary>How the series ended, for <see cref="CheckEndTag"/>.</summary>
     public string? SeriesStatus { get; set; }
 
@@ -507,8 +513,10 @@ public class ClaudeWriter
         if (job.CheckEndTag)
         {
             source["series_status"] = job.SeriesStatus;
-            parts.Add("This series has ended (see series_status), and its texts were written before that was known. "
-                + "Decide only whether the `Cancelled too soon` tag fits, following the Label section of the brief: set end_tag to it, or to an empty string when it doesn't fit. "
+            parts.Add("This series has ended (see series_status), and its label was decided before that was known. "
+                + (job.LostGemAllowed
+                    ? "Decide only whether an ending tag fits, following the Label section of the brief: `Cancelled before it was found` when it was cancelled too soon AND is a hidden gem (its label says `A hidden gem`, or it clearly meets that rule), else `Cancelled too soon` when only that fits. Set end_tag to the tag, or to an empty string when neither fits. "
+                    : "Decide only whether the `Cancelled too soon` tag fits, following the Label section of the brief (it is too widely seen to be a hidden gem): set end_tag to it, or to an empty string when it doesn't fit. ")
                 + "Check with web search whether it was cancelled and how that was received, unless you know it well. Don't change the other texts."
                 + (tagLanguages.Count > 0 ? $" Give the tag as a short headline in {LanguageNames(tagLanguages)} under end_tag_translations (empty strings when end_tag is empty)." : string.Empty));
         }
@@ -527,7 +535,13 @@ public class ClaudeWriter
 
         if (job.CheckEndTag)
         {
-            properties["end_tag"] = new { type = "string", @enum = new[] { string.Empty, Insights.CancelledTooSoon } };
+            properties["end_tag"] = new
+            {
+                type = "string",
+                @enum = job.LostGemAllowed
+                    ? new[] { string.Empty, Insights.CancelledTooSoon, Insights.LostGem }
+                    : new[] { string.Empty, Insights.CancelledTooSoon },
+            };
             if (tagLanguages.Count > 0)
             {
                 properties["end_tag_translations"] = new
@@ -593,7 +607,7 @@ public class ClaudeWriter
             PlotShort = Str("plot_short"),
             PlotLong = Str("plot_long"),
             Translations = ParseTranslations(root) ?? new(),
-            EndTag = Insights.CurrentLabel(Str("end_tag")) == Insights.CancelledTooSoon ? Insights.CancelledTooSoon : null,
+            EndTag = Insights.CurrentLabel(Str("end_tag")) is Insights.CancelledTooSoon or Insights.LostGem ? Insights.CurrentLabel(Str("end_tag")) : null,
             EndTagTranslations = root.TryGetProperty("end_tag_translations", out var et) && et.ValueKind == JsonValueKind.Object
                 ? et.EnumerateObject()
                     .Where(p => p.Value.ValueKind == JsonValueKind.String && p.Value.GetString() is { Length: > 0 })

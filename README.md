@@ -11,8 +11,8 @@ can show them on their detail pages:
 | `plotShort`, `plotLong` | the plot in a sentence and in a paragraph, without spoilers (`plotSource`: `omdb` or `ai`) |
 | `title`, `akaTitle` | the main title and a second one to show as "aka" (see Plots, titles and taglines) |
 | `tagline` | in the asked language when TMDb has one, else English (`taglineLanguage` says which) |
-| `consensusLabel` | A consensus headline when it fits: `A modern classic`, `Aged like fine wine`, `A cult classic`, `A mind-bender`, `A hidden gem` (only under 300 TMDb votes by default) or `Cancelled too soon` (shows) |
-| `headlineId` | The headline's stable one-word ID: `Classic`, `Reappraised`, `Cult`, `Mindbender`, `Underseen` or `Cut-short`. Stays the same when a headline's wording changes |
+| `consensusLabel` | A consensus headline when it fits: `A modern classic`, `Aged like fine wine`, `A cult classic`, `A mind-bender`, `A hidden gem` (only under 300 TMDb votes by default), `Cancelled too soon` (shows), or one of two combined headlines for titles that fit two: `Cancelled before it was found` (a show that is both a hidden gem and cancelled too soon) and `From flop to cult classic` (aged like fine wine and a cult classic) |
+| `headlineId` | The headline's stable one-word ID: `Classic`, `Reappraised`, `Cult`, `Mindbender`, `Underseen`, `Cut-short`, `Overlooked` or `Flop-to-cult`. Stays the same when a headline's wording changes |
 | `awardsPlacement` | Where the server's settings place awards: `line` (own line) or `trivia` (last trivia item). A hint; `awards` stays its own field. Only when there are awards |
 | `mood` | one line on the headspace it suits ("tense and gripping") |
 | `headsup` | one line when the tone or weight could surprise |
@@ -254,7 +254,11 @@ The renewal run also notes which shows TMDB lists as cancelled or ended, however
 long ago (`series-end.json` in the renewal folder). The writer gets that as
 `series_status` when it picks the `Cancelled too soon` tag. Shows written
 earlier without a tag get one tag-only check in the fill pass once such a note
-exists (miniseries excluded); other tags and texts stay as they are.
+exists (miniseries excluded); shows tagged `A hidden gem` get the same check once,
+for `Cancelled before it was found`. Other tags and texts stay as they are. A show
+tagged `Cancelled before it was found` that turns out to be over the hidden gem vote
+limit loses the tag and gets the check again, so it can still be tagged
+`Cancelled too soon`.
 
 With the revival watch on, ended shows are watched too: TMDB changes daily,
 and weekly new TMDB entries with the same title plus one news search, matched

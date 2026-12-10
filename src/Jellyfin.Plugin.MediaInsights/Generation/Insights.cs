@@ -15,7 +15,7 @@ public class Insights
     public static int CurrentVersion(bool isSeries) => isSeries ? SeriesFormatVersion : FormatVersion;
 
     /// <summary>The tags Claude may set; apps can show them as a headline.</summary>
-    public static readonly string[] Labels = { "A modern classic", "Aged like fine wine", "A cult classic", "A mind-bender", "A hidden gem", CancelledTooSoon };
+    public static readonly string[] Labels = { "A modern classic", "Aged like fine wine", "A cult classic", "A mind-bender", HiddenGem, CancelledTooSoon, LostGem, FlopToCult };
 
     /// <summary>
     /// Stable one-word IDs for the headlines, used for Jellyfin tags and the on/off list, so the
@@ -27,8 +27,10 @@ public class Insights
         ["Aged like fine wine"] = "Reappraised",
         ["A cult classic"] = "Cult",
         ["A mind-bender"] = "Mindbender",
-        ["A hidden gem"] = "Underseen",
+        [HiddenGem] = "Underseen",
         [CancelledTooSoon] = "Cut-short",
+        [LostGem] = "Overlooked",
+        [FlopToCult] = "Flop-to-cult",
     };
 
     /// <summary>The headline's stable ID, or null for no headline (or one the plugin doesn't know).</summary>
@@ -37,6 +39,18 @@ public class Insights
 
     /// <summary>The series tag that depends on how the series ended.</summary>
     public const string CancelledTooSoon = "Cancelled too soon";
+
+    /// <summary>The hidden gem tag, which depends on how few people have seen the title.</summary>
+    public const string HiddenGem = "A hidden gem";
+
+    /// <summary>A series that is both a hidden gem and cancelled too soon: one headline for both.</summary>
+    public const string LostGem = "Cancelled before it was found";
+
+    /// <summary>Panned or ignored at release AND now a cult classic: one headline for both.</summary>
+    public const string FlopToCult = "From flop to cult classic";
+
+    /// <summary>Whether the headline needs few viewers (checked against the vote limit).</summary>
+    public static bool NeedsFewVotes(string? label) => CurrentLabel(label) is HiddenGem or LostGem;
 
     /// <summary>First letter upper case, e.g. for the mood line.</summary>
     public static string? Capitalize(string? text) =>
@@ -135,6 +149,14 @@ public class Insights
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool EndTagChecked { get; set; }
 
+    /// <summary>
+    /// For a series tagged a hidden gem: whether "Cancelled before it was found" was considered
+    /// (written knowing how the series ended, or checked once afterwards), so it isn't checked again.
+    /// </summary>
+    [JsonPropertyName("lostGemChecked")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool LostGemChecked { get; set; }
+
     /// <summary>IMDb votes (from OMDb) when the texts were written; how widely seen the title is.</summary>
     [JsonPropertyName("imdbVotes")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -146,14 +168,21 @@ public class Insights
     public int? TmdbVotes { get; set; }
 
     /// <summary>
-    /// "A hidden gem" needs few viewers: drop the tag when TMDb has at least
-    /// <paramref name="maxVotes"/> votes. Returns true when the tag was dropped.
+    /// "A hidden gem" and "Cancelled before it was found" need few viewers: drop the tag when
+    /// TMDb has at least <paramref name="maxVotes"/> votes. Returns true when the tag was dropped.
+    /// A dropped "Cancelled before it was found" gets the series' ending checked again, so it can
+    /// still be tagged "Cancelled too soon" (with its translations).
     /// </summary>
     public bool ApplyHiddenGemLimit(int maxVotes)
     {
-        if (maxVotes <= 0 || Label != "A hidden gem" || TmdbVotes is not { } votes || votes < maxVotes)
+        if (maxVotes <= 0 || !NeedsFewVotes(Label) || TmdbVotes is not { } votes || votes < maxVotes)
         {
             return false;
+        }
+
+        if (CurrentLabel(Label) == LostGem)
+        {
+            EndTagChecked = false;
         }
 
         Label = null;
