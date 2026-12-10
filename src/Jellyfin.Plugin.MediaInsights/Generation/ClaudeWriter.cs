@@ -62,7 +62,13 @@ public class FillJob
     /// <summary>How the series ended, for <see cref="CheckEndTag"/>.</summary>
     public string? SeriesStatus { get; set; }
 
-    public bool NeedsClaude => WritePlot || Languages.Count > 0 || PlotLanguages.Count > 0 || CheckEndTag;
+    /// <summary>
+    /// Texts written under an older rule (request keys such as "mood"): Claude writes only these
+    /// again, leaving the rest as it is.
+    /// </summary>
+    public List<string> RewriteParts { get; set; } = new();
+
+    public bool NeedsClaude => WritePlot || Languages.Count > 0 || PlotLanguages.Count > 0 || CheckEndTag || RewriteParts.Count > 0;
 }
 
 /// <summary>What Claude returned for a <see cref="FillJob"/>.</summary>
@@ -79,6 +85,12 @@ public class FillResult
 
     /// <summary>The tag as a headline in each language, keyed by language code.</summary>
     public Dictionary<string, string> EndTagTranslations { get; set; } = new();
+
+    /// <summary>For <see cref="FillJob.RewriteParts"/>: the rewritten texts by part (parts that came back empty are left out).</summary>
+    public Dictionary<string, string> Rewritten { get; set; } = new();
+
+    /// <summary>The rewritten texts in each language: language code → part → text.</summary>
+    public Dictionary<string, Dictionary<string, string>> RewrittenTranslations { get; set; } = new();
 }
 
 /// <summary>One Claude request, sendable directly or as part of a batch.</summary>
@@ -510,6 +522,11 @@ public class ClaudeWriter
         }
 
         var tagLanguages = EndTagLanguages(english, job);
+        if (job.RewriteParts.Count > 0 && !job.CheckEndTag)
+        {
+            // The same languages: those already translated and those being added.
+            tagLanguages = EndTagLanguages(english, new FillJob { CheckEndTag = true, Languages = job.Languages });
+        }
         if (job.CheckEndTag)
         {
             source["series_status"] = job.SeriesStatus;
@@ -521,7 +538,37 @@ public class ClaudeWriter
                 + (tagLanguages.Count > 0 ? $" Give the tag as a short headline in {LanguageNames(tagLanguages)} under end_tag_translations (empty strings when end_tag is empty)." : string.Empty));
         }
 
+        if (job.RewriteParts.Count > 0)
+        {
+            var names = string.Join(", ", job.RewriteParts.Select(p => $"`{p}`"));
+            parts.Add($"These texts were written under an older rule: {names}. Write only these again, following their sections in the brief, "
+                + "and put them under rewritten. Base them on the other texts and what you know of the title. Don't change the other texts."
+                + (tagLanguages.Count > 0 ? $" Give the rewritten texts in {LanguageNames(tagLanguages)} too, under rewritten_translations, written as a native film writer would." : string.Empty));
+        }
+
         var properties = new Dictionary<string, object>();
+        if (job.RewriteParts.Count > 0)
+        {
+            object PartsObject() => new
+            {
+                type = "object",
+                properties = job.RewriteParts.ToDictionary(p => p, _ => (object)new { type = "string" }),
+                required = job.RewriteParts.ToArray(),
+                additionalProperties = false,
+            };
+            properties["rewritten"] = PartsObject();
+            if (tagLanguages.Count > 0)
+            {
+                properties["rewritten_translations"] = new
+                {
+                    type = "object",
+                    properties = tagLanguages.ToDictionary(l => l, _ => PartsObject()),
+                    required = tagLanguages.ToArray(),
+                    additionalProperties = false,
+                };
+            }
+        }
+
         if (job.WritePlot)
         {
             properties["plot_short"] = new { type = "string" };
@@ -554,7 +601,9 @@ public class ClaudeWriter
             }
         }
 
+        // A mood line alone needs the brief but no web search, and less effort.
         var writes = job.WritePlot || job.CheckEndTag;
+        var brief = writes || job.RewriteParts.Count > 0;
         var prompt = $"These texts appear on a media app's detail page for the {(english.Title is null ? "title" : $"title \"{english.Title}\"")}. "
             + string.Join(' ', parts)
             + (job.WritePlot ? " Translate the plot you write." : string.Empty)
@@ -562,13 +611,13 @@ public class ClaudeWriter
         return new ClaudeRequest
         {
             Model = cfg.Model,
-            System = writes ? Brief.Value : null,
-            Part = writes ? "write" : "translate",
+            System = brief ? Brief.Value : null,
+            Part = brief ? "write" : "translate",
             Messages = [new UserMessageParam { Content = prompt }],
             WebSearch = writes,
             Output = new OutputConfig
             {
-                Effort = writes ? ParseEffort(cfg.Effort) : Effort.Low,
+                Effort = writes ? ParseEffort(cfg.Effort) : brief ? Effort.Medium : Effort.Low,
                 Format = new JsonOutputFormat
                 {
                     Schema = Schema(new
@@ -587,6 +636,13 @@ public class ClaudeWriter
     internal static List<string> EndTagLanguages(Insights english, FillJob job) =>
         job.CheckEndTag
             ? (english.Translations?.Keys ?? Enumerable.Empty<string>()).Concat(job.Languages).Distinct().OrderBy(l => l, StringComparer.Ordinal).ToList()
+            : new();
+
+    private static Dictionary<string, string> Texts(JsonElement el) =>
+        el.ValueKind == JsonValueKind.Object
+            ? el.EnumerateObject()
+                .Where(p => p.Value.ValueKind == JsonValueKind.String && p.Value.GetString() is { Length: > 0 })
+                .ToDictionary(p => p.Name, p => p.Value.GetString()!.Trim())
             : new();
 
     /// <summary>Read a <see cref="FillRequest"/> reply.</summary>
@@ -612,6 +668,10 @@ public class ClaudeWriter
                 ? et.EnumerateObject()
                     .Where(p => p.Value.ValueKind == JsonValueKind.String && p.Value.GetString() is { Length: > 0 })
                     .ToDictionary(p => p.Name, p => p.Value.GetString()!.Trim())
+                : new(),
+            Rewritten = root.TryGetProperty("rewritten", out var rw) ? Texts(rw) : new(),
+            RewrittenTranslations = root.TryGetProperty("rewritten_translations", out var rt) && rt.ValueKind == JsonValueKind.Object
+                ? rt.EnumerateObject().ToDictionary(p => p.Name, p => Texts(p.Value))
                 : new(),
         };
     }

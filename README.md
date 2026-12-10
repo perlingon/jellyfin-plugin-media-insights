@@ -525,7 +525,9 @@ trivia; lowering it applies at once, raising it to titles written afterwards.
 
 Some values are fixed rather than settings: little-known titles are retried after
 30 days (the Overview tab has **Retry unknown titles now**), texts from older
-versions are always rewritten in leftover slots, current prices are always fetched,
+versions are always rewritten in leftover slots (when only one text's rule changes,
+such as the mood line in 1.16.0.0, only that text is rewritten, one short call per
+title, and the Overview lists it as "mood line to update"), current prices are always fetched,
 and the renewal check uses Haiku for its web step, checks shows whose last episode
 aired within 12 months and waits 14 days (doubling) between web searches. Their old
 keys stay in the saved config but are no longer read. The trivia ranking weights

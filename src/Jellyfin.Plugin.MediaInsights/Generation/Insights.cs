@@ -11,6 +11,75 @@ public class Insights
     /// <summary>Series written from version 3 on use the stricter mood rule (no stock "one episode at a time").</summary>
     public const int SeriesFormatVersion = 3;
 
+    /// <summary>
+    /// Texts that are rewritten on their own when the brief's rule for them changes, by the key
+    /// used in requests: the rule's current version. Raise a part's version (and add its release
+    /// time to <see cref="PartRuleSince"/>) when its rule changes; older titles then get only that
+    /// part rewritten in leftover slots, never a full rewrite. mood 2 = a precise feeling plus a
+    /// short "why" (1.16.0.0).
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, int> CurrentPartVersions = new Dictionary<string, int>
+    {
+        ["consensus"] = 1,
+        ["consensus_short"] = 1,
+        ["mood"] = 2,
+        ["headsup"] = 1,
+        ["awards"] = 1,
+    };
+
+    /// <summary>When each part's current rule was released: texts written after it already follow it.</summary>
+    public static readonly IReadOnlyDictionary<string, DateTime> PartRuleSince = new Dictionary<string, DateTime>
+    {
+        ["mood"] = new(2026, 12, 10, 19, 2, 12, DateTimeKind.Utc),
+    };
+
+    /// <summary>The rule version a part was written under.</summary>
+    public int PartVersion(string part) =>
+        PartVersions is not null && PartVersions.TryGetValue(part, out var v) ? v
+        : PartRuleSince.TryGetValue(part, out var since) && Generated >= since ? CurrentPartVersions.GetValueOrDefault(part, 1)
+        : 1;
+
+    /// <summary>Parts written under an older rule, to rewrite on their own (only parts that have text).</summary>
+    public List<string> OutdatedParts() =>
+        Skip is not null
+            ? new()
+            : CurrentPartVersions.Where(p => !string.IsNullOrWhiteSpace(GetPart(p.Key)) && PartVersion(p.Key) < p.Value).Select(p => p.Key).ToList();
+
+    /// <summary>Marks every part as written under its current rule.</summary>
+    public void MarkPartsCurrent() => PartVersions = CurrentPartVersions.Where(p => p.Value > 1).ToDictionary(p => p.Key, p => p.Value);
+
+    /// <summary>Marks one part as written under its current rule.</summary>
+    public void MarkPartCurrent(string part)
+    {
+        if (CurrentPartVersions.TryGetValue(part, out var v))
+        {
+            PartVersions ??= new();
+            PartVersions[part] = v;
+        }
+    }
+
+    public string? GetPart(string part) => part switch
+    {
+        "consensus" => Consensus,
+        "consensus_short" => ConsensusShort,
+        "mood" => Mood,
+        "headsup" => HeadsUp,
+        "awards" => Awards,
+        _ => null,
+    };
+
+    public void SetPart(string part, string value)
+    {
+        switch (part)
+        {
+            case "consensus": Consensus = value; break;
+            case "consensus_short": ConsensusShort = value; break;
+            case "mood": Mood = value; break;
+            case "headsup": HeadsUp = value; break;
+            case "awards": Awards = value; break;
+        }
+    }
+
     /// <summary>The current format version for a film or a series.</summary>
     public static int CurrentVersion(bool isSeries) => isSeries ? SeriesFormatVersion : FormatVersion;
 
@@ -173,6 +242,11 @@ public class Insights
     /// For a series: the "Cancelled too soon" tag was decided knowing how the series ended
     /// (TMDB Canceled or Ended), so it isn't checked again.
     /// </summary>
+    /// <summary>The rule version each part was written under, by part (see <see cref="CurrentPartVersions"/>); missing = 1.</summary>
+    [JsonPropertyName("partVersions")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, int>? PartVersions { get; set; }
+
     [JsonPropertyName("endTagChecked")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool EndTagChecked { get; set; }
@@ -569,6 +643,18 @@ public class InsightsText
 
     [JsonPropertyName("trivia")]
     public List<string> Trivia { get; set; } = new();
+
+    public void SetPart(string part, string value)
+    {
+        switch (part)
+        {
+            case "consensus": Consensus = value; break;
+            case "consensus_short": ConsensusShort = value; break;
+            case "mood": Mood = value; break;
+            case "headsup": HeadsUp = value; break;
+            case "awards": Awards = value; break;
+        }
+    }
 }
 
 /// <summary>Small interface words for apps that show the texts, in the answer's language.</summary>

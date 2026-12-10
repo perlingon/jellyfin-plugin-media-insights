@@ -96,7 +96,8 @@ public class InsightsGenerator
             || (wanted.Count > 0 && existing.OriginalLanguages is null)
             || TaglineLanguages(item, existing, cfg).Count > 0
             || NeedsVotes(item, existing, cfg)
-            || EndTagCheck(item, existing) is not null;
+            || EndTagCheck(item, existing) is not null
+            || existing.OutdatedParts().Count > 0;
     }
 
     /// <summary>
@@ -282,6 +283,7 @@ public class InsightsGenerator
             Name = $"{item.Name} ({item.ProductionYear})",
             WritePlot = cfg.PlotsOn() && existing.PlotSource is null,
             Languages = wanted.Where(l => existing.Translations is null || !existing.Translations.ContainsKey(l)).ToList(),
+            RewriteParts = existing.OutdatedParts(),
         };
         if (EndTagCheck(item, existing) is { } end)
         {
@@ -466,6 +468,23 @@ public class InsightsGenerator
             }
         }
 
+        foreach (var part in job.RewriteParts)
+        {
+            // Marked as done even when nothing came back, so it isn't asked again every run.
+            existing.MarkPartCurrent(part);
+            if (result.Rewritten.GetValueOrDefault(part) is { } text)
+            {
+                existing.SetPart(part, part == "mood" ? Insights.Capitalize(text)! : text);
+                foreach (var (lang, t) in existing.Translations)
+                {
+                    if (result.RewrittenTranslations.GetValueOrDefault(lang)?.GetValueOrDefault(part) is { } tr)
+                    {
+                        t.SetPart(part, tr);
+                    }
+                }
+            }
+        }
+
         if (job.CheckEndTag)
         {
             existing.EndTagChecked = true;
@@ -489,11 +508,12 @@ public class InsightsGenerator
 
         _store.Write(item, existing, Config.WriteToNfo);
         _logger.LogInformation(
-            "{Name}: filled in{Plot}{Languages}{Tag}",
+            "{Name}: filled in{Plot}{Languages}{Tag}{Mood}",
             job.Name,
             job.WritePlot ? (existing.PlotSource == "ai" ? " the plot" : " (no plot found)") : string.Empty,
             job.Languages.Count + job.PlotLanguages.Count > 0 ? " " + string.Join(", ", job.Languages.Concat(job.PlotLanguages).Distinct()) : string.Empty,
-            job.CheckEndTag ? (result.EndTag is null ? "; ending checked, no tag" : "; tagged " + result.EndTag) : string.Empty);
+            job.CheckEndTag ? (result.EndTag is null ? "; ending checked, no tag" : "; tagged " + result.EndTag) : string.Empty,
+            job.RewriteParts.Count > 0 ? "; rewritten under the current rule: " + string.Join(", ", job.RewriteParts.Where(result.Rewritten.ContainsKey)) : string.Empty);
         await SyncOverviewAsync(item, existing, ct).ConfigureAwait(false);
     }
 
@@ -873,6 +893,7 @@ public class InsightsGenerator
         result.TriviaSource = result.Trivia.Count > 0 && p.Raw is { Count: > 0 } ? p.ArticleUrl : null;
         result.Version = Insights.CurrentVersion(item is Series);
         result.EndTagChecked = p.EndTagChecked;
+        result.MarkPartsCurrent();
         result.LostGemChecked = p.EndTagChecked;
         if (result.Skip == "negative")
         {

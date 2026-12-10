@@ -555,9 +555,18 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                         ['Skipped, too little known (retried every 30 days)', 'skippedUnknown'],
                         ['Waiting', 'waiting']
                     ];
+                    // Parts written under an older rule, rewritten on their own in leftover slots.
+                    var partNames = { mood: 'mood line', consensus: 'consensus', consensus_short: 'short consensus', headsup: 'heads-up', awards: 'awards' };
+                    var fp = s.films.outdatedParts || {}, sp = s.series.outdatedParts || {};
+                    Object.keys(partNames).forEach(function (p) {
+                        if (fp[p] || sp[p]) {
+                            rows.splice(5, 0, ['  ' + partNames[p] + ' to update', null, fp[p] || 0, sp[p] || 0]);
+                        }
+                    });
                     var html = '<table style="border-collapse:collapse"><tr><th></th><th ' + cell + '>Films</th><th ' + cell + '>Shows</th></tr>' +
                         rows.map(function (r) {
-                            return '<tr><td style="padding:.2em 1.5em .2em 0;white-space:pre">' + r[0] + '</td><td ' + cell + '>' + s.films[r[1]] + '</td><td ' + cell + '>' + s.series[r[1]] + '</td></tr>';
+                            var f = r[1] ? s.films[r[1]] : r[2], sh = r[1] ? s.series[r[1]] : r[3];
+                            return '<tr><td style="padding:.2em 1.5em .2em 0;white-space:pre">' + r[0] + '</td><td ' + cell + '>' + f + '</td><td ' + cell + '>' + sh + '</td></tr>';
                         }).join('') + '</table>';
                     var unknown = (s.films.skippedUnknown || 0) + (s.series.skippedUnknown || 0);
                     if (unknown) {

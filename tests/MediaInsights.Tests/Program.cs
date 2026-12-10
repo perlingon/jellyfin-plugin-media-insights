@@ -408,6 +408,24 @@ var unknown = new Insights { Label = "A hidden gem", ImdbVotes = 130000 };
 Check(gem.ApplyHiddenGemLimit(300) && gem.Label is null && gem.Translations["sv"].Label is null && !small.ApplyHiddenGemLimit(300) && small.Label == "A hidden gem"
     && !unknown.ApplyHiddenGemLimit(300), "hidden gem dropped over the TMDb vote limit (IMDb votes no longer count)");
 Check(new PluginConfiguration().HiddenGemMaxTmdbVotes == 300, "hidden gem limit defaults to 300 TMDb votes");
+// Parts written under an older rule (here the mood line) are rewritten alone.
+var oldMood = new Insights { Title = "Example", Consensus = "Long.", Mood = "light escape. Fun.", Generated = new DateTime(2026, 12, 1), Translations = new() { ["sv"] = new InsightsText { Mood = "Lätt." } } };
+var newMood = new Insights { Mood = "Wry. A comedy.", Generated = new DateTime(2026, 12, 11) };
+Check(oldMood.OutdatedParts().SequenceEqual(new[] { "mood" }) && newMood.OutdatedParts().Count == 0 && new Insights { Mood = "x", PartVersions = new() { ["mood"] = 2 } }.OutdatedParts().Count == 0
+    && new Insights { Generated = new DateTime(2026, 12, 1) }.OutdatedParts().Count == 0 && new Insights { Mood = "x", Skip = "unknown" }.OutdatedParts().Count == 0, "outdated parts found for a rewrite");
+var moodJob = new FillJob { RewriteParts = new() { "mood" } };
+var moodReq = ClaudeWriter.FillRequest(oldMood, moodJob, null, tcfg);
+var moodJson = JsonSerializer.Serialize(moodReq.ToBatchParams());
+Check(moodJob.NeedsClaude && moodJson.Contains("rewritten_translations") && moodJson.Contains("Swedish") && !moodJson.Contains("web_search") && moodJson.Contains("\"system\"") && !moodJson.Contains("end_tag"), "part-only rewrite: brief, no web search, the part in every language");
+var partStats = new KindStats();
+partStats.Add(oldMood);
+partStats.Add(new Insights { Version = 1, Mood = "x", Generated = new DateTime(2026, 12, 1) });
+Check(partStats.OutdatedParts.GetValueOrDefault("mood") == 1 && partStats.OlderFormat == 1, "overview counts parts to update apart from older formats");
+var flagNfo = Path.Combine(Path.GetTempPath(), "mi-flags.nfo");
+File.WriteAllText(flagNfo, "<?xml version=\"1.0\"?>\n<tvshow>\n  <title>X</title>\n</tvshow>\n");
+InsightsStore.WriteNfo(flagNfo, new Insights { Consensus = "Long.", Mood = "Wry. A comedy.", PartVersions = new() { ["mood"] = 2 }, EndTagChecked = true, LostGemChecked = true });
+var flagBack = store.ReadNfo(flagNfo)!;
+Check(flagBack.PartVersions?["mood"] == 2 && flagBack.EndTagChecked && flagBack.LostGemChecked && store.ReadNfo(nfo)!.PartVersions is null, "one-time check flags kept in the nfo");
 // Combined headlines for titles that fit two.
 Check(Insights.HeadlineTags(Insights.LostGem).SequenceEqual(new[] { "Overlooked", "Underseen", "Cut-short" })
     && Insights.HeadlineTags(Insights.FlopToCult).SequenceEqual(new[] { "Flop-to-cult", "Reappraised", "Cult" })

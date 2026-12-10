@@ -27,6 +27,14 @@ public class KindStats
     [JsonPropertyName("olderFormat")]
     public int OlderFormat { get; set; }
 
+    /// <summary>
+    /// Written in the current format but with parts from an older rule, waiting for a part-only
+    /// rewrite, by part (e.g. "mood"). Titles counted in <see cref="OlderFormat"/> are left out:
+    /// their full rewrite brings every part up to date.
+    /// </summary>
+    [JsonPropertyName("outdatedParts")]
+    public Dictionary<string, int> OutdatedParts { get; set; } = new();
+
     [JsonPropertyName("withTrivia")]
     public int WithTrivia { get; set; }
 
@@ -54,6 +62,13 @@ public class KindStats
             if (data.Version < Insights.CurrentVersion(isSeries))
             {
                 OlderFormat++;
+            }
+            else
+            {
+                foreach (var part in data.OutdatedParts())
+                {
+                    OutdatedParts[part] = OutdatedParts.GetValueOrDefault(part) + 1;
+                }
             }
 
             if (data.Trivia.Count > 0)
