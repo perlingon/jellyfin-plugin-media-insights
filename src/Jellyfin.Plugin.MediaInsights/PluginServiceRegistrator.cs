@@ -18,6 +18,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<BatchRunner>();
         serviceCollection.AddSingleton<TaskProgress>();
         serviceCollection.AddSingleton<RenewalStore>();
+        serviceCollection.AddSingleton<SeriesTypes>();
         serviceCollection.AddSingleton<RenewalChecker>();
         serviceCollection.AddSingleton<ServerLanguages>();
         serviceCollection.AddSingleton<UiTextStore>();

@@ -683,6 +683,30 @@ Check(renewalStore.Read(someId)?.BuildLine() == est.BuildLine(), "renewal store 
 var renewalJson = JsonSerializer.Serialize(new Insights { Renewal = est });
 Check(renewalJson.Contains("\"renewal\":{") && renewalJson.Contains("\"premiereLevel\":\"estimated\""), "renewal in the API answer");
 
+// Series type: recorded by the renewal pass, looked up once on demand, cached on disk.
+var typeDir = Directory.CreateTempSubdirectory();
+var typeCalls = 0;
+var typeSources = new Sources(new FakeHttpFactory(req => { typeCalls++; return req.RequestUri!.AbsolutePath.EndsWith("/tv/101") ? "{\"id\":101,\"type\":\"Miniseries\",\"status\":\"Ended\"}" : "{\"id\":102,\"type\":\"\"}"; }), NullLogger<Sources>.Instance);
+var typePath = Path.Combine(typeDir.FullName, "series-type.json");
+var types = new SeriesTypes(typePath, typeSources, NullLogger<SeriesTypes>.Instance);
+var mini = new MediaBrowser.Controller.Entities.TV.Series { Id = Guid.NewGuid(), Name = "Example Mini" };
+MediaBrowser.Model.Entities.ProviderIdsExtensions.SetProviderId(mini, MediaBrowser.Model.Entities.MetadataProvider.Tmdb, "101");
+var untyped = new MediaBrowser.Controller.Entities.TV.Series { Id = Guid.NewGuid(), Name = "Example Show" };
+MediaBrowser.Model.Entities.ProviderIdsExtensions.SetProviderId(untyped, MediaBrowser.Model.Entities.MetadataProvider.Tmdb, "102");
+var noId = new MediaBrowser.Controller.Entities.TV.Series { Id = Guid.NewGuid(), Name = "Example Other" };
+Check(await types.GetAsync(mini, "key", CancellationToken.None) == "Miniseries" && typeCalls == 1, "series type looked up on demand");
+Check(await types.GetAsync(mini, "key", CancellationToken.None) == "Miniseries" && typeCalls == 1, "series type cached");
+Check(await types.GetAsync(untyped, "key", CancellationToken.None) is null && await types.GetAsync(untyped, "key", CancellationToken.None) is null && typeCalls == 2, "empty TMDB type is unknown, and cached");
+Check(await types.GetAsync(noId, "key", CancellationToken.None) is null && await types.GetAsync(mini, null, CancellationToken.None) == "Miniseries" && typeCalls == 2, "no TMDB id or key: no lookup");
+var scripted = Guid.NewGuid();
+types.Record(scripted, "Scripted", DateTime.UtcNow);
+types.KeepOnly(new[] { mini.Id, scripted });
+types.Save();
+var typesReread = new SeriesTypes(typePath, typeSources, NullLogger<SeriesTypes>.Instance);
+Check(typesReread.Known(scripted) == "Scripted" && typesReread.Known(mini.Id) == "Miniseries" && !File.ReadAllText(typePath).Contains(untyped.Id.ToString("N")), "series types saved, gone series dropped");
+var typeJson = JsonSerializer.Serialize(new Insights { SeriesType = "Miniseries" });
+Check(typeJson.Contains("\"seriesType\":\"Miniseries\"") && !JsonSerializer.Serialize(new Insights()).Contains("seriesType"), "seriesType in the API answer only when known");
+
 // Live task progress: phases map onto the progress bar, the bar never goes back, and the last run is kept.
 var progressDir = Directory.CreateTempSubdirectory();
 var reported = new List<double>();

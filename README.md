@@ -18,6 +18,7 @@ can show them on their detail pages:
 | `headsup` | one line when the tone or weight could surprise |
 | `awards` | one line on the awards it won and was nominated for |
 | `trivia` | Up to 3 trivia items (setting **Max trivia items per title**), each of at most 40 words |
+| `seriesType` | Shows only: TMDB's type, e.g. `Miniseries`, `Scripted`, `Reality`, `Documentary`, `News`, `Talk Show`. Tells a miniseries from a show with one season so far. Omitted when unknown (see below) |
 
 The texts are written by Claude (Anthropic) from the title's metadata, a web
 search on how critics received it, trivia drawn from the production,
@@ -102,6 +103,22 @@ settings, "Consensus" by default), `headlineFormat` (`replace`: a headline repla
 `skip` is `"negative"` (critics disliked it: no consensus, tag, mood,
 heads-up or awards by design, but the plot and trivia are given) or
 `"unknown"` (too little known; all text fields empty).
+
+`seriesType` (shows, and their seasons and episodes) is TMDB's `type` for the
+show, exactly as TMDB spells it: `Miniseries`, `Scripted`, `Reality`,
+`Documentary`, `News`, `Talk Show` or `Video`. Apps that lay out a miniseries
+differently can check for `"Miniseries"` and treat anything else as a regular
+show. It needs a TMDb key and the show's TMDB id, and is left out when either is
+missing or TMDB gives no type. The renewal check notes it for every show on each
+run (`series-type.json` in the renewal folder, no extra TMDB calls); a show it
+hasn't reached yet is looked up once when its insights are asked for (at most a
+few seconds' wait, then kept for 60 days).
+
+### `GET /MediaInsights/Items/{itemId}/SeriesType`
+
+The same type on its own, for shows that have no insights written yet: answers
+`{"seriesType": "Miniseries"}`, 204 No Content when the item isn't a show or the
+type is unknown, 404 for an unknown item. An episode or season gives its show.
 
 ### `GET /MediaInsights/Items/{itemId}/Renewal`
 
