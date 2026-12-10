@@ -23,9 +23,11 @@ public class RenewalChecker
     private readonly ILogger<RenewalChecker> _logger;
     private readonly ServerLanguages _languages;
     private readonly UiTextStore _uiText;
+    private readonly SeriesTypes _types;
 
-    public RenewalChecker(ILibraryManager libraryManager, Sources sources, RenewalStore store, ClaudeWriter writer, ServerLanguages languages, UiTextStore uiText, ILogger<RenewalChecker> logger)
+    public RenewalChecker(ILibraryManager libraryManager, Sources sources, RenewalStore store, ClaudeWriter writer, ServerLanguages languages, UiTextStore uiText, SeriesTypes types, ILogger<RenewalChecker> logger)
     {
+        _types = types;
         _languages = languages;
         _uiText = uiText;
         _libraryManager = libraryManager;
@@ -260,6 +262,8 @@ public class RenewalChecker
         }
 
         _store.WriteEnds(ends);
+        _types.KeepOnly(allSeries.Select(s => s.Id));
+        _types.Save();
         var webPlanned = Math.Min(webLeft, eligible.Count(p => p.WebDue || p.DetailsDue));
         var webLimit = webLeft;
         status.Count(c => { c.WebPlanned = webPlanned; c.WebLimit = webLimit; });
@@ -391,6 +395,7 @@ public class RenewalChecker
             if (tmdb is not null)
             {
                 var key = series.Id.ToString("N");
+                _types.Record(series.Id, tmdb.Type, now); // served as seriesType
                 if (SeriesEnd.From(tmdb, now) is { } end)
                 {
                     ends[key] = end;

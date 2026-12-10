@@ -294,6 +294,14 @@ public class Insights
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Language { get; set; }
 
+    /// <summary>
+    /// In an API answer for a series (or its season or episode): TMDB's type, e.g. "Miniseries",
+    /// "Scripted", "Reality", "Documentary", "News" or "Talk Show". Omitted when unknown. Never stored here.
+    /// </summary>
+    [JsonPropertyName("seriesType")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SeriesType { get; set; }
+
     /// <summary>In an API answer for a series: its renewal status, when there is one to show. Never stored here.</summary>
     [JsonPropertyName("renewal")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

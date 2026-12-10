@@ -22,9 +22,11 @@ public class InsightsController : ControllerBase
     private readonly RenewalStore _renewalStore;
     private readonly ServerLanguages _serverLanguages;
     private readonly PriceTable _prices;
+    private readonly SeriesTypes _seriesTypes;
 
-    public InsightsController(ILibraryManager libraryManager, IUserManager userManager, InsightsStore store, InsightsGenerator generator, RenewalChecker renewal, RenewalStore renewalStore, ServerLanguages serverLanguages, PriceTable prices)
+    public InsightsController(ILibraryManager libraryManager, IUserManager userManager, InsightsStore store, InsightsGenerator generator, RenewalChecker renewal, RenewalStore renewalStore, ServerLanguages serverLanguages, PriceTable prices, SeriesTypes seriesTypes)
     {
+        _seriesTypes = seriesTypes;
         _prices = prices;
         _serverLanguages = serverLanguages;
         _renewal = renewal;
@@ -118,7 +120,7 @@ public class InsightsController : ControllerBase
     [Authorize]
     [ProducesResponseType(typeof(Insights), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult GetInsights([FromRoute] Guid itemId, [FromQuery] string? language = null)
+    public async Task<ActionResult> GetInsights([FromRoute] Guid itemId, [FromQuery] string? language = null, CancellationToken ct = default)
     {
         var item = _libraryManager.GetItemById(itemId);
         if (item is MediaBrowser.Controller.Entities.TV.Episode ep)
@@ -207,12 +209,48 @@ public class InsightsController : ControllerBase
         {
             answer.HeadlineIdValue = Insights.HeadlineId(data.Label);
         }
-        if (item is MediaBrowser.Controller.Entities.TV.Series)
+        if (item is MediaBrowser.Controller.Entities.TV.Series series)
         {
             answer.Renewal = _renewal.Visible(item, wanted);
+            answer.SeriesType = await _seriesTypes.GetAsync(series, cfg.TmdbApiKey, ct).ConfigureAwait(false);
         }
 
         return Json(answer);
+    }
+
+    /// <summary>
+    /// TMDB's type of a series (or of an episode's or season's series), e.g. "Miniseries" or
+    /// "Scripted". Also given as "seriesType" in the item answer; this one works before any
+    /// insights are written.
+    /// </summary>
+    /// <response code="200">{"seriesType": "Miniseries"}.</response>
+    /// <response code="204">Not a series, or the type is unknown (no TMDb key or TMDB id, or TMDB gives none).</response>
+    /// <response code="404">Unknown item.</response>
+    [HttpGet("Items/{itemId}/SeriesType")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> GetSeriesType([FromRoute] Guid itemId, CancellationToken ct)
+    {
+        var item = _libraryManager.GetItemById(itemId) switch
+        {
+            MediaBrowser.Controller.Entities.TV.Episode ep => ep.Series,
+            MediaBrowser.Controller.Entities.TV.Season season => season.Series,
+            var other => other,
+        };
+        if (item is null || !CanSee(item))
+        {
+            return NotFound();
+        }
+
+        if (item is not MediaBrowser.Controller.Entities.TV.Series series
+            || await _seriesTypes.GetAsync(series, Plugin.Instance?.Configuration.TmdbApiKey, ct).ConfigureAwait(false) is not { } type)
+        {
+            return NoContent();
+        }
+
+        return Content(JsonSerializer.Serialize(new { seriesType = type }), MediaTypeNames.Application.Json);
     }
 
     /// <summary>
