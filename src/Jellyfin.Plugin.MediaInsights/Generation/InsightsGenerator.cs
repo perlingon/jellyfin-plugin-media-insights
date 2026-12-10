@@ -101,17 +101,20 @@ public class InsightsGenerator
 
     /// <summary>
     /// A series that TMDB says ended (noted by the renewal check), written without a tag before
-    /// that was known: returns how it ended, so Claude decides once on "Cancelled too soon".
+    /// that was known, or tagged a hidden gem without "Cancelled before it was found" being
+    /// considered: returns how it ended, so Claude decides once on the ending tags.
     /// </summary>
     private SeriesEnd? EndTagCheck(BaseItem item, Insights existing) =>
-        item is Series && existing.Skip is null && existing.Label is null && !existing.EndTagChecked
+        item is Series && existing.Skip is null
+        && ((existing.Label is null && !existing.EndTagChecked)
+            || (Insights.CurrentLabel(existing.Label) == Insights.HiddenGem && !existing.LostGemChecked))
         && _renewal.ReadEnd(item.Id) is { WorthTagCheck: true } end
             ? end
             : null;
 
     /// <summary>A hidden gem whose TMDb votes aren't known yet (written before the limit used TMDb): looked up once.</summary>
     private static bool NeedsVotes(BaseItem item, Insights existing, PluginConfiguration cfg) =>
-        cfg.HiddenGemMaxTmdbVotes > 0 && existing.Label == "A hidden gem" && existing.TmdbVotes is null
+        cfg.HiddenGemMaxTmdbVotes > 0 && Insights.NeedsFewVotes(existing.Label) && existing.TmdbVotes is null
         && !string.IsNullOrWhiteSpace(cfg.TmdbApiKey) && !string.IsNullOrEmpty(item.GetProviderId(MetadataProvider.Tmdb));
 
     /// <summary>
@@ -284,6 +287,7 @@ public class InsightsGenerator
         {
             job.CheckEndTag = true;
             job.SeriesStatus = end.Describe();
+            job.LostGemAllowed = cfg.HiddenGemMaxTmdbVotes <= 0 || existing.TmdbVotes is not { } v || v < cfg.HiddenGemMaxTmdbVotes;
         }
 
         if (cfg.PlotsOn())
@@ -465,7 +469,10 @@ public class InsightsGenerator
         if (job.CheckEndTag)
         {
             existing.EndTagChecked = true;
-            if (result.EndTag is { } tag && existing.Label is null && existing.Skip is null)
+            existing.LostGemChecked = true;
+            var current = Insights.CurrentLabel(existing.Label);
+            if (result.EndTag is { } tag && existing.Skip is null
+                && (current is null || (current == Insights.HiddenGem && tag == Insights.LostGem)))
             {
                 existing.Label = tag;
                 foreach (var (lang, t) in existing.Translations)
@@ -856,6 +863,7 @@ public class InsightsGenerator
         result.TriviaSource = result.Trivia.Count > 0 && p.Raw is { Count: > 0 } ? p.ArticleUrl : null;
         result.Version = Insights.CurrentVersion(item is Series);
         result.EndTagChecked = p.EndTagChecked;
+        result.LostGemChecked = p.EndTagChecked;
         if (result.Skip == "negative")
         {
             // Poorly reviewed: no verdict at all, only the plot and trivia.

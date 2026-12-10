@@ -408,6 +408,18 @@ var unknown = new Insights { Label = "A hidden gem", ImdbVotes = 130000 };
 Check(gem.ApplyHiddenGemLimit(300) && gem.Label is null && gem.Translations["sv"].Label is null && !small.ApplyHiddenGemLimit(300) && small.Label == "A hidden gem"
     && !unknown.ApplyHiddenGemLimit(300), "hidden gem dropped over the TMDb vote limit (IMDb votes no longer count)");
 Check(new PluginConfiguration().HiddenGemMaxTmdbVotes == 300, "hidden gem limit defaults to 300 TMDb votes");
+// Combined headlines for titles that fit two.
+Check(Insights.HeadlineId(Insights.LostGem) == "Overlooked" && Insights.HeadlineId(Insights.FlopToCult) == "Flop-to-cult"
+    && Insights.Labels.Contains(Insights.LostGem) && Insights.Labels.Contains(Insights.FlopToCult), "combined headlines have stable IDs");
+var lostOver = new Insights { Label = Insights.LostGem, TmdbVotes = 1200, EndTagChecked = true, LostGemChecked = true, Translations = new() { ["sv"] = new InsightsText { Label = "x" } } };
+var lostSmall = new Insights { Label = Insights.LostGem, TmdbVotes = 90, EndTagChecked = true };
+Check(lostOver.ApplyHiddenGemLimit(300) && lostOver.Label is null && lostOver.Translations["sv"].Label is null && !lostOver.EndTagChecked
+    && !lostSmall.ApplyHiddenGemLimit(300) && lostSmall.Label == Insights.LostGem, "combined gem headline over the vote limit dropped and the ending checked again");
+var gemShow = new Insights { Title = "Example Show", Label = Insights.HiddenGem, Consensus = "Long." };
+var lostJson = JsonSerializer.Serialize(ClaudeWriter.FillRequest(gemShow, new FillJob { CheckEndTag = true, SeriesStatus = "Cancelled." }, null, tcfg).ToBatchParams());
+var cutJson = JsonSerializer.Serialize(ClaudeWriter.FillRequest(gemShow, new FillJob { CheckEndTag = true, SeriesStatus = "Cancelled.", LostGemAllowed = false }, null, tcfg).ToBatchParams());
+Check(lostJson.Contains("cancelled too soon AND is a hidden gem") && !cutJson.Contains("cancelled too soon AND") && cutJson.Contains("too widely seen to be a hidden gem"), "ending check offers the combined gem headline only under the vote limit");
+Check(!JsonSerializer.Serialize(new Insights()).Contains("lostGemChecked") && JsonSerializer.Deserialize<Insights>("{\"lostGemChecked\":true}")!.LostGemChecked, "combined gem check flag stored only when set");
 Check(Sources.ParseVotes("1,234,567") == 1234567 && Sources.ParseVotes("N/A") is null, "OMDb votes parsed");
 
 
