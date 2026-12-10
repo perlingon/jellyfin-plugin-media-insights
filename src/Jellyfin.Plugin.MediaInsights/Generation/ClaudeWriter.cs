@@ -62,7 +62,10 @@ public class FillJob
     /// <summary>How the series ended, for <see cref="CheckEndTag"/>.</summary>
     public string? SeriesStatus { get; set; }
 
-    public bool NeedsClaude => WritePlot || Languages.Count > 0 || PlotLanguages.Count > 0 || CheckEndTag;
+    /// <summary>The mood line was written under an older mood rule: Claude writes it again, alone.</summary>
+    public bool RewriteMood { get; set; }
+
+    public bool NeedsClaude => WritePlot || Languages.Count > 0 || PlotLanguages.Count > 0 || CheckEndTag || RewriteMood;
 }
 
 /// <summary>What Claude returned for a <see cref="FillJob"/>.</summary>
@@ -79,6 +82,12 @@ public class FillResult
 
     /// <summary>The tag as a headline in each language, keyed by language code.</summary>
     public Dictionary<string, string> EndTagTranslations { get; set; } = new();
+
+    /// <summary>For <see cref="FillJob.RewriteMood"/>: the new mood line, or null when none came back.</summary>
+    public string? Mood { get; set; }
+
+    /// <summary>The new mood line in each language, keyed by language code.</summary>
+    public Dictionary<string, string> MoodTranslations { get; set; } = new();
 }
 
 /// <summary>One Claude request, sendable directly or as part of a batch.</summary>
@@ -510,6 +519,11 @@ public class ClaudeWriter
         }
 
         var tagLanguages = EndTagLanguages(english, job);
+        if (job.RewriteMood && !job.CheckEndTag)
+        {
+            // The same languages: those already translated and those being added.
+            tagLanguages = EndTagLanguages(english, new FillJob { CheckEndTag = true, Languages = job.Languages });
+        }
         if (job.CheckEndTag)
         {
             source["series_status"] = job.SeriesStatus;
@@ -521,7 +535,29 @@ public class ClaudeWriter
                 + (tagLanguages.Count > 0 ? $" Give the tag as a short headline in {LanguageNames(tagLanguages)} under end_tag_translations (empty strings when end_tag is empty)." : string.Empty));
         }
 
+        if (job.RewriteMood)
+        {
+            parts.Add("The mood line (`mood`) was written under an older rule. Write it again, following the Mood section of the brief: "
+                + "a precise feeling, then a short why without plot. Base it on the other texts and what you know of the title. Don't change the other texts."
+                + (tagLanguages.Count > 0 ? $" Give the new mood line in {LanguageNames(tagLanguages)} too, under mood_translations, written as a native film writer would." : string.Empty));
+        }
+
         var properties = new Dictionary<string, object>();
+        if (job.RewriteMood)
+        {
+            properties["mood"] = new { type = "string" };
+            if (tagLanguages.Count > 0)
+            {
+                properties["mood_translations"] = new
+                {
+                    type = "object",
+                    properties = tagLanguages.ToDictionary(l => l, _ => (object)new { type = "string" }),
+                    required = tagLanguages.ToArray(),
+                    additionalProperties = false,
+                };
+            }
+        }
+
         if (job.WritePlot)
         {
             properties["plot_short"] = new { type = "string" };
@@ -554,7 +590,9 @@ public class ClaudeWriter
             }
         }
 
+        // A mood line alone needs the brief but no web search, and less effort.
         var writes = job.WritePlot || job.CheckEndTag;
+        var brief = writes || job.RewriteMood;
         var prompt = $"These texts appear on a media app's detail page for the {(english.Title is null ? "title" : $"title \"{english.Title}\"")}. "
             + string.Join(' ', parts)
             + (job.WritePlot ? " Translate the plot you write." : string.Empty)
@@ -562,13 +600,13 @@ public class ClaudeWriter
         return new ClaudeRequest
         {
             Model = cfg.Model,
-            System = writes ? Brief.Value : null,
-            Part = writes ? "write" : "translate",
+            System = brief ? Brief.Value : null,
+            Part = brief ? "write" : "translate",
             Messages = [new UserMessageParam { Content = prompt }],
             WebSearch = writes,
             Output = new OutputConfig
             {
-                Effort = writes ? ParseEffort(cfg.Effort) : Effort.Low,
+                Effort = writes ? ParseEffort(cfg.Effort) : brief ? Effort.Medium : Effort.Low,
                 Format = new JsonOutputFormat
                 {
                     Schema = Schema(new
@@ -610,6 +648,12 @@ public class ClaudeWriter
             EndTag = Insights.CurrentLabel(Str("end_tag")) is Insights.CancelledTooSoon or Insights.LostGem ? Insights.CurrentLabel(Str("end_tag")) : null,
             EndTagTranslations = root.TryGetProperty("end_tag_translations", out var et) && et.ValueKind == JsonValueKind.Object
                 ? et.EnumerateObject()
+                    .Where(p => p.Value.ValueKind == JsonValueKind.String && p.Value.GetString() is { Length: > 0 })
+                    .ToDictionary(p => p.Name, p => p.Value.GetString()!.Trim())
+                : new(),
+            Mood = Str("mood"),
+            MoodTranslations = root.TryGetProperty("mood_translations", out var mt) && mt.ValueKind == JsonValueKind.Object
+                ? mt.EnumerateObject()
                     .Where(p => p.Value.ValueKind == JsonValueKind.String && p.Value.GetString() is { Length: > 0 })
                     .ToDictionary(p => p.Name, p => p.Value.GetString()!.Trim())
                 : new(),

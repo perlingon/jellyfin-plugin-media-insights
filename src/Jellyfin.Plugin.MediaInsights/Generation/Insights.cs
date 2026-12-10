@@ -11,6 +11,20 @@ public class Insights
     /// <summary>Series written from version 3 on use the stricter mood rule (no stock "one episode at a time").</summary>
     public const int SeriesFormatVersion = 3;
 
+    /// <summary>
+    /// The mood rule the mood line follows: 2 = a precise feeling plus a short "why" (from 1.16.0.0).
+    /// Older mood lines are rewritten on their own in leftover slots (no full rewrite).
+    /// </summary>
+    public const int CurrentMoodVersion = 2;
+
+    /// <summary>When 1.16.0.0 (mood rule 2) was released: texts written after it already follow it.</summary>
+    public static readonly DateTime MoodRule2Since = new(2026, 12, 10, 19, 2, 12, DateTimeKind.Utc);
+
+    /// <summary>Whether the mood line was written under an older mood rule and should be rewritten.</summary>
+    public bool NeedsMoodRewrite() =>
+        Skip is null && !string.IsNullOrWhiteSpace(Mood)
+        && (MoodVersion ?? (Generated >= MoodRule2Since ? CurrentMoodVersion : 1)) < CurrentMoodVersion;
+
     /// <summary>The current format version for a film or a series.</summary>
     public static int CurrentVersion(bool isSeries) => isSeries ? SeriesFormatVersion : FormatVersion;
 
@@ -173,6 +187,10 @@ public class Insights
     /// For a series: the "Cancelled too soon" tag was decided knowing how the series ended
     /// (TMDB Canceled or Ended), so it isn't checked again.
     /// </summary>
+    [JsonPropertyName("moodVersion")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? MoodVersion { get; set; }
+
     [JsonPropertyName("endTagChecked")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool EndTagChecked { get; set; }

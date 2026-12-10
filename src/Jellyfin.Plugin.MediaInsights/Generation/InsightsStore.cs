@@ -200,10 +200,24 @@ public partial class InsightsStore
             var fromNfo = ReadNfo(nfo);
             if (fromNfo is not null)
             {
+                // .nfo blocks written before 1.16.2.0 lack the one-time check flags; the JSON file has them.
+                if (fromNfo.MoodVersion is null || !fromNfo.EndTagChecked || !fromNfo.LostGemChecked)
+                {
+                    var stored = ReadJson(item);
+                    fromNfo.MoodVersion ??= stored?.MoodVersion;
+                    fromNfo.EndTagChecked |= stored?.EndTagChecked == true;
+                    fromNfo.LostGemChecked |= stored?.LostGemChecked == true;
+                }
+
                 return fromNfo;
             }
         }
 
+        return ReadJson(item);
+    }
+
+    private Insights? ReadJson(BaseItem item)
+    {
         var json = JsonPath(item);
         if (!File.Exists(json))
         {
@@ -376,6 +390,9 @@ public partial class InsightsStore
                 Generated = DateTime.TryParse((string?)el.Attribute("generated"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var g) ? g : DateTime.MinValue,
                 Model = (string?)el.Attribute("model"),
                 Skip = (string?)el.Attribute("skip"),
+                MoodVersion = int.TryParse((string?)el.Attribute("moodversion"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var mv) ? mv : null,
+                EndTagChecked = (string?)el.Attribute("endtagchecked") == "true",
+                LostGemChecked = (string?)el.Attribute("lostgemchecked") == "true",
                 Label = Child("label"),
                 Consensus = Child("consensus"),
                 ConsensusShort = Child("consensusshort"),
@@ -448,6 +465,23 @@ public partial class InsightsStore
             new XAttribute("version", data.Version),
             new XAttribute("generated", data.Generated.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)),
             new XAttribute("model", data.Model ?? string.Empty));
+
+        // Flags that stop one-time checks from repeating: the .nfo is read before the JSON file.
+        if (data.MoodVersion is { } mv)
+        {
+            el.Add(new XAttribute("moodversion", mv));
+        }
+
+        if (data.EndTagChecked)
+        {
+            el.Add(new XAttribute("endtagchecked", "true"));
+        }
+
+        if (data.LostGemChecked)
+        {
+            el.Add(new XAttribute("lostgemchecked", "true"));
+        }
+
         if (data.Skip is not null)
         {
             el.Add(new XAttribute("skip", data.Skip));
