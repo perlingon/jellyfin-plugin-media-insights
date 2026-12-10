@@ -16,15 +16,9 @@ Write everything **in your own words**. Never quote or copy Rotten Tomatoes, IMD
   - `Cancelled too soon` (series only): the network or streamer cancelled it while it was well liked, and critics or fans wanted more. An unresolved story or cliffhanger fits, but so does an acclaimed episodic show (a case-of-the-week mystery, a sitcom) cut off after a season or two. Not for a series that ended on its makers' own terms, a miniseries, a long run that faded out, or a series that is still running. `series_status` in the request says whether it still runs or how it ended; when it says cancelled, weigh this tag seriously. When it says only "Ended", check whether it was really cancelled.
   - `Cancelled before it was found` (series only): BOTH `Cancelled too soon` and `A hidden gem` fit. Shows that were cut short are often ones few people found, so check for this pair before picking either. Never when the request says `not_a_hidden_gem`.
   - `From flop to cult classic`: BOTH `Aged like fine wine` and `A cult classic` fit: it flopped or was panned at release and has since gathered a devoted following.
-- **Mood:** one line about the headspace it suits, written as a sentence starting with a capital letter. Start from one of these, with small variations allowed:
-  - focused and contemplative
-  - heavy and gripping
-  - calm and receptive
-  - tense and gripping
-  - light and easygoing
-  - warm and bittersweet
-  - popcorn and switching your brain off
-  Pick the base that truly fits: `light and easygoing` is only for comedies and feel-good titles with little at stake, not for dark dramas, horror or crime. A comedy-drama, or a comedy with real weight (a hard job, money worries, grief, people let down), gets `warm and bittersweet` or another base, even when it is funny. Never frame a title as an escape or escapism. Then add a short second part that is specific to this title, like the examples below ("Perfect when you need cheering up", "Big screen, loud sound, full attention"), never a stock phrase.
+- **Mood:** one line in two parts, each a sentence starting with a capital letter.
+  1. **The feeling**, in two to four words: the tone of watching it, as precise as you can make it. Mixed feelings are welcome when the title has them ("Wry and quietly sad", "Tense but playful"). These common bases are a starting point, not a list to pick from: focused and contemplative, heavy and gripping, calm and receptive, tense and gripping, light and easygoing, warm and bittersweet, popcorn and switching your brain off. Call a title light or easygoing only when little is at stake (not dark dramas, horror, crime, or comedies with real weight), and never frame it as an escape or escapism.
+  2. **Why**, in one short sentence: what kind of title it is and where its feeling comes from, in general terms ("A workplace comedy where the jokes keep landing on clients' worst days"). No plot, characters, set-ups or scenes, and don't explain how it works. Or say what it asks of you ("Big screen, loud sound, full attention"). Never a stock phrase that would fit many titles.
   For series, mention the format only when it says something particular (a miniseries for one weekend, ten-minute episodes, a sketch or panel show to dip into anywhere, a long-running procedural). Never write "one episode at a time": it fits every series and says nothing. Call a series bingeable only when it is tightly serialized and ends episodes on cliffhangers that pull you straight into the next one (for example "Hard to stop after one: every episode ends on a hook"). Not for episodic shows, sitcoms, panel shows or slow dramas, however good. When in doubt, don't.
 - **Heads-up** (only when needed): one line that signals the gap between how it looks and how it feels, or how heavy it is. Don't name specific events or themes in detail. Use it where tone, title or poster could mislead, or where it is much heavier than expected. Example: "Harder to watch than the title's dark humour suggests." For series, also usable when the show ends on an unresolved cliffhanger because it was cancelled.
 
@@ -95,16 +89,16 @@ One snippet of 1–2 sentences summarising major wins and nominations (Oscars, B
 
 **Hunt for the Wilderpeople** (2016)
 Consensus: A city kid. A grumpy foster uncle. The New Zealand bush. Taika Waititi's adventure is funny, warm and full of odd characters. Critics loved the mix of deadpan and heart.
-Mood: Light and easygoing. Perfect when you need cheering up.
+Mood: Warm and deadpan. An adventure comedy that hides real heart under its odd characters.
 
 **Nitram** (2021)
 Consensus: A portrait of the man behind Australia's worst mass shooting. Restrained, unsettling, never sensational. Caleb Landry Jones won at Cannes for a frighteningly real performance.
-Mood: focused and heavy. Not to enjoy, but to remember.
+Mood: Focused and heavy. Not to enjoy, but to remember.
 Heads-up: the dread builds slowly and stays with you long after.
 
 **Halloween Ends** (2022), label: Aged like fine wine
 Consensus: The bravest film in the trilogy, and the most divisive. Instead of one last round of Michael versus Laurie, it gambles on a dark story about how evil spreads through a small town. Many fans felt cheated of their showdown, but more and more have come to appreciate it as an odd, melancholy ending that refused to play it safe.
-Mood: horror with an open mind, not for nostalgia.
+Mood: Uneasy and melancholy. Horror for an open mind, not for nostalgia.
 
 **The Zone of Interest** (2023)
 Consensus: Jonathan Glazer's portrait of a German family's idyllic garden life is one of the most unsettling films of the decade. Everything is shown with cold distance; nothing is explained. The sound design does what the images refuse to. Critics called it a masterpiece of restraint.
