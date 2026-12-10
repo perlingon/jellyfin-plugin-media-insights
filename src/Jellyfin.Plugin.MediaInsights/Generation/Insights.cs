@@ -37,6 +37,34 @@ public class Insights
     public static string? HeadlineId(string? label) =>
         CurrentLabel(label) is { } l && HeadlineIds.TryGetValue(l, out var id) ? id : null;
 
+    /// <summary>
+    /// The Jellyfin tags for a headline: its ID, and for a combined headline also the IDs of the
+    /// two headlines it combines (Overlooked → Overlooked, Underseen, Cut-short), so collections
+    /// built on either still find the title.
+    /// </summary>
+    public static List<string> HeadlineTags(string? label)
+    {
+        if (HeadlineId(label) is not { } id)
+        {
+            return new();
+        }
+
+        var tags = new List<string> { id };
+        if (Combined.TryGetValue(CurrentLabel(label)!, out var parts))
+        {
+            tags.AddRange(parts.Select(p => HeadlineIds[p]));
+        }
+
+        return tags;
+    }
+
+    /// <summary>The two headlines each combined headline stands for.</summary>
+    public static readonly IReadOnlyDictionary<string, string[]> Combined = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+    {
+        [LostGem] = new[] { HiddenGem, CancelledTooSoon },
+        [FlopToCult] = new[] { "Aged like fine wine", "A cult classic" },
+    };
+
     /// <summary>The series tag that depends on how the series ended.</summary>
     public const string CancelledTooSoon = "Cancelled too soon";
 

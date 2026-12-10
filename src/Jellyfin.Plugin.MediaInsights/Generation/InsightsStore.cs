@@ -40,7 +40,7 @@ public partial class InsightsStore
 
     private string HeadlineTagsPath => Path.Combine(_dataDir, "..", "headline-tags.json");
 
-    /// <summary>The headline tag the plugin itself added to a title (so only that one is ever removed).</summary>
+    /// <summary>The headline tags the plugin itself added to a title, comma-separated (so only those are ever removed).</summary>
     public string? ReadHeadlineTag(Guid id)
     {
         lock (HeadlineTagLock)

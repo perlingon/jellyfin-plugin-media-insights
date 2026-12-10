@@ -409,6 +409,9 @@ Check(gem.ApplyHiddenGemLimit(300) && gem.Label is null && gem.Translations["sv"
     && !unknown.ApplyHiddenGemLimit(300), "hidden gem dropped over the TMDb vote limit (IMDb votes no longer count)");
 Check(new PluginConfiguration().HiddenGemMaxTmdbVotes == 300, "hidden gem limit defaults to 300 TMDb votes");
 // Combined headlines for titles that fit two.
+Check(Insights.HeadlineTags(Insights.LostGem).SequenceEqual(new[] { "Overlooked", "Underseen", "Cut-short" })
+    && Insights.HeadlineTags(Insights.FlopToCult).SequenceEqual(new[] { "Flop-to-cult", "Reappraised", "Cult" })
+    && Insights.HeadlineTags("A cult classic").SequenceEqual(new[] { "Cult" }) && Insights.HeadlineTags(null).Count == 0, "combined headlines tag both component IDs too");
 Check(Insights.HeadlineId(Insights.LostGem) == "Overlooked" && Insights.HeadlineId(Insights.FlopToCult) == "Flop-to-cult"
     && Insights.Labels.Contains(Insights.LostGem) && Insights.Labels.Contains(Insights.FlopToCult), "combined headlines have stable IDs");
 var lostOver = new Insights { Label = Insights.LostGem, TmdbVotes = 1200, EndTagChecked = true, LostGemChecked = true, Translations = new() { ["sv"] = new InsightsText { Label = "x" } } };

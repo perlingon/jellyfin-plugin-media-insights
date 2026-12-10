@@ -558,58 +558,68 @@ public class InsightsGenerator
 
     /// <summary>
     /// Keep the title's Jellyfin tags in line with its consensus headline (HeadlineAsTag): add the
-    /// headline's ID, and remove the one the plugin added before when the headline changed, was
-    /// turned off, or the setting is off. A tag that was already there is never taken over.
+    /// headline's ID (and for a combined headline the IDs of both headlines it combines), and remove
+    /// the ones the plugin added before when the headline changed, was turned off, or the setting is
+    /// off. A tag that was already there is never taken over.
     /// </summary>
     public async Task SyncHeadlineTagAsync(BaseItem item, Insights? data, CancellationToken ct)
     {
         var cfg = Config;
         var want = cfg.HeadlineAsTag && data is not null && data.Skip is not "negative" && cfg.TagAllowed(data.Label)
-            ? Insights.HeadlineId(data.Label)
-            : null;
-        var ours = _store.ReadHeadlineTag(item.Id);
-        if (want == ours && (want is null || item.Tags.Contains(want, StringComparer.OrdinalIgnoreCase)))
+            ? Insights.HeadlineTags(data.Label)
+            : new List<string>();
+        var ours = (_store.ReadHeadlineTag(item.Id) ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        var cmp = StringComparer.OrdinalIgnoreCase;
+        if (want.SequenceEqual(ours, cmp) && want.All(t => item.Tags.Contains(t, cmp)))
         {
             return;
         }
 
         var tags = item.Tags.ToList();
         var changed = false;
-        if (ours is not null && ours != want)
+        var keep = new List<string>();
+        foreach (var old in ours)
         {
-            changed |= tags.RemoveAll(t => string.Equals(t, ours, StringComparison.OrdinalIgnoreCase)) > 0;
-            _store.SetNfoTag(item, null, ours);
-            _store.WriteHeadlineTag(item.Id, null);
+            if (want.Contains(old, cmp))
+            {
+                keep.Add(old);
+                continue;
+            }
+
+            changed |= tags.RemoveAll(t => cmp.Equals(t, old)) > 0;
+            _store.SetNfoTag(item, null, old);
         }
 
-        if (want is not null)
+        foreach (var tag in want.Where(t => !keep.Contains(t, cmp)))
         {
-            if (ours != want && tags.Contains(want, StringComparer.OrdinalIgnoreCase))
+            if (tags.Contains(tag, cmp))
             {
                 // Someone set this tag already: leave it theirs.
+                continue;
             }
-            else
+
+            tags.Add(tag);
+            keep.Add(tag);
+            changed = true;
+        }
+
+        if (cfg.WriteToNfo)
+        {
+            foreach (var tag in keep)
             {
-                if (!tags.Contains(want, StringComparer.OrdinalIgnoreCase))
-                {
-                    tags.Add(want);
-                    changed = true;
-                }
-
-                if (cfg.WriteToNfo)
-                {
-                    _store.SetNfoTag(item, want, null);
-                }
-
-                _store.WriteHeadlineTag(item.Id, want);
+                _store.SetNfoTag(item, tag, null);
             }
         }
 
+        // Kept in the headline's order, so an unchanged headline is recognised next time.
+        var owned = want.Where(t => keep.Contains(t, cmp)).ToList();
+        _store.WriteHeadlineTag(item.Id, owned.Count > 0 ? string.Join(',', owned) : null);
         if (changed)
         {
             item.Tags = tags.ToArray();
             await _libraryManager.UpdateItemAsync(item, item.GetParent(), ItemUpdateType.MetadataEdit, ct).ConfigureAwait(false);
-            _logger.LogInformation("Media Insights: tags of {Name}: {Tags}", item.Name, want ?? "headline tag removed");
+            _logger.LogInformation("Media Insights: tags of {Name}: {Tags}", item.Name, owned.Count > 0 ? string.Join(", ", owned) : "headline tags removed");
         }
     }
 
