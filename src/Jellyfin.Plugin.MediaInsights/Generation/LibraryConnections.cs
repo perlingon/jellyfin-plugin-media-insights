@@ -6,6 +6,7 @@ using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Persistence;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.MediaInsights.Generation;
@@ -226,8 +227,11 @@ public class LibraryConnections
     private Dictionary<string, Guid?> _personIds = new(StringComparer.OrdinalIgnoreCase);
     private Prepared? _prepared;
 
-    public LibraryConnections(ILibraryManager libraryManager, IApplicationPaths paths, ILogger<LibraryConnections> logger)
+    private readonly IServiceProvider _services;
+
+    public LibraryConnections(ILibraryManager libraryManager, IApplicationPaths paths, IServiceProvider services, ILogger<LibraryConnections> logger)
     {
+        _services = services;
         _libraryManager = libraryManager;
         _logger = logger;
         _path = Path.Combine(paths.PluginConfigurationsPath, "MediaInsights", "connections", "index.json");
@@ -340,23 +344,56 @@ public class LibraryConnections
             IncludeItemTypes = new[] { BaseItemKind.BoxSet },
             Recursive = true,
         }).OfType<BoxSet>().ToList();
+        // Collection contents: the linked-children table when the server offers it (one small query
+        // per collection, no items loaded), else the collection item itself, loaded by ID so its links are read.
+        var links = _services.GetService(typeof(ILinkedChildrenService)) as ILinkedChildrenService;
+        var movieIds = titles.Where(t => !t.Show).Select(t => t.Id).ToHashSet();
+        var boxSetIds = boxSets.Select(b => b.Id).ToHashSet();
         var collections = new List<ConnectionCollection>(boxSets.Count);
         foreach (var boxSet in boxSets)
         {
             ct.ThrowIfCancellationRequested();
-            var children = boxSet.GetLinkedChildren();
+            List<Guid> children;
+            try
+            {
+                children = ChildIds(boxSet, links);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                _logger.LogWarning(e, "Media Insights: could not read the contents of collection {Name}", boxSet.Name);
+                children = new List<Guid>();
+            }
+
             collections.Add(new ConnectionCollection
             {
                 Id = boxSet.Id,
                 Name = boxSet.Name ?? string.Empty,
-                Films = children.OfType<Movie>().Select(m => m.Id).Distinct().ToList(),
-                Children = children.OfType<BoxSet>().Select(b => b.Id).Distinct().ToList() is { Count: > 0 } sub ? sub : null,
+                Films = children.Where(movieIds.Contains).Distinct().ToList(),
+                Children = children.Where(id => boxSetIds.Contains(id) && id != boxSet.Id).Distinct().ToList() is { Count: > 0 } sub ? sub : null,
             });
         }
 
         AddAncestors(collections);
         progress?.Report(100);
         return new ConnectionsIndex { Built = DateTime.UtcNow, Titles = titles, Collections = collections };
+    }
+
+    private List<Guid> ChildIds(BoxSet boxSet, ILinkedChildrenService? links)
+    {
+        if (links is not null)
+        {
+            try
+            {
+                return links.GetLinkedChildrenIds(boxSet.Id, null).ToList();
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                _logger.LogDebug(e, "Linked children query failed for {Name}; loading the collection instead", boxSet.Name);
+            }
+        }
+
+        var loaded = _libraryManager.GetItemById(boxSet.Id) as BoxSet ?? boxSet;
+        return loaded.GetLinkedChildren().Select(c => c.Id).ToList();
     }
 
     private static List<string>? Names(IEnumerable<PersonInfo>? credits, PersonKind kind)

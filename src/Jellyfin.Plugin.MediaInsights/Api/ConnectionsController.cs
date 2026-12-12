@@ -6,6 +6,7 @@ using MediaBrowser.Controller.Library;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.MediaInsights.Api;
 
@@ -18,9 +19,11 @@ public class ConnectionsController : ControllerBase
     private readonly ILibraryManager _libraryManager;
     private readonly IUserManager _userManager;
     private readonly LibraryConnections _connections;
+    private readonly ILogger<ConnectionsController> _logger;
 
-    public ConnectionsController(ILibraryManager libraryManager, IUserManager userManager, LibraryConnections connections)
+    public ConnectionsController(ILibraryManager libraryManager, IUserManager userManager, LibraryConnections connections, ILogger<ConnectionsController> logger)
     {
+        _logger = logger;
         _libraryManager = libraryManager;
         _userManager = userManager;
         _connections = connections;
@@ -62,9 +65,22 @@ public class ConnectionsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<ActionResult> GetParentCollections(CancellationToken ct)
     {
-        await _connections.EnsureBuiltAsync(ct).ConfigureAwait(false);
-        var answer = new { built = _connections.LastBuilt, parents = _connections.ParentCollections() };
-        return Content(JsonSerializer.Serialize(answer), MediaTypeNames.Application.Json);
+        try
+        {
+            await _connections.EnsureBuiltAsync(ct).ConfigureAwait(false);
+            var answer = new { built = _connections.LastBuilt, parents = _connections.ParentCollections() };
+            return Content(JsonSerializer.Serialize(answer), MediaTypeNames.Application.Json);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _logger.LogError(e, "Media Insights: could not read the library for library connections");
+            return new ContentResult
+            {
+                Content = JsonSerializer.Serialize(new { error = e.GetType().Name + ": " + e.Message }),
+                ContentType = MediaTypeNames.Application.Json,
+                StatusCode = StatusCodes.Status500InternalServerError,
+            };
+        }
     }
 
     /// <summary>Whether the caller may see an item: users only their own titles, API keys everything.</summary>
