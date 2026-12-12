@@ -838,13 +838,39 @@ Check(!InsightsStore.SetTag(withTag, null, "Classic").Contains("<tag>"), "nfo ta
     };
     var gc = LibraryConnections.Compute(gi, "Lead", null, _ => true, _ => null);
     string Describe(CoStarGroup g) => string.Join("+", g.Members.Select(m => m.Name)) + "|" + (g.Title is null ? "-" : g.Title.Kind + ":" + (g.Title.Name ?? string.Join("/", g.Title.Titles!)));
-    Check(gc.CoStarGroups.Select(Describe).SequenceEqual(new[] { "Duo|-", "Ens A+Ens B|series:Example Saga", "Reg A+Reg B|director:Dir Z", "Pair|-" })
+    Check(gc.CoStarGroups.Select(Describe).SequenceEqual(new[] { "Duo|-", "Pair|-", "Reg A+Reg B|director:Dir Z", "Ens A+Ens B|series:Example Saga" })
         && gc.CoStarGroups.Count == 4, "connections: groups formed (" + string.Join("; ", gc.CoStarGroups.Select(Describe)) + ")");
     var byMembers = gc.CoStarGroups.ToDictionary(g => string.Join("+", g.Members.Select(m => m.Name)));
     Check(byMembers["Ens A+Ens B"].Title!.Kind == "series" && byMembers["Ens A+Ens B"].Title!.Name == "Example Saga" && byMembers["Ens A+Ens B"].Title!.Id == G(500),
         "connections: a film series group is named after the collection, without \"Collection\"");
     Check(byMembers["Reg A+Reg B"].Title!.Kind == "director" && byMembers["Reg A+Reg B"].Title!.Name == "Dir Z", "connections: a shared director names the group");
     Check(byMembers["Duo"].Title is null && byMembers["Duo"].FilmsTogether == 3 && byMembers["Pair"].Title is null, "connections: different film sets stay apart");
+    // Sort: films together, then most library appearances, then the most recent shared film.
+    var si = new ConnectionsIndex
+    {
+        Titles = new()
+        {
+            F(31, 2001, null, new[] { "Lead", "Old", "Big" }, "D"),
+            F(32, 2002, null, new[] { "Lead", "Old", "Big" }, "E"),
+            F(33, 2010, null, new[] { "Lead", "New" }, "F"),
+            F(34, 2012, null, new[] { "Lead", "New" }, "G"),
+            F(35, 2015, null, new[] { "Big", "X" }, "H"),
+        },
+    };
+    var sc = LibraryConnections.Compute(si, "Lead", null, _ => true, _ => null);
+    Check(sc.FrequentCoStars.Select(c => c.Name).SequenceEqual(new[] { "Big", "New", "Old" })
+        && sc.CoStarGroups.Select(g => g.Members[0].Name).SequenceEqual(new[] { "Big", "New" }), "connections: co-stars sorted by films together, appearances, then latest film");
+    var di = new ConnectionsIndex
+    {
+        Titles = new()
+        {
+            F(41, 2001, null, new[] { "Lead" }, "Dir Old"), F(42, 2002, null, new[] { "Lead" }, "Dir Old"),
+            F(43, 2010, null, new[] { "Lead" }, "Dir New"), F(44, 2012, null, new[] { "Lead" }, "Dir New"),
+            F(45, 2003, null, new[] { "Lead" }, "Dir Busy"), F(46, 2004, null, new[] { "Lead" }, "Dir Busy"), F(47, 2020, null, new[] { "X" }, "Dir Busy"),
+        },
+    };
+    Check(LibraryConnections.Compute(di, "Lead", null, _ => true, _ => null).DirectedBy.Select(d => d.Name + d.LibraryCount).SequenceEqual(new[] { "Dir Busy3", "Dir New2", "Dir Old2" }),
+        "connections: directors sorted by films together, films directed, then latest film");
     var gi2 = new ConnectionsIndex { Titles = new() { F(21, 2000, null, new[] { "Lead", "X", "Y" }, "D1"), F(22, 2002, null, new[] { "Lead", "X", "Y" }, "D2") } };
     var t2 = LibraryConnections.Compute(gi2, "Lead", null, _ => true, _ => null).CoStarGroups.Single().Title!;
     Check(t2.Kind == "films" && t2.Titles!.SequenceEqual(new[] { "Film 21", "Film 22" }), "connections: otherwise the first two films, oldest first");
