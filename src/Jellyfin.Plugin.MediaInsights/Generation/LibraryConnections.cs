@@ -255,6 +255,21 @@ public class PersonConnections
     [JsonPropertyName("directorGroups")]
     public List<CoStarGroup> DirectorGroups { get; set; } = new();
 
+    /// <summary>How many films in the library the person directed.</summary>
+    [JsonPropertyName("directedFilms")]
+    public int DirectedFilms { get; set; }
+
+    /// <summary>
+    /// Actors the person directed in at least 2 films (the person acting in their own film not
+    /// counted), sorted like <see cref="FrequentCoStars"/>; empty for someone who directs nothing.
+    /// </summary>
+    [JsonPropertyName("frequentlyDirected")]
+    public List<ConnectionPerson> FrequentlyDirected { get; set; } = new();
+
+    /// <summary>The same actors grouped like <see cref="CoStarGroups"/> (same rules, titles and sort).</summary>
+    [JsonPropertyName("directedGroups")]
+    public List<CoStarGroup> DirectedGroups { get; set; } = new();
+
     /// <summary>Co-stars in at least 2 of the person's films, most films together first, then most appearances.</summary>
     [JsonPropertyName("frequentCoStars")]
     public List<ConnectionPerson> FrequentCoStars { get; set; } = new();
@@ -777,6 +792,25 @@ public class LibraryConnections
         answer.CoStarGroups = Groups(p, films, answer.FrequentCoStars, name);
         answer.DirectorGroups = DirectorTeams(p, films, answer.DirectedBy, name);
 
+        // Directs often (the reverse): actors in the films the person directed, same rules as co-stars.
+        var directed = p.Index.Titles
+            .Where(t => !t.Show && canSee(t.Id) && (t.Directors ?? new List<string>()).Contains(name, StringComparer.OrdinalIgnoreCase))
+            .ToList();
+        answer.DirectedFilms = directed.Count;
+        var directedYears = directed.ToDictionary(f => f.Id, f => f.Year ?? 0);
+        answer.FrequentlyDirected = directed
+            .SelectMany(f => f.Actors.Where(a => !a.Equals(name, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).Select(a => (Actor: a, Film: f.Id)))
+            .GroupBy(x => x.Actor, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new ConnectionPerson { Name = g.First().Actor, FilmsTogether = g.Count(), LibraryCount = Count(g.Key), Items = g.Select(x => x.Film).ToList() })
+            .Where(c => c.FilmsTogether >= MinFilmsTogether)
+            .OrderByDescending(c => c.FilmsTogether)
+            .ThenByDescending(c => c.LibraryCount)
+            .ThenByDescending(c => c.Items!.Max(id => directedYears.GetValueOrDefault(id)))
+            .ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Take(MaxCoStars)
+            .ToList();
+        answer.DirectedGroups = Groups(p, directed, answer.FrequentlyDirected, name);
+
         // Themes: leaf collections (no collections in them) under the chosen parents, with at least
         // MinFilmsInTheme of the person's films; most films first, then the smaller collection.
         var parents = ThemeParents(themeParents);
@@ -803,12 +837,13 @@ public class LibraryConnections
             .ToList();
 
         foreach (var person in answer.DirectedBy.Concat(answer.FrequentCoStars).Concat(answer.Reunions.SelectMany(r => r.RecurringCoStars))
-            .Concat(answer.CoStarGroups.SelectMany(g => g.Members)).Concat(answer.DirectorGroups.SelectMany(g => g.Members)))
+            .Concat(answer.CoStarGroups.SelectMany(g => g.Members)).Concat(answer.DirectorGroups.SelectMany(g => g.Members))
+            .Concat(answer.FrequentlyDirected).Concat(answer.DirectedGroups.SelectMany(g => g.Members)))
         {
             person.Id = personId(person.Name);
         }
 
-        foreach (var title in answer.CoStarGroups.Select(g => g.Title).Where(t => t is { Kind: "director" }))
+        foreach (var title in answer.CoStarGroups.Concat(answer.DirectedGroups).Select(g => g.Title).Where(t => t is { Kind: "director" }))
         {
             title!.Id = personId(title.Name!);
         }
