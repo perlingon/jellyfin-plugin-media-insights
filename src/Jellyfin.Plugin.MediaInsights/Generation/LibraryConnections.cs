@@ -245,6 +245,16 @@ public class PersonConnections
     [JsonPropertyName("reunions")]
     public List<ConnectionFilm> Reunions { get; set; } = new();
 
+    /// <summary>
+    /// The same directors, with co-directing teams merged: directors credited together on at least 2
+    /// of the person's films are one entry (title kind "directors", name e.g. "Joel &amp; Ethan Coen"
+    /// or "Lord &amp; Miller"; items = the films they all directed). A director with other films with
+    /// the person besides keeps their own one-member entry; one whose films are all the team's doesn't.
+    /// Sorted like <see cref="DirectedBy"/>.
+    /// </summary>
+    [JsonPropertyName("directorGroups")]
+    public List<CoStarGroup> DirectorGroups { get; set; } = new();
+
     /// <summary>Co-stars in at least 2 of the person's films, most films together first, then most appearances.</summary>
     [JsonPropertyName("frequentCoStars")]
     public List<ConnectionPerson> FrequentCoStars { get; set; } = new();
@@ -765,6 +775,7 @@ public class LibraryConnections
             .ToList();
 
         answer.CoStarGroups = Groups(p, films, answer.FrequentCoStars, name);
+        answer.DirectorGroups = DirectorTeams(p, films, answer.DirectedBy, name);
 
         // Themes: leaf collections (no collections in them) under the chosen parents, with at least
         // MinFilmsInTheme of the person's films; most films first, then the smaller collection.
@@ -792,7 +803,7 @@ public class LibraryConnections
             .ToList();
 
         foreach (var person in answer.DirectedBy.Concat(answer.FrequentCoStars).Concat(answer.Reunions.SelectMany(r => r.RecurringCoStars))
-            .Concat(answer.CoStarGroups.SelectMany(g => g.Members)))
+            .Concat(answer.CoStarGroups.SelectMany(g => g.Members)).Concat(answer.DirectorGroups.SelectMany(g => g.Members)))
         {
             person.Id = personId(person.Name);
         }
@@ -803,6 +814,81 @@ public class LibraryConnections
         }
 
         return answer;
+    }
+
+    /// <summary>Directors merged into co-directing teams (see <see cref="PersonConnections.DirectorGroups"/>).</summary>
+    private static List<CoStarGroup> DirectorTeams(Prepared p, List<ConnectionTitle> films, List<ConnectionPerson> directors, string name)
+    {
+        var byId = films.ToDictionary(f => f.Id);
+        var known = directors.ToDictionary(d => d.Name, StringComparer.OrdinalIgnoreCase);
+        List<string> Credited(ConnectionTitle f) => (f.Directors ?? new List<string>())
+            .Where(d => known.ContainsKey(d) && !d.Equals(name, StringComparison.OrdinalIgnoreCase))
+            .Select(d => known[d].Name).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(d => d, StringComparer.OrdinalIgnoreCase).ToList();
+
+        // Teams: the same two or more directors credited together on at least 2 of the films.
+        var teams = films.Select(Credited).Where(t => t.Count > 1)
+            .GroupBy(t => string.Join("\n", t), StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First())
+            .Select(team => (Team: team, Films: films.Where(f => team.All(d => Credited(f).Contains(d, StringComparer.OrdinalIgnoreCase))).ToList()))
+            .Where(t => t.Films.Count >= MinFilmsTogether)
+            .ToList();
+        // A smaller team inside a bigger one with the same films is the bigger team.
+        teams = teams.Where(t => !teams.Any(o => o.Team.Count > t.Team.Count && t.Team.All(d => o.Team.Contains(d, StringComparer.OrdinalIgnoreCase))
+            && o.Films.Count == t.Films.Count)).ToList();
+
+        var entries = teams.Select(t => new CoStarGroup
+        {
+            Members = t.Team.Select(d => new ConnectionPerson { Name = d, LibraryCount = known[d].LibraryCount })
+                .OrderByDescending(m => m.LibraryCount).ThenBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase).ToList(),
+            FilmsTogether = t.Films.Count,
+            Items = t.Films.OrderBy(f => f.Year ?? int.MaxValue).ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase).Select(f => f.Id).ToList(),
+        }).ToList();
+        foreach (var entry in entries)
+        {
+            entry.Title = new CoStarGroupTitle { Kind = "directors", Name = TeamName(entry.Members.Select(m => m.Name).ToList()) };
+        }
+
+        // Everyone keeps their own entry unless all their films with the person are one team's.
+        foreach (var director in directors)
+        {
+            if (entries.Any(e => e.Members.Any(m => m.Name.Equals(director.Name, StringComparison.OrdinalIgnoreCase)) && e.FilmsTogether == director.FilmsTogether))
+            {
+                continue;
+            }
+
+            entries.Add(new CoStarGroup
+            {
+                Members = new() { new ConnectionPerson { Name = director.Name, LibraryCount = director.LibraryCount } },
+                FilmsTogether = director.FilmsTogether,
+                Items = director.Items!.Select(id => byId[id]).OrderBy(f => f.Year ?? int.MaxValue).ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase).Select(f => f.Id).ToList(),
+            });
+        }
+
+        return entries
+            .OrderByDescending(g => g.FilmsTogether)
+            .ThenByDescending(g => g.Members.Max(m => m.LibraryCount))
+            .ThenByDescending(g => g.Items.Max(id => byId[id].Year ?? 0))
+            .ThenByDescending(g => g.Members.Count)
+            .ThenBy(g => g.Members[0].Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>"Joel &amp; Ethan Coen" when the team shares a surname, else "Lord &amp; Miller" (more: "A, B &amp; C").</summary>
+    internal static string TeamName(IReadOnlyList<string> names)
+    {
+        var surnames = names.Select(Surname).ToList();
+        static string Join(IReadOnlyList<string> parts) =>
+            parts.Count < 2 ? string.Concat(parts) : string.Join(", ", parts.Take(parts.Count - 1)) + " & " + parts[^1];
+        if (surnames.Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1)
+        {
+            var firsts = names.Select(n => n.Trim()).Select(n => n.EndsWith(surnames[0], StringComparison.OrdinalIgnoreCase) ? n[..^surnames[0].Length].Trim() : n).ToList();
+            if (firsts.All(f => f.Length > 0))
+            {
+                return Join(firsts) + " " + surnames[0];
+            }
+        }
+
+        return Join(surnames);
     }
 
     /// <summary>Frequent co-stars grouped by the exact set of films they share with the person.</summary>

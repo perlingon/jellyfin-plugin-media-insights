@@ -871,6 +871,22 @@ Check(!InsightsStore.SetTag(withTag, null, "Classic").Contains("<tag>"), "nfo ta
     var jg = LibraryConnections.Compute(ji, "Lead", null, _ => true, _ => null).CoStarGroups;
     Check(jg.Select(g => string.Join("+", g.Members.Select(m => m.Name)) + ":" + g.FilmsTogether).SequenceEqual(new[] { "Extra:4", "Extra+J1+J2:3", "P2+Part:2" }),
         "connections: co-stars sharing more films join the group (" + string.Join("; ", jg.Select(g => string.Join("+", g.Members.Select(m => m.Name)) + ":" + g.FilmsTogether)) + ")");
+    // Director teams: co-directors of 2+ films are one entry; one with other films keeps their own.
+    var ti2 = new ConnectionsIndex
+    {
+        Titles = new()
+        {
+            F(91, 1990, null, new[] { "Lead" }, "Joel Example"), F(92, 2000, null, new[] { "Lead" }, "Joel Example", "Ethan Example"),
+            F(93, 2004, null, new[] { "Lead" }, "Joel Example", "Ethan Example"), F(94, 2010, null, new[] { "Lead" }, "Ann Lord", "Bo Miller"),
+            F(95, 2012, null, new[] { "Lead" }, "Ann Lord", "Bo Miller"), F(96, 2014, null, new[] { "Lead" }, "Solo Dir"),
+        },
+    };
+    var tg = LibraryConnections.Compute(ti2, "Lead", null, _ => true, _ => null).DirectorGroups;
+    string DescribeD(CoStarGroup g) => string.Join("+", g.Members.Select(m => m.Name)) + ":" + g.FilmsTogether + (g.Title is null ? "" : "|" + g.Title.Name);
+    Check(tg.Select(DescribeD).SequenceEqual(new[] { "Joel Example:3", "Joel Example+Ethan Example:2|Joel & Ethan Example", "Ann Lord+Bo Miller:2|Lord & Miller" }),
+        "connections: director teams (" + string.Join("; ", tg.Select(DescribeD)) + ")");
+    Check(LibraryConnections.TeamName(new[] { "Lana Example", "Lilly Example" }) == "Lana & Lilly Example" && LibraryConnections.TeamName(new[] { "A One", "B Two", "C Three" }) == "One, Two & Three",
+        "connections: team names");
     // Film series: the TMDb name when the library has no collection for it; else a "... Collection" holding the films.
     var ti = new ConnectionsIndex
     {
