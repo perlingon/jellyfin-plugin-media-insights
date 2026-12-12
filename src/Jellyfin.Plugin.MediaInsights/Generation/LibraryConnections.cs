@@ -825,6 +825,28 @@ public class LibraryConnections
                     Items = shared.Select(f => f.Id).ToList(),
                 };
             })
+            .ToList();
+
+        // Someone who shares all of a group's films and more also belongs to that group (and keeps
+        // their own entry): they join the largest groups of two or more whose films they all share.
+        var multi = groups.Where(g => g.Members.Count > 1).Select(g => (Group: g, Set: g.Items.ToHashSet())).ToList();
+        foreach (var coStar in coStars)
+        {
+            var own = coStar.Items!.ToHashSet();
+            var within = multi.Where(m => m.Set.IsSubsetOf(own)).ToList();
+            foreach (var target in within.Where(m => m.Set.IsProperSubsetOf(own)
+                && !within.Any(o => o.Group != m.Group && m.Set.IsProperSubsetOf(o.Set))))
+            {
+                target.Group.Members.Add(new ConnectionPerson { Name = coStar.Name, LibraryCount = coStar.LibraryCount });
+            }
+        }
+
+        foreach (var (group, _) in multi)
+        {
+            group.Members = group.Members.OrderByDescending(c => c.LibraryCount).ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        }
+
+        groups = groups
             // Same order as the co-stars: films together, then the member with the most library
             // appearances, then the most recent shared film.
             .OrderByDescending(g => g.FilmsTogether)

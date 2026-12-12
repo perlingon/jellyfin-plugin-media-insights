@@ -858,6 +858,19 @@ Check(!InsightsStore.SetTag(withTag, null, "Classic").Contains("<tag>"), "nfo ta
     var dg = LibraryConnections.Compute(di2, "Lead", null, _ => true, _ => null).CoStarGroups;
     Check(dg.Select(Describe).SequenceEqual(new[] { "N1+N2+N3+N4|director:Dir Z", "M1+M2+M3+M4|films:Film 61/Film 62" }),
         "connections: big groups by director, a second group with the same director falls back to its films (" + string.Join("; ", dg.Select(Describe)) + ")");
+    // Someone sharing all of a group's films and more joins that group and keeps their own entry;
+    // the group's own members don't join smaller groups.
+    var ji = new ConnectionsIndex
+    {
+        Titles = new()
+        {
+            F(81, 2001, null, new[] { "Lead", "J1", "J2", "Extra", "Part", "P2" }, "D1"), F(82, 2004, null, new[] { "Lead", "J1", "J2", "Extra", "Part", "P2" }, "D2"),
+            F(83, 2007, null, new[] { "Lead", "J1", "J2", "Extra" }, "D3"), F(84, 2010, null, new[] { "Lead", "Extra" }, "D4"),
+        },
+    };
+    var jg = LibraryConnections.Compute(ji, "Lead", null, _ => true, _ => null).CoStarGroups;
+    Check(jg.Select(g => string.Join("+", g.Members.Select(m => m.Name)) + ":" + g.FilmsTogether).SequenceEqual(new[] { "Extra:4", "Extra+J1+J2:3", "P2+Part:2" }),
+        "connections: co-stars sharing more films join the group (" + string.Join("; ", jg.Select(g => string.Join("+", g.Members.Select(m => m.Name)) + ":" + g.FilmsTogether)) + ")");
     // Film series: the TMDb name when the library has no collection for it; else a "... Collection" holding the films.
     var ti = new ConnectionsIndex
     {
