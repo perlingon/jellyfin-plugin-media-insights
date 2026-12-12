@@ -887,6 +887,21 @@ Check(!InsightsStore.SetTag(withTag, null, "Classic").Contains("<tag>"), "nfo ta
         "connections: director teams (" + string.Join("; ", tg.Select(DescribeD)) + ")");
     Check(LibraryConnections.TeamName(new[] { "Lana Example", "Lilly Example" }) == "Lana & Lilly Example" && LibraryConnections.TeamName(new[] { "A One", "B Two", "C Three" }) == "One, Two & Three",
         "connections: team names");
+    // Directs often: actors the person directed in 2+ films, grouped like co-stars.
+    var dd = new ConnectionsIndex
+    {
+        Titles = new()
+        {
+            F(101, 2001, null, new[] { "Boss", "R1", "R2", "R3", "R4", "One" }, "Boss"), F(102, 2005, null, new[] { "R1", "R2", "R3", "R4", "Muse" }, "Boss"),
+            F(103, 2009, null, new[] { "Muse" }, "Boss"), F(104, 2010, null, new[] { "R1" }, "Other"),
+        },
+    };
+    dd.Collections = new() { new() { Id = G(700), Name = "Example Theme", Films = new() { G(101), G(103), G(104) } } };
+    var dc = LibraryConnections.Compute(dd, "Boss", null, _ => true, _ => null);
+    Check(dc.DirectedThemes.Single().Films == 2 && dc.Themes.Count == 0, "connections: themes for directed films");
+    Check(dc.DirectedFilms == 3 && dc.FrequentlyDirected.Select(c => c.Name + c.FilmsTogether).SequenceEqual(new[] { "R12", "Muse2", "R22", "R32", "R42" })
+        && dc.DirectedGroups.Select(DescribeD).SequenceEqual(new[] { "R1+R2+R3+R4:2|", "Muse:2" }) && dc.DirectedGroups[0].Title!.Kind == "films",
+        "connections: directs often (" + string.Join("; ", dc.DirectedGroups.Select(DescribeD)) + ")");
     // Film series: the TMDb name when the library has no collection for it; else a "... Collection" holding the films.
     var ti = new ConnectionsIndex
     {
