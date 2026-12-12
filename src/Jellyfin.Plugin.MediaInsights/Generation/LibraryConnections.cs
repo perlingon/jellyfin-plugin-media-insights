@@ -662,11 +662,14 @@ public class LibraryConnections
 
         // Most recurring co-stars first; ties newest first (the film list is already newest first, and the sort is stable).
         answer.Reunions = answer.Reunions.OrderByDescending(r => r.RecurringCoStars.Count).ToList();
+        // Sort (Per): most films together, then most library appearances, then the most recent shared film.
+        var years = films.ToDictionary(f => f.Id, f => f.Year ?? 0);
         answer.FrequentCoStars = together
             .Select(t => new ConnectionPerson { Name = t.Key, FilmsTogether = t.Value.Count, LibraryCount = Count(t.Key), Items = t.Value })
             .Where(c => c.FilmsTogether >= MinFilmsTogether)
             .OrderByDescending(c => c.FilmsTogether)
             .ThenByDescending(c => c.LibraryCount)
+            .ThenByDescending(c => c.Items!.Max(id => years.GetValueOrDefault(id)))
             .ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase)
             .Take(MaxCoStars)
             .ToList();
@@ -733,9 +736,12 @@ public class LibraryConnections
                     Title = members.Count > 1 ? GroupTitle(p, shared, name) : null,
                 };
             })
+            // Same order as the co-stars: films together, then the member with the most library
+            // appearances, then the most recent shared film.
             .OrderByDescending(g => g.FilmsTogether)
+            .ThenByDescending(g => g.Members.Max(m => m.LibraryCount))
+            .ThenByDescending(g => g.Items.Max(id => byId[id].Year ?? 0))
             .ThenByDescending(g => g.Members.Count)
-            .ThenByDescending(g => g.Members.Sum(m => m.LibraryCount))
             .ToList();
         return groups;
     }
