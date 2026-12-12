@@ -1,0 +1,626 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Jellyfin.Data.Enums;
+using MediaBrowser.Common.Configuration;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.Movies;
+using MediaBrowser.Controller.Entities.TV;
+using MediaBrowser.Controller.Library;
+using Microsoft.Extensions.Logging;
+
+namespace Jellyfin.Plugin.MediaInsights.Generation;
+
+/// <summary>One film or show in the connections index: who acts in it and who directed it.</summary>
+public class ConnectionTitle
+{
+    [JsonPropertyName("id")]
+    public Guid Id { get; set; }
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("year")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Year { get; set; }
+
+    /// <summary>True for a show; shows only count towards a person's appearances.</summary>
+    [JsonPropertyName("show")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Show { get; set; }
+
+    /// <summary>Credited actors, in cast order.</summary>
+    [JsonPropertyName("actors")]
+    public List<string> Actors { get; set; } = new();
+
+    [JsonPropertyName("directors")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? Directors { get; set; }
+}
+
+/// <summary>One collection (box set) in the connections index.</summary>
+public class ConnectionCollection
+{
+    [JsonPropertyName("id")]
+    public Guid Id { get; set; }
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Films directly in the collection.</summary>
+    [JsonPropertyName("films")]
+    public List<Guid> Films { get; set; } = new();
+
+    /// <summary>Collections directly in the collection; a collection without any is a leaf.</summary>
+    [JsonPropertyName("children")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<Guid>? Children { get; set; }
+
+    /// <summary>Collections this one is in, nearest first, all the way up.</summary>
+    [JsonPropertyName("ancestors")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<Guid>? Ancestors { get; set; }
+
+    [JsonIgnore]
+    public bool IsLeaf => Children is not { Count: > 0 };
+}
+
+/// <summary>Everything the connections are computed from, built in one pass over the library.</summary>
+public class ConnectionsIndex
+{
+    [JsonPropertyName("built")]
+    public DateTime Built { get; set; }
+
+    [JsonPropertyName("titles")]
+    public List<ConnectionTitle> Titles { get; set; } = new();
+
+    [JsonPropertyName("collections")]
+    public List<ConnectionCollection> Collections { get; set; } = new();
+}
+
+/// <summary>A person in an answer.</summary>
+public class ConnectionPerson
+{
+    /// <summary>The person's Jellyfin item ID, for /Items/{id} and images; null when Jellyfin has no item for the name.</summary>
+    [JsonPropertyName("id")]
+    public Guid? Id { get; set; }
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Acting appearances in the library, films and shows together.</summary>
+    [JsonPropertyName("libraryCount")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int LibraryCount { get; set; }
+
+    /// <summary>Films with the asked person (acting together, or directing the person).</summary>
+    [JsonPropertyName("filmsTogether")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int FilmsTogether { get; set; }
+
+    /// <summary>Those films' item IDs, newest first.</summary>
+    [JsonPropertyName("items")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<Guid>? Items { get; set; }
+}
+
+/// <summary>A film of the asked person with the recurring co-stars in it.</summary>
+public class ConnectionFilm
+{
+    [JsonPropertyName("id")]
+    public Guid Id { get; set; }
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("year")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Year { get; set; }
+
+    /// <summary>Co-stars in this film who act in at least one other title in the library, most appearances first.</summary>
+    [JsonPropertyName("recurringCoStars")]
+    public List<ConnectionPerson> RecurringCoStars { get; set; } = new();
+}
+
+/// <summary>A collection where the asked person acts in several films.</summary>
+public class ConnectionTheme
+{
+    [JsonPropertyName("id")]
+    public Guid Id { get; set; }
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The person's films in the collection.</summary>
+    [JsonPropertyName("films")]
+    public int Films { get; set; }
+
+    /// <summary>Films in the collection altogether.</summary>
+    [JsonPropertyName("collectionSize")]
+    public int CollectionSize { get; set; }
+
+    [JsonPropertyName("items")]
+    public List<Guid> Items { get; set; } = new();
+}
+
+/// <summary>The answer for one person.</summary>
+public class PersonConnections
+{
+    [JsonPropertyName("person")]
+    public ConnectionPerson Person { get; set; } = new();
+
+    /// <summary>When the library was last read for connections.</summary>
+    [JsonPropertyName("built")]
+    public DateTime Built { get; set; }
+
+    /// <summary>Films the person acts in.</summary>
+    [JsonPropertyName("films")]
+    public int Films { get; set; }
+
+    /// <summary>Shows the person acts in.</summary>
+    [JsonPropertyName("shows")]
+    public int Shows { get; set; }
+
+    /// <summary>Directors of the person's films, most films together first.</summary>
+    [JsonPropertyName("directedBy")]
+    public List<ConnectionPerson> DirectedBy { get; set; } = new();
+
+    /// <summary>The person's films, most recurring co-stars first.</summary>
+    [JsonPropertyName("reunions")]
+    public List<ConnectionFilm> Reunions { get; set; } = new();
+
+    /// <summary>Recurring co-stars, most films together first, then most appearances.</summary>
+    [JsonPropertyName("frequentCoStars")]
+    public List<ConnectionPerson> FrequentCoStars { get; set; } = new();
+
+    /// <summary>Collections the person keeps coming back to (at most <see cref="LibraryConnections.MaxThemes"/>).</summary>
+    [JsonPropertyName("themes")]
+    public List<ConnectionTheme> Themes { get; set; } = new();
+}
+
+/// <summary>A collection that has collections in it, for choosing which ones hold themes.</summary>
+public class ParentCollection
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Leaf collections somewhere inside it.</summary>
+    [JsonPropertyName("leaves")]
+    public int Leaves { get; set; }
+
+    /// <summary>Its own parents' names, outermost first, for telling apart nested parents.</summary>
+    [JsonPropertyName("path")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Path { get; set; }
+}
+
+/// <summary>
+/// Library connections: who works with whom, and the collections a person keeps coming back to,
+/// computed from the library alone (no Claude, no web). One pass over the library builds an index
+/// (connections/index.json); each person's answer is computed from it in memory on request.
+/// </summary>
+public class LibraryConnections
+{
+    /// <summary>A collection counts as a theme for a person from this many of their films in it.</summary>
+    public const int MinFilmsInTheme = 2;
+
+    /// <summary>Most themes in an answer.</summary>
+    public const int MaxThemes = 4;
+
+    /// <summary>Most recurring co-stars in an answer.</summary>
+    public const int MaxCoStars = 50;
+
+    /// <summary>Special value in the theme parents setting: collections not inside any collection.</summary>
+    public const string TopLevel = "top";
+
+    private const int PeopleBatch = 400;
+
+    private static readonly JsonSerializerOptions JsonOptions = new();
+    private readonly ILibraryManager _libraryManager;
+    private readonly ILogger<LibraryConnections> _logger;
+    private readonly string _path;
+    private readonly SemaphoreSlim _buildLock = new(1, 1);
+    private readonly object _personIdLock = new();
+    private Dictionary<string, Guid?> _personIds = new(StringComparer.OrdinalIgnoreCase);
+    private Prepared? _prepared;
+
+    public LibraryConnections(ILibraryManager libraryManager, IApplicationPaths paths, ILogger<LibraryConnections> logger)
+    {
+        _libraryManager = libraryManager;
+        _logger = logger;
+        _path = Path.Combine(paths.PluginConfigurationsPath, "MediaInsights", "connections", "index.json");
+    }
+
+    /// <summary>When the index was last built, or null when it never was.</summary>
+    public DateTime? LastBuilt => Current()?.Index.Built;
+
+    /// <summary>Reads the library and replaces the index.</summary>
+    public async Task BuildAsync(IProgress<double>? progress, CancellationToken ct)
+    {
+        await _buildLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var started = DateTime.UtcNow;
+            var index = ReadLibrary(progress, ct);
+            Save(index);
+            _prepared = new Prepared(index);
+            lock (_personIdLock)
+            {
+                _personIds = new Dictionary<string, Guid?>(StringComparer.OrdinalIgnoreCase);
+            }
+
+            _logger.LogInformation(
+                "Media Insights: library connections built from {Titles} titles and {Collections} collections in {Seconds:0.0} s",
+                index.Titles.Count,
+                index.Collections.Count,
+                (DateTime.UtcNow - started).TotalSeconds);
+        }
+        finally
+        {
+            _buildLock.Release();
+        }
+    }
+
+    /// <summary>The index, building it first when there is none yet.</summary>
+    public async Task<bool> EnsureBuiltAsync(CancellationToken ct)
+    {
+        if (Current() is not null)
+        {
+            return true;
+        }
+
+        await BuildAsync(null, ct).ConfigureAwait(false);
+        return Current() is not null;
+    }
+
+    private Prepared? Current()
+    {
+        if (_prepared is { } p)
+        {
+            return p;
+        }
+
+        try
+        {
+            if (File.Exists(_path) && JsonSerializer.Deserialize<ConnectionsIndex>(File.ReadAllText(_path)) is { } index)
+            {
+                _prepared = new Prepared(index);
+            }
+        }
+        catch (Exception e) when (e is JsonException or IOException)
+        {
+            _logger.LogWarning(e, "Unreadable library connections file {Path}", _path);
+        }
+
+        return _prepared;
+    }
+
+    private void Save(ConnectionsIndex index)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+        File.WriteAllText(_path + ".tmp", JsonSerializer.Serialize(index, JsonOptions));
+        File.Move(_path + ".tmp", _path, true);
+    }
+
+    private ConnectionsIndex ReadLibrary(IProgress<double>? progress, CancellationToken ct)
+    {
+        var items = _libraryManager.GetItemList(new InternalItemsQuery
+        {
+            IncludeItemTypes = new[] { BaseItemKind.Movie, BaseItemKind.Series },
+            Recursive = true,
+            IsVirtualItem = false,
+        });
+        var titles = new List<ConnectionTitle>(items.Count);
+        for (var start = 0; start < items.Count; start += PeopleBatch)
+        {
+            ct.ThrowIfCancellationRequested();
+            var chunk = items.Skip(start).Take(PeopleBatch).ToList();
+            var people = _libraryManager.GetPeopleByItems(chunk.Select(i => i.Id).ToList());
+            foreach (var item in chunk)
+            {
+                var credits = people.TryGetValue(item.Id, out var found) ? found : null;
+                titles.Add(new ConnectionTitle
+                {
+                    Id = item.Id,
+                    Name = item.Name ?? string.Empty,
+                    Year = item.ProductionYear,
+                    Show = item is Series,
+                    Actors = Names(credits, PersonKind.Actor) ?? new List<string>(),
+                    Directors = item is Series ? null : Names(credits, PersonKind.Director),
+                });
+            }
+
+            progress?.Report(80.0 * Math.Min(items.Count, start + PeopleBatch) / Math.Max(1, items.Count));
+        }
+
+        var boxSets = _libraryManager.GetItemList(new InternalItemsQuery
+        {
+            IncludeItemTypes = new[] { BaseItemKind.BoxSet },
+            Recursive = true,
+        }).OfType<BoxSet>().ToList();
+        var collections = new List<ConnectionCollection>(boxSets.Count);
+        foreach (var boxSet in boxSets)
+        {
+            ct.ThrowIfCancellationRequested();
+            var children = boxSet.GetLinkedChildren();
+            collections.Add(new ConnectionCollection
+            {
+                Id = boxSet.Id,
+                Name = boxSet.Name ?? string.Empty,
+                Films = children.OfType<Movie>().Select(m => m.Id).Distinct().ToList(),
+                Children = children.OfType<BoxSet>().Select(b => b.Id).Distinct().ToList() is { Count: > 0 } sub ? sub : null,
+            });
+        }
+
+        AddAncestors(collections);
+        progress?.Report(100);
+        return new ConnectionsIndex { Built = DateTime.UtcNow, Titles = titles, Collections = collections };
+    }
+
+    private static List<string>? Names(IEnumerable<PersonInfo>? credits, PersonKind kind)
+    {
+        if (credits is null)
+        {
+            return null;
+        }
+
+        var names = credits.Where(p => p.Type == kind && !string.IsNullOrWhiteSpace(p.Name))
+            .Select(p => p.Name.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return names.Count > 0 ? names : null;
+    }
+
+    /// <summary>Notes every collection's parents, nearest first (a collection may sit in several).</summary>
+    internal static void AddAncestors(List<ConnectionCollection> collections)
+    {
+        var parents = new Dictionary<Guid, List<Guid>>();
+        foreach (var c in collections)
+        {
+            foreach (var child in c.Children ?? new List<Guid>())
+            {
+                if (!parents.TryGetValue(child, out var list))
+                {
+                    parents[child] = list = new List<Guid>();
+                }
+
+                list.Add(c.Id);
+            }
+        }
+
+        foreach (var c in collections)
+        {
+            var seen = new List<Guid>();
+            var queue = new Queue<Guid>(parents.GetValueOrDefault(c.Id) ?? new List<Guid>());
+            while (queue.Count > 0)
+            {
+                var p = queue.Dequeue();
+                if (p == c.Id || seen.Contains(p))
+                {
+                    continue; // a loop or a parent reached twice
+                }
+
+                seen.Add(p);
+                foreach (var up in parents.GetValueOrDefault(p) ?? new List<Guid>())
+                {
+                    queue.Enqueue(up);
+                }
+            }
+
+            c.Ancestors = seen.Count > 0 ? seen : null;
+        }
+    }
+
+    /// <summary>Collections that have collections in them, for the settings page.</summary>
+    public List<ParentCollection> ParentCollections()
+    {
+        if (Current() is not { } p)
+        {
+            return new List<ParentCollection>();
+        }
+
+        var byId = p.Index.Collections.ToDictionary(c => c.Id);
+        return p.Index.Collections
+            .Where(c => !c.IsLeaf)
+            .Select(c => new ParentCollection
+            {
+                Id = c.Id.ToString("N"),
+                Name = c.Name,
+                Leaves = p.Index.Collections.Count(l => l.IsLeaf && l.Ancestors is { } a && a.Contains(c.Id)),
+                Path = c.Ancestors is { Count: > 0 } a
+                    ? string.Join(" › ", a.AsEnumerable().Reverse().Select(id => byId.TryGetValue(id, out var x) ? x.Name : "?"))
+                    : null,
+            })
+            .OrderBy(c => c.Path ?? string.Empty, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>
+    /// The connections of the person with this name, or null when the index isn't built.
+    /// <paramref name="canSee"/> filters the titles in the answer (the counts stay library-wide).
+    /// </summary>
+    public PersonConnections? ForPerson(string name, Guid? personId, string? themeParents, Func<Guid, bool> canSee)
+    {
+        if (Current() is not { } p)
+        {
+            return null;
+        }
+
+        return Compute(p, name, themeParents, canSee, n => n.Equals(name, StringComparison.OrdinalIgnoreCase) ? personId : PersonId(n), p.Index.Built);
+    }
+
+    /// <summary>The answer, from the index alone (also used by the self-checks).</summary>
+    internal static PersonConnections Compute(ConnectionsIndex index, string name, string? themeParents, Func<Guid, bool> canSee, Func<string, Guid?> personId) =>
+        Compute(new Prepared(index), name, themeParents, canSee, personId, index.Built);
+
+    private static PersonConnections Compute(Prepared p, string name, string? themeParents, Func<Guid, bool> canSee, Func<string, Guid?> personId, DateTime built)
+    {
+        var acting = p.ActingIn.GetValueOrDefault(name) ?? new List<ConnectionTitle>();
+        var films = acting.Where(t => !t.Show && canSee(t.Id)).OrderByDescending(t => t.Year ?? 0).ToList();
+        var answer = new PersonConnections
+        {
+            Person = new ConnectionPerson { Id = personId(name), Name = name, LibraryCount = acting.Count },
+            Built = built,
+            Films = films.Count,
+            Shows = acting.Count(t => t.Show && canSee(t.Id)),
+        };
+
+        // Directed by: the directors of the films the person acts in (not the person directing themselves).
+        answer.DirectedBy = films
+            .SelectMany(f => (f.Directors ?? new List<string>()).Select(d => (Director: d, Film: f)))
+            .Where(x => !x.Director.Equals(name, StringComparison.OrdinalIgnoreCase))
+            .GroupBy(x => x.Director, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new ConnectionPerson
+            {
+                Name = g.First().Director,
+                FilmsTogether = g.Select(x => x.Film.Id).Distinct().Count(),
+                Items = g.Select(x => x.Film.Id).Distinct().ToList(),
+            })
+            .OrderByDescending(d => d.FilmsTogether)
+            .ThenBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+
+        // Co-stars: actors in the person's films who act in at least one other title in the library.
+        int Count(string actor) => p.ActingIn.GetValueOrDefault(actor)?.Count ?? 0;
+        var together = new Dictionary<string, List<Guid>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var film in films)
+        {
+            var recurring = film.Actors
+                .Where(a => !a.Equals(name, StringComparison.OrdinalIgnoreCase) && Count(a) > 1)
+                .ToList();
+            foreach (var actor in recurring)
+            {
+                if (!together.TryGetValue(actor, out var list))
+                {
+                    together[actor] = list = new List<Guid>();
+                }
+
+                list.Add(film.Id);
+            }
+
+            answer.Reunions.Add(new ConnectionFilm
+            {
+                Id = film.Id,
+                Name = film.Name,
+                Year = film.Year,
+                RecurringCoStars = recurring
+                    .Select(a => new ConnectionPerson { Name = a, LibraryCount = Count(a) })
+                    .OrderByDescending(c => c.LibraryCount)
+                    .ToList(),
+            });
+        }
+
+        // Most recurring co-stars first; ties newest first (the film list is already newest first, and the sort is stable).
+        answer.Reunions = answer.Reunions.OrderByDescending(r => r.RecurringCoStars.Count).ToList();
+        answer.FrequentCoStars = together
+            .Select(t => new ConnectionPerson { Name = t.Key, FilmsTogether = t.Value.Count, LibraryCount = Count(t.Key), Items = t.Value })
+            .OrderByDescending(c => c.FilmsTogether)
+            .ThenByDescending(c => c.LibraryCount)
+            .ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Take(MaxCoStars)
+            .ToList();
+
+        // Themes: leaf collections (no collections in them) under the chosen parents, with at least
+        // MinFilmsInTheme of the person's films; most films first, then the smaller collection.
+        var parents = ThemeParents(themeParents);
+        var filmIds = films.Select(f => f.Id).ToHashSet();
+        answer.Themes = p.Index.Collections
+            .Where(c => c.IsLeaf && CountsAsTheme(c, parents))
+            .Select(c => new ConnectionTheme
+            {
+                Id = c.Id,
+                Name = c.Name,
+                CollectionSize = c.Films.Count,
+                Items = c.Films.Where(filmIds.Contains).ToList(),
+            })
+            .Where(t => t.Items.Count >= MinFilmsInTheme && canSee(t.Id))
+            .Select(t =>
+            {
+                t.Films = t.Items.Count;
+                return t;
+            })
+            .OrderByDescending(t => t.Films)
+            .ThenBy(t => t.CollectionSize)
+            .ThenBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Take(MaxThemes)
+            .ToList();
+
+        foreach (var person in answer.DirectedBy.Concat(answer.FrequentCoStars).Concat(answer.Reunions.SelectMany(r => r.RecurringCoStars)))
+        {
+            person.Id = personId(person.Name);
+        }
+
+        return answer;
+    }
+
+    /// <summary>The chosen theme parents (collection IDs and/or "top"); null means every leaf collection counts.</summary>
+    internal static HashSet<string>? ThemeParents(string? setting)
+    {
+        var set = (setting ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(s => Guid.TryParse(s, out var g) ? g.ToString("N") : s.ToLowerInvariant())
+            .ToHashSet();
+        return set.Count > 0 ? set : null;
+    }
+
+    internal static bool CountsAsTheme(ConnectionCollection c, HashSet<string>? parents) =>
+        parents is null
+        || (c.Ancestors is not { Count: > 0 } ? parents.Contains(TopLevel) : c.Ancestors.Any(a => parents.Contains(a.ToString("N"))));
+
+    /// <summary>The Jellyfin person item ID for a name (cached until the next build).</summary>
+    private Guid? PersonId(string name)
+    {
+        lock (_personIdLock)
+        {
+            if (_personIds.TryGetValue(name, out var known))
+            {
+                return known;
+            }
+        }
+
+        Guid? id = null;
+        try
+        {
+            id = _libraryManager.GetPerson(name)?.Id;
+        }
+        catch (Exception e)
+        {
+            _logger.LogDebug(e, "No person item for {Name}", name);
+        }
+
+        lock (_personIdLock)
+        {
+            _personIds[name] = id;
+        }
+
+        return id;
+    }
+
+    /// <summary>The index with its lookup by actor.</summary>
+    private sealed class Prepared
+    {
+        public Prepared(ConnectionsIndex index)
+        {
+            Index = index;
+            ActingIn = new Dictionary<string, List<ConnectionTitle>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var title in index.Titles)
+            {
+                foreach (var actor in title.Actors)
+                {
+                    if (!ActingIn.TryGetValue(actor, out var list))
+                    {
+                        ActingIn[actor] = list = new List<ConnectionTitle>();
+                    }
+
+                    list.Add(title);
+                }
+            }
+        }
+
+        public ConnectionsIndex Index { get; }
+
+        public Dictionary<string, List<ConnectionTitle>> ActingIn { get; }
+    }
+}

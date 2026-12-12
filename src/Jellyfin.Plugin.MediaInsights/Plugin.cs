@@ -29,7 +29,8 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         "Generates a short critics' consensus, mood, heads-up, awards summary, trivia and plot "
         + "summaries for films and shows with Claude, with translations and localized titles and "
         + "taglines, stores them in the .nfo files and serves them through the Jellyfin API for "
-        + "third-party clients.";
+        + "third-party clients. Also finds library connections for person pages (directors, co-stars, "
+        + "recurring collections) from the library alone.";
 
     public IEnumerable<PluginPageInfo> GetPages()
     {

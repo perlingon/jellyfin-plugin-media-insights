@@ -772,6 +772,54 @@ Check(withTag.Contains("<tag>Classic</tag>") && !withTag.Contains("<tag>Cult</ta
 Check(InsightsStore.SetTag(withTag, "Classic", null) == withTag, "nfo tag not added twice");
 Check(!InsightsStore.SetTag(withTag, null, "Classic").Contains("<tag>"), "nfo tag removed");
 
+// Library connections: a small made-up library.
+{
+    Guid G(int n) => new Guid(n, 0, 0, new byte[8]);
+    ConnectionTitle Film(int n, int year, string[] actors, params string[] directors) =>
+        new() { Id = G(n), Name = "Film " + n, Year = year, Actors = actors.ToList(), Directors = directors.Length > 0 ? directors.ToList() : null };
+    var index = new ConnectionsIndex
+    {
+        Built = DateTime.UtcNow,
+        Titles = new()
+        {
+            Film(1, 2001, new[] { "Lead", "Pal", "Once" }, "Dir A"),
+            Film(2, 2005, new[] { "Lead", "Pal", "Other" }, "Dir A"),
+            Film(3, 2010, new[] { "Lead", "Other", "Pal" }, "Dir B", "Lead"),
+            Film(4, 2012, new[] { "Lead" }, "Dir C"),
+            Film(5, 2015, new[] { "Other", "Pal" }, "Dir A"),
+            Film(6, 2016, new[] { "Stranger" }, "Lead"), // directed, not acted: doesn't count
+            new() { Id = G(7), Name = "Show 7", Show = true, Actors = new() { "Lead", "Other", "Guest" } },
+        },
+        Collections = new()
+        {
+            new() { Id = G(100), Name = "Themes", Children = new() { G(101), G(102) } },
+            new() { Id = G(101), Name = "Theme one", Films = new() { G(1), G(2), G(5) } },
+            new() { Id = G(102), Name = "Theme two", Films = new() { G(3), G(4) } },
+            new() { Id = G(200), Name = "Formats", Children = new() { G(201) } },
+            new() { Id = G(201), Name = "Wide", Films = new() { G(1), G(2), G(3) } },
+            new() { Id = G(300), Name = "Loose", Films = new() { G(2), G(4) } },
+        },
+    };
+    LibraryConnections.AddAncestors(index.Collections);
+    var c = LibraryConnections.Compute(index, "Lead", null, _ => true, _ => null);
+    Check(c.Films == 4 && c.Shows == 1 && c.Person.LibraryCount == 5, "connections: films and shows counted from acting credits only");
+    Check(c.DirectedBy.Select(d => d.Name + d.FilmsTogether).SequenceEqual(new[] { "Dir A2", "Dir B1", "Dir C1" }), "connections: directors sorted by films together, the person themselves left out");
+    Check(c.Reunions.Select(r => r.Name).SequenceEqual(new[] { "Film 3", "Film 2", "Film 1", "Film 4" }) && c.Reunions[2].RecurringCoStars.Single().Name == "Pal",
+        "connections: reunions by recurring co-stars, newest first on ties; one-off actors left out");
+    Check(c.FrequentCoStars.Select(p => p.Name + p.FilmsTogether + "/" + p.LibraryCount).SequenceEqual(new[] { "Pal3/4", "Other2/4" }), "connections: frequent co-stars by films together, then appearances");
+    Check(c.Themes.Select(t => t.Name + t.Films).SequenceEqual(new[] { "Wide3", "Loose2", "Theme two2", "Theme one2" }), "connections: leaf collections with 2+ films, parents left out");
+    var themed = LibraryConnections.Compute(index, "Lead", G(100).ToString("N"), _ => true, _ => null);
+    Check(themed.Themes.Select(t => t.Name).SequenceEqual(new[] { "Theme two", "Theme one" }), "connections: only collections under the chosen parents");
+    var withTop = LibraryConnections.Compute(index, "Lead", G(100).ToString() + ", top", _ => true, _ => null);
+    Check(withTop.Themes.Select(t => t.Name).SequenceEqual(new[] { "Loose", "Theme two", "Theme one" }), "connections: \"top\" adds collections not inside any other");
+    var hidden = LibraryConnections.Compute(index, "Lead", null, id => id != G(3), _ => null);
+    Check(hidden.Films == 3 && hidden.Reunions.All(r => r.Id != G(3)) && hidden.Themes.All(t => !t.Items.Contains(G(3))), "connections: titles the user can't see are left out");
+    var json = System.Text.Json.JsonSerializer.Serialize(index);
+    var loaded = System.Text.Json.JsonSerializer.Deserialize<ConnectionsIndex>(json)!;
+    Check(loaded.Collections.Single(x => x.Id == G(101)).Ancestors!.Single() == G(100) && loaded.Titles.Single(t => t.Id == G(7)).Show, "connections: index survives a save and load");
+}
+
+
 return failures;
 
 class FakePaths : MediaBrowser.Common.Configuration.IApplicationPaths
