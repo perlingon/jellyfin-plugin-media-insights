@@ -312,7 +312,8 @@ film is not "in" it.
 }
 ```
 
-The scheduled task **Find library connections** (daily at 02:00) reads the library
+The scheduled task **Find library connections** (daily at 02:00, also in the
+Overview tab's status box with a **Run** button and live progress) reads the library
 in one pass; each answer is then worked out in memory, so a person page costs no
 database-heavy query. The first request after installing reads the library first.
 Users only get titles they can see; counts are library-wide. 404 when the person is
@@ -360,7 +361,7 @@ for the next run.
 
 ### `POST /MediaInsights/Run/{task}` and `POST /MediaInsights/RunNow` (administrators)
 
-`Run/generate` or `Run/renewal` starts that scheduled task now. `RunNow` runs the full
+`Run/generate`, `Run/renewal` or `Run/connections` starts that scheduled task now. `RunNow` runs the full
 renewal check and then "Generate media insights", as one generate run. Both answer 204,
 or 409 while the task is already running.
 

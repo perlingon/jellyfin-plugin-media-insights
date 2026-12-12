@@ -229,8 +229,13 @@ public class LibraryConnections
 
     private readonly IServiceProvider _services;
 
-    public LibraryConnections(ILibraryManager libraryManager, IApplicationPaths paths, IServiceProvider services, ILogger<LibraryConnections> logger)
+    private readonly TaskProgress _tracker;
+    private readonly UsageLog _usage;
+
+    public LibraryConnections(ILibraryManager libraryManager, IApplicationPaths paths, IServiceProvider services, TaskProgress tracker, UsageLog usage, ILogger<LibraryConnections> logger)
     {
+        _tracker = tracker;
+        _usage = usage;
         _services = services;
         _libraryManager = libraryManager;
         _logger = logger;
@@ -240,14 +245,19 @@ public class LibraryConnections
     /// <summary>When the index was last built, or null when it never was.</summary>
     public DateTime? LastBuilt => Current()?.Index.Built;
 
-    /// <summary>Reads the library and replaces the index.</summary>
+    /// <summary>
+    /// Reads the library and replaces the index. The run shows in the Overview status box and in
+    /// Jellyfin's scheduled tasks (progress goes out over the dashboard's web socket like any task's).
+    /// </summary>
     public async Task BuildAsync(IProgress<double>? progress, CancellationToken ct)
     {
         await _buildLock.WaitAsync(ct).ConfigureAwait(false);
+        var run = _tracker.Begin("connections", progress ?? new Progress<double>());
+        var status = "done";
         try
         {
             var started = DateTime.UtcNow;
-            var index = ReadLibrary(progress, ct);
+            var index = ReadLibrary(run, ct);
             Save(index);
             _prepared = new Prepared(index);
             lock (_personIdLock)
@@ -255,17 +265,36 @@ public class LibraryConnections
                 _personIds = new Dictionary<string, Guid?>(StringComparer.OrdinalIgnoreCase);
             }
 
+            run.Count(c =>
+            {
+                c.Checked = index.Titles.Count;
+                c.Series = index.Collections.Count;
+            });
             _logger.LogInformation(
                 "Media Insights: library connections built from {Titles} titles and {Collections} collections in {Seconds:0.0} s",
                 index.Titles.Count,
                 index.Collections.Count,
                 (DateTime.UtcNow - started).TotalSeconds);
         }
+        catch (OperationCanceledException)
+        {
+            status = "cancelled";
+            throw;
+        }
+        catch
+        {
+            status = "failed";
+            throw;
+        }
         finally
         {
+            run.Finish(status, null, _usage);
             _buildLock.Release();
         }
     }
+
+    /// <summary>Whether a build is running now.</summary>
+    public bool Running => _buildLock.CurrentCount == 0;
 
     /// <summary>The index, building it first when there is none yet.</summary>
     public async Task<bool> EnsureBuiltAsync(CancellationToken ct)
@@ -308,7 +337,7 @@ public class LibraryConnections
         File.Move(_path + ".tmp", _path, true);
     }
 
-    private ConnectionsIndex ReadLibrary(IProgress<double>? progress, CancellationToken ct)
+    private ConnectionsIndex ReadLibrary(RunProgress run, CancellationToken ct)
     {
         var items = _libraryManager.GetItemList(new InternalItemsQuery
         {
@@ -317,6 +346,7 @@ public class LibraryConnections
             IsVirtualItem = false,
         });
         var titles = new List<ConnectionTitle>(items.Count);
+        run.Phase("titles", 0, 85, items.Count);
         for (var start = 0; start < items.Count; start += PeopleBatch)
         {
             ct.ThrowIfCancellationRequested();
@@ -336,7 +366,8 @@ public class LibraryConnections
                 });
             }
 
-            progress?.Report(80.0 * Math.Min(items.Count, start + PeopleBatch) / Math.Max(1, items.Count));
+            run.Count(c => c.Checked = titles.Count);
+            run.Update(titles.Count);
         }
 
         var boxSets = _libraryManager.GetItemList(new InternalItemsQuery
@@ -350,9 +381,11 @@ public class LibraryConnections
         var movieIds = titles.Where(t => !t.Show).Select(t => t.Id).ToHashSet();
         var boxSetIds = boxSets.Select(b => b.Id).ToHashSet();
         var collections = new List<ConnectionCollection>(boxSets.Count);
+        run.Phase("collections", 85, 100, boxSets.Count);
         foreach (var boxSet in boxSets)
         {
             ct.ThrowIfCancellationRequested();
+            run.Step(boxSet.Name);
             List<Guid> children;
             try
             {
@@ -374,7 +407,6 @@ public class LibraryConnections
         }
 
         AddAncestors(collections);
-        progress?.Report(100);
         return new ConnectionsIndex { Built = DateTime.UtcNow, Titles = titles, Collections = collections };
     }
 

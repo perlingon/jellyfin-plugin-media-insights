@@ -71,6 +71,7 @@ public class StatusController : ControllerBase
             Now = DateTime.UtcNow,
             Generate = tasks.GetValueOrDefault("generate") ?? new TaskState(),
             Renewal = tasks.GetValueOrDefault("renewal") ?? new TaskState(),
+            Connections = tasks.GetValueOrDefault("connections") ?? new TaskState(),
             PendingBatch = pending is null ? null : new
             {
                 pending.Stage,
@@ -104,7 +105,7 @@ public class StatusController : ControllerBase
         return NoContent();
     }
 
-    /// <summary>Starts "Generate media insights" (generate) or "Check renewal status" (renewal) now. 409 while it runs.</summary>
+    /// <summary>Starts "Generate media insights" (generate), "Check renewal status" (renewal) or "Find library connections" (connections) now. 409 while it runs.</summary>
     [HttpPost("Run/{task}")]
     [Authorize(Policy = "RequiresElevation")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -112,7 +113,7 @@ public class StatusController : ControllerBase
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public ActionResult PostRun([FromRoute] string task)
     {
-        if (task is not ("generate" or "renewal"))
+        if (task is not ("generate" or "renewal" or "connections"))
         {
             return NotFound();
         }
@@ -125,6 +126,10 @@ public class StatusController : ControllerBase
         if (task == "generate")
         {
             _tasks.QueueIfNotRunning<GenerateInsightsTask>();
+        }
+        else if (task == "connections")
+        {
+            _tasks.QueueIfNotRunning<BuildConnectionsTask>();
         }
         else
         {
