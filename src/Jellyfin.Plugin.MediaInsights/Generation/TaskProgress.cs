@@ -28,13 +28,13 @@ public class RunSummary
     /// <summary>Titles or fills that failed and are tried again on a later run.</summary>
     public int Failed { get; set; }
 
-    /// <summary>Series checked by the renewal check.</summary>
+    /// <summary>Series checked by the renewal check; library connections: films and shows read.</summary>
     public int Checked { get; set; }
 
     /// <summary>Web searches the renewal check made.</summary>
     public int WebSearches { get; set; }
 
-    /// <summary>Renewal: every series looked at in the first pass.</summary>
+    /// <summary>Renewal: every series looked at in the first pass; library connections: collections read.</summary>
     public int Series { get; set; }
 
     /// <summary>Renewal: web checks this run will make (due ones, up to the per-run limit).</summary>
@@ -278,6 +278,18 @@ public sealed class RunProgress
             }
 
             at = State.Total > 0 ? _from + ((_to - _from) * Math.Min(1.0, (double)State.Done / State.Total)) : _from;
+        });
+        Report(at);
+    }
+
+    /// <summary>Set how many of the phase's steps are done.</summary>
+    public void Update(int done)
+    {
+        double at = 0;
+        _owner.Update(() =>
+        {
+            State.Done = done;
+            at = State.Total > 0 ? _from + ((_to - _from) * Math.Min(1.0, (double)done / State.Total)) : _from;
         });
         Report(at);
     }

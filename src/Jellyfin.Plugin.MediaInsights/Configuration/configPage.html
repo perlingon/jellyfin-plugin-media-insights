@@ -833,6 +833,22 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                 return html;
             }
 
+            // "Reading cast and directors: 400 of 1093 titles" while running; the last run's counts after.
+            function connectionsLine(t) {
+                var c = t.counts || {};
+                if (t.running) {
+                    var line = t.phase === 'collections' ? 'Reading collections' + of(t) + cur(t)
+                        : t.phase === 'titles' ? 'Reading cast and directors' + of(t, 'titles')
+                        : 'Running';
+                    return line + bar(t.percent);
+                }
+                var r = t.lastRun;
+                if (!r) return 'Not built yet. Built tonight, or now with Run.';
+                var secs = Math.max(0, (new Date(r.finished) - new Date(r.started)) / 1000);
+                return 'Last run finished ' + clock(r.finished) + endNote(r) + ': ' + plural(r.checked || 0, 'title', 'titles') + ' and ' +
+                    plural(r.series || 0, 'collection', 'collections') + ' read in ' + (secs < 10 ? secs.toFixed(1) : Math.round(secs)) + ' s. No AI, no cost.';
+            }
+
             function renewalLine(t) {
                 var c = t.counts || {};
                 if (t.running) {
@@ -935,10 +951,12 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     ApiClient.getPluginConfiguration(pluginId).catch(function () { return {}; })
                 ]).then(function (res) {
                     var s = res[0], renewalOn = res[1].EnableRenewalCheck !== false && !!res[1].TmdbApiKey;
-                    var running = s.generate.running || s.renewal.running;
+                    var connectionsOn = res[1].EnableLibraryConnections !== false, cn = s.connections || {};
+                    var running = s.generate.running || s.renewal.running || cn.running;
                     box.innerHTML = '<div>' + runButton('generate', s.generate) + '<b>Generate media insights.</b> ' + generateLine(s.generate, s.pendingBatch) + '</div>' +
                         // The renewal task is hidden while the check is turned off (unless a run is still going).
                         (renewalOn || s.renewal.running ? '<div style="margin-top:.5em">' + runButton('renewal', s.renewal) + '<b>Renewal check.</b> ' + renewalLine(s.renewal) + '</div>' : '') +
+                        (connectionsOn || cn.running ? '<div style="margin-top:.5em">' + runButton('connections', cn) + '<b>Library connections.</b> ' + connectionsLine(cn) + '</div>' : '') +
                         // Nothing written yet (a new install): start now instead of waiting for the night.
                         (!running && !s.generate.lastRun && !runNowSent
                             ? '<div style="margin-top:.8em"><button is="emby-button" type="button" class="raised button-submit emby-button mi-runNow" style="width:auto;margin:0">Run now</button>' +
@@ -1060,21 +1078,18 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                 var list = page.querySelector('#ThemeParentsList'), empty = page.querySelector('#ThemeParentsEmpty');
                 list.innerHTML = '';
                 list.removeAttribute('data-keep');
+                // Rows are added as HTML, like the page's own checkboxes, so Jellyfin sets them up the same way.
+                function esc(v) { return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
                 function row(value, label) {
-                    var l = document.createElement('label');
-                    var box = document.createElement('input', { is: 'emby-checkbox' });
-                    box.type = 'checkbox'; box.setAttribute('is', 'emby-checkbox'); box.setAttribute('data-theme-parent', value);
-                    box.checked = chosen.indexOf(value) >= 0;
-                    var span = document.createElement('span'); span.textContent = label;
-                    l.appendChild(box); l.appendChild(span); list.appendChild(l);
+                    return '<label><input type="checkbox" is="emby-checkbox" data-theme-parent="' + esc(value) + '"' + (chosen.indexOf(value) >= 0 ? ' checked' : '') + ' /><span>' + esc(label) + '</span></label>';
                 }
                 fetch(ApiClient.getUrl('MediaInsights/Connections/ParentCollections'), { headers: { Authorization: 'MediaBrowser Token="' + ApiClient.accessToken() + '"' } })
                     .then(function (r) { return r.json().catch(function () { return { error: 'HTTP ' + r.status }; }); })
                     .then(function (answer) {
                         if (answer.error) throw new Error(answer.error);
                         var parents = answer.parents || [];
-                        parents.forEach(function (c) { row(c.id, (c.path ? c.path + ' › ' : '') + c.name + ' (' + c.leaves + (c.leaves === 1 ? ' collection)' : ' collections)')); });
-                        if (parents.length) row('top', 'Collections not inside any other collection');
+                        list.innerHTML = parents.map(function (c) { return row(c.id, (c.path ? c.path + ' › ' : '') + c.name + ' (' + c.leaves + (c.leaves === 1 ? ' collection)' : ' collections)')); }).join('')
+                            + (parents.length ? row('top', 'Collections not inside any other collection') : '');
                         // Keep saved choices whose collection is gone from the library out of the list, but saved.
                         list.setAttribute('data-unknown', chosen.filter(function (id) { return id !== 'top' && !parents.some(function (c) { return c.id === id; }); }).join(','));
                         empty.style.display = parents.length ? 'none' : '';
