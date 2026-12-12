@@ -817,6 +817,39 @@ Check(!InsightsStore.SetTag(withTag, null, "Classic").Contains("<tag>"), "nfo ta
     var cstats = LibraryConnections.Stats(index, G(100).ToString("N"));
     Check(cstats.Films == 6 && cstats.Shows == 1 && cstats.RecurringActors == 3 && cstats.Collections == 6 && cstats.ThemeCollections == 2 && cstats.ActorsWithThemes == 3,
         "connections: overview counts");
+    Check(c.CoStarGroups.Select(g => g.Members.Count + ":" + g.FilmsTogether + (g.Title is null ? "" : "t")).SequenceEqual(new[] { "1:3", "1:2" }), "connections: co-stars with their own film sets stay single entries");
+
+    // Groups: co-stars sharing exactly the same films are one entry, titled by series, director or films.
+    ConnectionTitle F(int n, int year, string? series, string[] actors, params string[] directors) =>
+        new() { Id = G(n), Name = "Film " + n, Year = year, TmdbCollection = series, Actors = actors.ToList(), Directors = directors.ToList() };
+    var gi = new ConnectionsIndex
+    {
+        Format = ConnectionsIndex.CurrentFormat,
+        Titles = new()
+        {
+            F(11, 2001, "77", new[] { "Lead", "Ens A", "Ens B" }, "Dir X"),
+            F(12, 2003, "77", new[] { "Lead", "Ens A", "Ens B" }, "Dir Y"),
+            F(13, 2005, null, new[] { "Lead", "Reg A", "Reg B" }, "Dir Z"),
+            F(14, 2009, null, new[] { "Lead", "Reg A", "Reg B", "Duo" }, "Dir Z"),
+            F(15, 2011, null, new[] { "Lead", "Duo", "Pair" }, "Dir P"),
+            F(16, 2013, null, new[] { "Lead", "Duo", "Pair" }, "Dir Q"),
+        },
+        Collections = new() { new() { Id = G(500), Name = "Example Saga Collection", Tmdb = "77", Films = new() { G(11), G(12) } } },
+    };
+    var gc = LibraryConnections.Compute(gi, "Lead", null, _ => true, _ => null);
+    string Describe(CoStarGroup g) => string.Join("+", g.Members.Select(m => m.Name)) + "|" + (g.Title is null ? "-" : g.Title.Kind + ":" + (g.Title.Name ?? string.Join("/", g.Title.Titles!)));
+    Check(gc.CoStarGroups.Select(Describe).SequenceEqual(new[] { "Duo|-", "Ens A+Ens B|series:Example Saga", "Reg A+Reg B|director:Dir Z", "Pair|-" })
+        && gc.CoStarGroups.Count == 4, "connections: groups formed (" + string.Join("; ", gc.CoStarGroups.Select(Describe)) + ")");
+    var byMembers = gc.CoStarGroups.ToDictionary(g => string.Join("+", g.Members.Select(m => m.Name)));
+    Check(byMembers["Ens A+Ens B"].Title!.Kind == "series" && byMembers["Ens A+Ens B"].Title!.Name == "Example Saga" && byMembers["Ens A+Ens B"].Title!.Id == G(500),
+        "connections: a film series group is named after the collection, without \"Collection\"");
+    Check(byMembers["Reg A+Reg B"].Title!.Kind == "director" && byMembers["Reg A+Reg B"].Title!.Name == "Dir Z", "connections: a shared director names the group");
+    Check(byMembers["Duo"].Title is null && byMembers["Duo"].FilmsTogether == 3 && byMembers["Pair"].Title is null, "connections: different film sets stay apart");
+    var gi2 = new ConnectionsIndex { Titles = new() { F(21, 2000, null, new[] { "Lead", "X", "Y" }, "D1"), F(22, 2002, null, new[] { "Lead", "X", "Y" }, "D2") } };
+    var t2 = LibraryConnections.Compute(gi2, "Lead", null, _ => true, _ => null).CoStarGroups.Single().Title!;
+    Check(t2.Kind == "films" && t2.Titles!.SequenceEqual(new[] { "Film 21", "Film 22" }), "connections: otherwise the first two films, oldest first");
+    Check(LibraryConnections.SeriesName("Exempelsagan-samlingen") == "Exempelsagan" && LibraryConnections.SeriesName("Collection") == "Collection", "connections: series names trimmed");
+
     var json = System.Text.Json.JsonSerializer.Serialize(index);
     var loaded = System.Text.Json.JsonSerializer.Deserialize<ConnectionsIndex>(json)!;
     Check(loaded.Collections.Single(x => x.Id == G(101)).Ancestors!.Single() == G(100) && loaded.Titles.Single(t => t.Id == G(7)).Show, "connections: index survives a save and load");
