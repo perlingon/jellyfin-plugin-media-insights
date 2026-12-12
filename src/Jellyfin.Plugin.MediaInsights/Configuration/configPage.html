@@ -1069,8 +1069,9 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     l.appendChild(box); l.appendChild(span); list.appendChild(l);
                 }
                 fetch(ApiClient.getUrl('MediaInsights/Connections/ParentCollections'), { headers: { Authorization: 'MediaBrowser Token="' + ApiClient.accessToken() + '"' } })
-                    .then(function (r) { return r.json(); })
+                    .then(function (r) { return r.json().catch(function () { return { error: 'HTTP ' + r.status }; }); })
                     .then(function (answer) {
+                        if (answer.error) throw new Error(answer.error);
                         var parents = answer.parents || [];
                         parents.forEach(function (c) { row(c.id, (c.path ? c.path + ' › ' : '') + c.name + ' (' + c.leaves + (c.leaves === 1 ? ' collection)' : ' collections)')); });
                         if (parents.length) row('top', 'Collections not inside any other collection');
@@ -1079,9 +1080,9 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                         empty.style.display = parents.length ? 'none' : '';
                         empty.textContent = 'No collection has collections in it, so every collection counts.';
                     })
-                    .catch(function () {
+                    .catch(function (e) {
                         empty.style.display = '';
-                        empty.textContent = 'Could not read the collections. Save and reload the page to try again.';
+                        empty.textContent = 'Could not read the collections (' + (e && e.message ? e.message : 'no answer') + '). Your choices are kept. Reload the page to try again.';
                         list.setAttribute('data-keep', saved);
                     });
             }
