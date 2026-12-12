@@ -803,10 +803,10 @@ Check(!InsightsStore.SetTag(withTag, null, "Classic").Contains("<tag>"), "nfo ta
     LibraryConnections.AddAncestors(index.Collections);
     var c = LibraryConnections.Compute(index, "Lead", null, _ => true, _ => null);
     Check(c.Films == 4 && c.Shows == 1 && c.Person.LibraryCount == 5, "connections: films and shows counted from acting credits only");
-    Check(c.DirectedBy.Select(d => d.Name + d.FilmsTogether).SequenceEqual(new[] { "Dir A2", "Dir B1", "Dir C1" }), "connections: directors sorted by films together, the person themselves left out");
+    Check(c.DirectedBy.Select(d => d.Name + d.FilmsTogether).SequenceEqual(new[] { "Dir A2" }), "connections: directors with 2+ films together, the person themselves left out");
     Check(c.Reunions.Select(r => r.Name).SequenceEqual(new[] { "Film 3", "Film 2", "Film 1", "Film 4" }) && c.Reunions[2].RecurringCoStars.Single().Name == "Pal",
         "connections: reunions by recurring co-stars, newest first on ties; one-off actors left out");
-    Check(c.FrequentCoStars.Select(p => p.Name + p.FilmsTogether + "/" + p.LibraryCount).SequenceEqual(new[] { "Pal3/4", "Other2/4" }), "connections: frequent co-stars by films together, then appearances");
+    Check(c.FrequentCoStars.Select(p => p.Name + p.FilmsTogether + "/" + p.LibraryCount).SequenceEqual(new[] { "Pal3/4", "Other2/4" }), "connections: frequent co-stars (2+ films together) by films together, then appearances");
     Check(c.Themes.Select(t => t.Name + t.Films).SequenceEqual(new[] { "Wide3", "Loose2", "Theme two2", "Theme one2" }), "connections: leaf collections with 2+ films, parents left out");
     var themed = LibraryConnections.Compute(index, "Lead", G(100).ToString("N"), _ => true, _ => null);
     Check(themed.Themes.Select(t => t.Name).SequenceEqual(new[] { "Theme two", "Theme one" }), "connections: only collections under the chosen parents");

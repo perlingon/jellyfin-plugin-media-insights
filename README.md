@@ -294,9 +294,9 @@ film is not "in" it.
 |---|---|
 | `person` | `id`, `name` and `libraryCount` (acting appearances in films and shows) |
 | `films`, `shows` | How many films and shows the person acts in |
-| `directedBy` | Directors of the person's films (not the person themselves), most `filmsTogether` first, with the films as `items` |
+| `directedBy` | Directors of at least 2 of the person's films (not the person themselves), most `filmsTogether` first, with the films as `items`. Empty when none |
 | `reunions` | The person's films, most `recurringCoStars` first (newest first on ties). A recurring co-star acts in the same film and in at least one other film or show in the library; each has `id`, `name`, `libraryCount` |
-| `frequentCoStars` | Those co-stars across all the person's films, most `filmsTogether` first, then most `libraryCount`; at most 50. An app can show only those with 2 or more films together |
+| `frequentCoStars` | Co-stars in at least 2 of the person's films, most `filmsTogether` first, then most `libraryCount`; at most 50. Empty when none |
 | `themes` | Collections the person keeps coming back to: collections with no collections in them where the person acts in at least 2 films, at most 4, most films first. Each has `id`, `name`, `films`, `collectionSize` and the person's films as `items` |
 | `built` | When the library was last read |
 
