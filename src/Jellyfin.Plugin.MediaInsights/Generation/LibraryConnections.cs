@@ -270,6 +270,10 @@ public class PersonConnections
     [JsonPropertyName("directedGroups")]
     public List<CoStarGroup> DirectedGroups { get; set; } = new();
 
+    /// <summary>Like <see cref="Themes"/>, for the films the person directed (same rules).</summary>
+    [JsonPropertyName("directedThemes")]
+    public List<ConnectionTheme> DirectedThemes { get; set; } = new();
+
     /// <summary>Co-stars in at least 2 of the person's films, most films together first, then most appearances.</summary>
     [JsonPropertyName("frequentCoStars")]
     public List<ConnectionPerson> FrequentCoStars { get; set; } = new();
@@ -814,8 +818,28 @@ public class LibraryConnections
         // Themes: leaf collections (no collections in them) under the chosen parents, with at least
         // MinFilmsInTheme of the person's films; most films first, then the smaller collection.
         var parents = ThemeParents(themeParents);
+        answer.Themes = ThemesFor(p, films, parents, canSee);
+        answer.DirectedThemes = ThemesFor(p, directed, parents, canSee);
+
+        foreach (var person in answer.DirectedBy.Concat(answer.FrequentCoStars).Concat(answer.Reunions.SelectMany(r => r.RecurringCoStars))
+            .Concat(answer.CoStarGroups.SelectMany(g => g.Members)).Concat(answer.DirectorGroups.SelectMany(g => g.Members))
+            .Concat(answer.FrequentlyDirected).Concat(answer.DirectedGroups.SelectMany(g => g.Members)))
+        {
+            person.Id = personId(person.Name);
+        }
+
+        foreach (var title in answer.CoStarGroups.Concat(answer.DirectedGroups).Select(g => g.Title).Where(t => t is { Kind: "director" }))
+        {
+            title!.Id = personId(title.Name!);
+        }
+
+        return answer;
+    }
+
+    private static List<ConnectionTheme> ThemesFor(Prepared p, List<ConnectionTitle> films, HashSet<string>? parents, Func<Guid, bool> canSee)
+    {
         var filmIds = films.Select(f => f.Id).ToHashSet();
-        answer.Themes = p.Index.Collections
+        return p.Index.Collections
             .Where(c => c.IsLeaf && CountsAsTheme(c, parents))
             .Select(c => new ConnectionTheme
             {
@@ -835,20 +859,6 @@ public class LibraryConnections
             .ThenBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase)
             .Take(MaxThemes)
             .ToList();
-
-        foreach (var person in answer.DirectedBy.Concat(answer.FrequentCoStars).Concat(answer.Reunions.SelectMany(r => r.RecurringCoStars))
-            .Concat(answer.CoStarGroups.SelectMany(g => g.Members)).Concat(answer.DirectorGroups.SelectMany(g => g.Members))
-            .Concat(answer.FrequentlyDirected).Concat(answer.DirectedGroups.SelectMany(g => g.Members)))
-        {
-            person.Id = personId(person.Name);
-        }
-
-        foreach (var title in answer.CoStarGroups.Concat(answer.DirectedGroups).Select(g => g.Title).Where(t => t is { Kind: "director" }))
-        {
-            title!.Id = personId(title.Name!);
-        }
-
-        return answer;
     }
 
     /// <summary>Directors merged into co-directing teams (see <see cref="PersonConnections.DirectorGroups"/>).</summary>
