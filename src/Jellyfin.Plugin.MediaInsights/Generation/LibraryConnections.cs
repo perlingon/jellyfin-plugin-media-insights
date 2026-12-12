@@ -7,6 +7,7 @@ using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Persistence;
+using MediaBrowser.Model.Entities;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.MediaInsights.Generation;
@@ -36,6 +37,11 @@ public class ConnectionTitle
     [JsonPropertyName("directors")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<string>? Directors { get; set; }
+
+    /// <summary>The film's TMDb collection (film series) ID, when the metadata has one.</summary>
+    [JsonPropertyName("tmdbCollection")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TmdbCollection { get; set; }
 }
 
 /// <summary>One collection (box set) in the connections index.</summary>
@@ -61,6 +67,11 @@ public class ConnectionCollection
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<Guid>? Ancestors { get; set; }
 
+    /// <summary>The collection's TMDb ID, for collections made from a TMDb film series.</summary>
+    [JsonPropertyName("tmdb")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Tmdb { get; set; }
+
     [JsonIgnore]
     public bool IsLeaf => Children is not { Count: > 0 };
 }
@@ -68,6 +79,12 @@ public class ConnectionCollection
 /// <summary>Everything the connections are computed from, built in one pass over the library.</summary>
 public class ConnectionsIndex
 {
+    /// <summary>The index layout; an older one is rebuilt before use.</summary>
+    public const int CurrentFormat = 2;
+
+    [JsonPropertyName("format")]
+    public int Format { get; set; }
+
     [JsonPropertyName("built")]
     public DateTime Built { get; set; }
 
@@ -122,6 +139,51 @@ public class ConnectionFilm
     public List<ConnectionPerson> RecurringCoStars { get; set; } = new();
 }
 
+/// <summary>Co-stars who share exactly the same films with the asked person.</summary>
+public class CoStarGroup
+{
+    /// <summary>The co-stars, most library appearances first.</summary>
+    [JsonPropertyName("members")]
+    public List<ConnectionPerson> Members { get; set; } = new();
+
+    [JsonPropertyName("filmsTogether")]
+    public int FilmsTogether { get; set; }
+
+    /// <summary>The shared films, oldest first.</summary>
+    [JsonPropertyName("items")]
+    public List<Guid> Items { get; set; } = new();
+
+    /// <summary>What the shared films have in common, for a group title; null for a single co-star.</summary>
+    [JsonPropertyName("title")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CoStarGroupTitle? Title { get; set; }
+}
+
+/// <summary>
+/// The basis for a group's title, chosen by fixed rules (no AI): "series" when all the films are in
+/// one TMDb film series that the library has as a collection (name = the collection's name, with a
+/// trailing "Collection" removed; id = the collection); else "director" when one director made them
+/// all (name = the director, id = the person); else "films" (titles = the first one or two films,
+/// oldest first). Apps word it, e.g. "The {name} gang", "{name}'s regulars", "From {title}".
+/// </summary>
+public class CoStarGroupTitle
+{
+    [JsonPropertyName("kind")]
+    public string Kind { get; set; } = "films";
+
+    [JsonPropertyName("name")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Name { get; set; }
+
+    [JsonPropertyName("id")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? Id { get; set; }
+
+    [JsonPropertyName("titles")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? Titles { get; set; }
+}
+
 /// <summary>A collection where the asked person acts in several films.</summary>
 public class ConnectionTheme
 {
@@ -172,6 +234,14 @@ public class PersonConnections
     /// <summary>Co-stars in at least 2 of the person's films, most films together first, then most appearances.</summary>
     [JsonPropertyName("frequentCoStars")]
     public List<ConnectionPerson> FrequentCoStars { get; set; } = new();
+
+    /// <summary>
+    /// The same co-stars, grouped: co-stars who share exactly the same films with the person are one
+    /// entry (an ensemble from a film series, or a director's regulars), with a title made by rules.
+    /// A co-star with a set of films of their own is an entry with one member.
+    /// </summary>
+    [JsonPropertyName("coStarGroups")]
+    public List<CoStarGroup> CoStarGroups { get; set; } = new();
 
     /// <summary>Collections the person keeps coming back to (at most <see cref="LibraryConnections.MaxThemes"/>).</summary>
     [JsonPropertyName("themes")]
@@ -302,7 +372,7 @@ public class LibraryConnections
     /// <summary>The index, building it first when there is none yet.</summary>
     public async Task<bool> EnsureBuiltAsync(CancellationToken ct)
     {
-        if (Current() is not null)
+        if (Current() is { Index.Format: >= ConnectionsIndex.CurrentFormat })
         {
             return true;
         }
@@ -366,6 +436,7 @@ public class LibraryConnections
                     Show = item is Series,
                     Actors = Names(credits, PersonKind.Actor) ?? new List<string>(),
                     Directors = item is Series ? null : Names(credits, PersonKind.Director),
+                    TmdbCollection = item is Series ? null : Clean(item.GetProviderId(MetadataProvider.TmdbCollection)),
                 });
             }
 
@@ -404,13 +475,14 @@ public class LibraryConnections
             {
                 Id = boxSet.Id,
                 Name = boxSet.Name ?? string.Empty,
+                Tmdb = Clean(boxSet.GetProviderId(MetadataProvider.Tmdb)),
                 Films = children.Where(movieIds.Contains).Distinct().ToList(),
                 Children = children.Where(id => boxSetIds.Contains(id) && id != boxSet.Id).Distinct().ToList() is { Count: > 0 } sub ? sub : null,
             });
         }
 
         AddAncestors(collections);
-        return new ConnectionsIndex { Built = DateTime.UtcNow, Titles = titles, Collections = collections };
+        return new ConnectionsIndex { Format = ConnectionsIndex.CurrentFormat, Built = DateTime.UtcNow, Titles = titles, Collections = collections };
     }
 
     private List<Guid> ChildIds(BoxSet boxSet, ILinkedChildrenService? links)
@@ -430,6 +502,8 @@ public class LibraryConnections
         var loaded = _libraryManager.GetItemById(boxSet.Id) as BoxSet ?? boxSet;
         return loaded.GetLinkedChildren().Select(c => c.Id).ToList();
     }
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static List<string>? Names(IEnumerable<PersonInfo>? credits, PersonKind kind)
     {
@@ -597,6 +671,8 @@ public class LibraryConnections
             .Take(MaxCoStars)
             .ToList();
 
+        answer.CoStarGroups = Groups(p, films, answer.FrequentCoStars, name);
+
         // Themes: leaf collections (no collections in them) under the chosen parents, with at least
         // MinFilmsInTheme of the person's films; most films first, then the smaller collection.
         var parents = ThemeParents(themeParents);
@@ -622,13 +698,77 @@ public class LibraryConnections
             .Take(MaxThemes)
             .ToList();
 
-        foreach (var person in answer.DirectedBy.Concat(answer.FrequentCoStars).Concat(answer.Reunions.SelectMany(r => r.RecurringCoStars)))
+        foreach (var person in answer.DirectedBy.Concat(answer.FrequentCoStars).Concat(answer.Reunions.SelectMany(r => r.RecurringCoStars))
+            .Concat(answer.CoStarGroups.SelectMany(g => g.Members)))
         {
             person.Id = personId(person.Name);
         }
 
+        foreach (var title in answer.CoStarGroups.Select(g => g.Title).Where(t => t is { Kind: "director" }))
+        {
+            title!.Id = personId(title.Name!);
+        }
+
         return answer;
     }
+
+    /// <summary>Frequent co-stars grouped by the exact set of films they share with the person.</summary>
+    private static List<CoStarGroup> Groups(Prepared p, List<ConnectionTitle> films, List<ConnectionPerson> coStars, string name)
+    {
+        var byId = films.ToDictionary(f => f.Id);
+        var groups = coStars
+            .GroupBy(c => string.Join(",", c.Items!.OrderBy(i => i)))
+            .Select(g =>
+            {
+                var shared = g.First().Items!.Select(id => byId[id]).OrderBy(f => f.Year ?? int.MaxValue).ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+                var members = g.Select(c => new ConnectionPerson { Name = c.Name, LibraryCount = c.LibraryCount })
+                    .OrderByDescending(c => c.LibraryCount)
+                    .ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase)
+                    .ToList();
+                return new CoStarGroup
+                {
+                    Members = members,
+                    FilmsTogether = shared.Count,
+                    Items = shared.Select(f => f.Id).ToList(),
+                    Title = members.Count > 1 ? GroupTitle(p, shared, name) : null,
+                };
+            })
+            .OrderByDescending(g => g.FilmsTogether)
+            .ThenByDescending(g => g.Members.Count)
+            .ThenByDescending(g => g.Members.Sum(m => m.LibraryCount))
+            .ToList();
+        return groups;
+    }
+
+    /// <summary>A group's title by fixed rules: the film series, else the shared director, else the films.</summary>
+    internal static CoStarGroupTitle GroupTitle(ConnectionsIndex index, List<ConnectionTitle> shared, string person) =>
+        GroupTitle(new Prepared(index), shared, person);
+
+    private static CoStarGroupTitle GroupTitle(Prepared p, List<ConnectionTitle> shared, string person)
+    {
+        var series = shared.Select(f => f.TmdbCollection).Distinct().ToList();
+        if (series.Count == 1 && series[0] is { } tmdb
+            && p.Index.Collections.FirstOrDefault(c => c.Tmdb == tmdb) is { } collection)
+        {
+            return new CoStarGroupTitle { Kind = "series", Name = SeriesName(collection.Name), Id = collection.Id };
+        }
+
+        var directors = shared
+            .Select(f => (IEnumerable<string>)(f.Directors ?? new List<string>()))
+            .Aggregate((a, b) => a.Intersect(b, StringComparer.OrdinalIgnoreCase))
+            .Where(d => !d.Equals(person, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (directors.Count == 1)
+        {
+            return new CoStarGroupTitle { Kind = "director", Name = directors[0] };
+        }
+
+        return new CoStarGroupTitle { Kind = "films", Titles = shared.Take(2).Select(f => f.Name).ToList() };
+    }
+
+    /// <summary>A film series collection's name without a trailing "Collection" (TMDb's naming).</summary>
+    internal static string SeriesName(string name) =>
+        System.Text.RegularExpressions.Regex.Replace(name, @"\s*[-–:]?\s*(Collection|samlingen|samling|Sammlung|collectie)$", string.Empty, System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim() is { Length: > 0 } trimmed ? trimmed : name;
 
     /// <summary>The chosen theme parents (collection IDs and/or "top"); null means every leaf collection counts.</summary>
     internal static HashSet<string>? ThemeParents(string? setting)
