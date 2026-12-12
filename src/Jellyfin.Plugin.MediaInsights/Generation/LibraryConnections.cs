@@ -105,7 +105,7 @@ public class ConnectionPerson
     [JsonPropertyName("name")]
     public string Name { get; set; } = string.Empty;
 
-    /// <summary>Acting appearances in the library, films and shows together.</summary>
+    /// <summary>Acting appearances in the library, films and shows together (for a director: films directed).</summary>
     [JsonPropertyName("libraryCount")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int LibraryCount { get; set; }
@@ -615,19 +615,29 @@ public class LibraryConnections
         };
 
         // Directed by: the directors of the films the person acts in (not the person directing themselves).
+        // Sorted like the co-stars (Per): films together, then the director's films in the library,
+        // then the most recent shared film.
         answer.DirectedBy = films
             .SelectMany(f => (f.Directors ?? new List<string>()).Select(d => (Director: d, Film: f)))
             .Where(x => !x.Director.Equals(name, StringComparison.OrdinalIgnoreCase))
             .GroupBy(x => x.Director, StringComparer.OrdinalIgnoreCase)
-            .Select(g => new ConnectionPerson
+            .Select(g => new
             {
-                Name = g.First().Director,
-                FilmsTogether = g.Select(x => x.Film.Id).Distinct().Count(),
-                Items = g.Select(x => x.Film.Id).Distinct().ToList(),
+                Person = new ConnectionPerson
+                {
+                    Name = g.First().Director,
+                    FilmsTogether = g.Select(x => x.Film.Id).Distinct().Count(),
+                    LibraryCount = p.DirectedIn.GetValueOrDefault(g.Key) ?? 0,
+                    Items = g.Select(x => x.Film.Id).Distinct().ToList(),
+                },
+                Latest = g.Max(x => x.Film.Year ?? 0),
             })
-            .Where(d => d.FilmsTogether >= MinFilmsTogether)
-            .OrderByDescending(d => d.FilmsTogether)
-            .ThenBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Where(d => d.Person.FilmsTogether >= MinFilmsTogether)
+            .OrderByDescending(d => d.Person.FilmsTogether)
+            .ThenByDescending(d => d.Person.LibraryCount)
+            .ThenByDescending(d => d.Latest)
+            .ThenBy(d => d.Person.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(d => d.Person)
             .ToList();
 
         // Co-stars: actors in the person's films who act in at least one other title in the library.
@@ -860,6 +870,11 @@ public class LibraryConnections
             ActingIn = new Dictionary<string, List<ConnectionTitle>>(StringComparer.OrdinalIgnoreCase);
             foreach (var title in index.Titles)
             {
+                foreach (var director in title.Directors ?? new List<string>())
+                {
+                    DirectedIn[director] = (DirectedIn.GetValueOrDefault(director) ?? 0) + 1;
+                }
+
                 foreach (var actor in title.Actors)
                 {
                     if (!ActingIn.TryGetValue(actor, out var list))
@@ -873,6 +888,9 @@ public class LibraryConnections
         }
 
         public ConnectionsIndex Index { get; }
+
+        /// <summary>Films each director made, counted.</summary>
+        public Dictionary<string, int?> DirectedIn { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         public Dictionary<string, List<ConnectionTitle>> ActingIn { get; }
     }

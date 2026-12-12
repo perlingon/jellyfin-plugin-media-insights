@@ -860,6 +860,17 @@ Check(!InsightsStore.SetTag(withTag, null, "Classic").Contains("<tag>"), "nfo ta
     var sc = LibraryConnections.Compute(si, "Lead", null, _ => true, _ => null);
     Check(sc.FrequentCoStars.Select(c => c.Name).SequenceEqual(new[] { "Big", "New", "Old" })
         && sc.CoStarGroups.Select(g => g.Members[0].Name).SequenceEqual(new[] { "Big", "New" }), "connections: co-stars sorted by films together, appearances, then latest film");
+    var di = new ConnectionsIndex
+    {
+        Titles = new()
+        {
+            F(41, 2001, null, new[] { "Lead" }, "Dir Old"), F(42, 2002, null, new[] { "Lead" }, "Dir Old"),
+            F(43, 2010, null, new[] { "Lead" }, "Dir New"), F(44, 2012, null, new[] { "Lead" }, "Dir New"),
+            F(45, 2003, null, new[] { "Lead" }, "Dir Busy"), F(46, 2004, null, new[] { "Lead" }, "Dir Busy"), F(47, 2020, null, new[] { "X" }, "Dir Busy"),
+        },
+    };
+    Check(LibraryConnections.Compute(di, "Lead", null, _ => true, _ => null).DirectedBy.Select(d => d.Name + d.LibraryCount).SequenceEqual(new[] { "Dir Busy3", "Dir New2", "Dir Old2" }),
+        "connections: directors sorted by films together, films directed, then latest film");
     var gi2 = new ConnectionsIndex { Titles = new() { F(21, 2000, null, new[] { "Lead", "X", "Y" }, "D1"), F(22, 2002, null, new[] { "Lead", "X", "Y" }, "D2") } };
     var t2 = LibraryConnections.Compute(gi2, "Lead", null, _ => true, _ => null).CoStarGroups.Single().Title!;
     Check(t2.Kind == "films" && t2.Titles!.SequenceEqual(new[] { "Film 21", "Film 22" }), "connections: otherwise the first two films, oldest first");
