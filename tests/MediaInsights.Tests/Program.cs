@@ -837,13 +837,40 @@ Check(!InsightsStore.SetTag(withTag, null, "Classic").Contains("<tag>"), "nfo ta
         Collections = new() { new() { Id = G(500), Name = "Example Saga Collection", Tmdb = "77", Films = new() { G(11), G(12) } } },
     };
     var gc = LibraryConnections.Compute(gi, "Lead", null, _ => true, _ => null);
-    string Describe(CoStarGroup g) => string.Join("+", g.Members.Select(m => m.Name)) + "|" + (g.Title is null ? "-" : g.Title.Kind + ":" + (g.Title.Name ?? string.Join("/", g.Title.Titles!)));
-    Check(gc.CoStarGroups.Select(Describe).SequenceEqual(new[] { "Duo|-", "Pair|-", "Reg A+Reg B|director:Dir Z", "Ens A+Ens B|series:Example Saga" })
+    string Describe(CoStarGroup g) => string.Join("+", g.Members.Select(m => m.Name)) + "|" + (g.Title is null ? "-" : g.Title.Kind + ":" + (g.Title.Name ?? string.Join("/", (IEnumerable<string>?)g.Title.Titles ?? g.Title.Surnames!)));
+    Check(gc.CoStarGroups.Select(Describe).SequenceEqual(new[] { "Duo|-", "Pair|-", "Reg A+Reg B|members:A/B", "Ens A+Ens B|series:Example Saga" })
         && gc.CoStarGroups.Count == 4, "connections: groups formed (" + string.Join("; ", gc.CoStarGroups.Select(Describe)) + ")");
     var byMembers = gc.CoStarGroups.ToDictionary(g => string.Join("+", g.Members.Select(m => m.Name)));
     Check(byMembers["Ens A+Ens B"].Title!.Kind == "series" && byMembers["Ens A+Ens B"].Title!.Name == "Example Saga" && byMembers["Ens A+Ens B"].Title!.Id == G(500),
         "connections: a film series group is named after the collection, without \"Collection\"");
-    Check(byMembers["Reg A+Reg B"].Title!.Kind == "director" && byMembers["Reg A+Reg B"].Title!.Name == "Dir Z", "connections: a shared director names the group");
+    Check(byMembers["Reg A+Reg B"].Title!.Kind == "members" && byMembers["Reg A+Reg B"].Title!.Surnames!.SequenceEqual(new[] { "A", "B" }), "connections: a small group is named by its surnames, ahead of the director");
+    // Bigger groups: the director; two groups never share one title (the lower takes its next rule).
+    string[] Cast(params string[] extra) => new[] { "Lead", "M1", "M2", "M3", "M4" }.Concat(extra).ToArray();
+    var di2 = new ConnectionsIndex
+    {
+        Titles = new()
+        {
+            F(61, 2001, null, Cast("N1", "N2", "N3", "N4"), "Dir Z"), F(62, 2004, null, Cast("N1", "N2", "N3", "N4"), "Dir Z"),
+            F(63, 2008, null, Cast(), "Dir Z"),
+            F(64, 2010, null, new[] { "Lead", "N1", "N2", "N3", "N4" }, "Dir Z"),
+        },
+    };
+    var dg = LibraryConnections.Compute(di2, "Lead", null, _ => true, _ => null).CoStarGroups;
+    Check(dg.Select(Describe).SequenceEqual(new[] { "N1+N2+N3+N4|director:Dir Z", "M1+M2+M3+M4|films:Film 61/Film 62" }),
+        "connections: big groups by director, a second group with the same director falls back to its films (" + string.Join("; ", dg.Select(Describe)) + ")");
+    // Film series: the TMDb name when the library has no collection for it; else a "... Collection" holding the films.
+    var ti = new ConnectionsIndex
+    {
+        Titles = new() { F(71, 2001, "88", new[] { "Lead", "S1", "S2", "S3", "S4" }, "D1"), F(72, 2004, "88", new[] { "Lead", "S1", "S2", "S3", "S4" }, "D1"), F(73, 2007, null, new[] { "Lead", "S1", "S2", "S3", "S4" }, "D2"), F(74, 2009, null, new[] { "Lead", "S1", "S2", "S3", "S4" }, "D2") },
+        TmdbCollectionNames = new() { ["88"] = "Example Heist Collection" },
+        Collections = new() { new() { Id = G(600), Name = "Other Example Collection", Films = new() { G(73), G(74) } } },
+    };
+    var series1 = LibraryConnections.GroupTitle(ti, ti.Titles.Take(2).ToList(), new() { new() { Name = "S1" }, new() { Name = "S2" }, new() { Name = "S3" }, new() { Name = "S4" } }, "Lead");
+    var series2 = LibraryConnections.GroupTitle(ti, ti.Titles.Skip(2).ToList(), new() { new() { Name = "S1" }, new() { Name = "S2" } }, "Lead");
+    Check(series1.Kind == "series" && series1.Name == "Example Heist" && series1.Id is null && series2.Kind == "series" && series2.Name == "Other Example" && series2.Id == G(600),
+        "connections: series named from TMDb, or from a library collection called \"... Collection\"");
+    Check(LibraryConnections.Surname("Robert De Niro") == "De Niro" && LibraryConnections.Surname("Example Person Jr.") == "Person" && LibraryConnections.Surname("Cher") == "Cher"
+        && LibraryConnections.Surname("Anna van der Berg") == "van der Berg", "connections: surnames");
     Check(byMembers["Duo"].Title is null && byMembers["Duo"].FilmsTogether == 3 && byMembers["Pair"].Title is null, "connections: different film sets stay apart");
     // Sort: films together, then most library appearances, then the most recent shared film.
     var si = new ConnectionsIndex
@@ -871,7 +898,7 @@ Check(!InsightsStore.SetTag(withTag, null, "Classic").Contains("<tag>"), "nfo ta
     };
     Check(LibraryConnections.Compute(di, "Lead", null, _ => true, _ => null).DirectedBy.Select(d => d.Name + d.LibraryCount).SequenceEqual(new[] { "Dir Busy3", "Dir New2", "Dir Old2" }),
         "connections: directors sorted by films together, films directed, then latest film");
-    var gi2 = new ConnectionsIndex { Titles = new() { F(21, 2000, null, new[] { "Lead", "X", "Y" }, "D1"), F(22, 2002, null, new[] { "Lead", "X", "Y" }, "D2") } };
+    var gi2 = new ConnectionsIndex { Titles = new() { F(21, 2000, null, new[] { "Lead", "W", "X", "Y", "Z" }, "D1"), F(22, 2002, null, new[] { "Lead", "W", "X", "Y", "Z" }, "D2") } };
     var t2 = LibraryConnections.Compute(gi2, "Lead", null, _ => true, _ => null).CoStarGroups.Single().Title!;
     Check(t2.Kind == "films" && t2.Titles!.SequenceEqual(new[] { "Film 21", "Film 22" }), "connections: otherwise the first two films, oldest first");
     Check(LibraryConnections.SeriesName("Exempelsagan-samlingen") == "Exempelsagan" && LibraryConnections.SeriesName("Collection") == "Collection", "connections: series names trimmed");

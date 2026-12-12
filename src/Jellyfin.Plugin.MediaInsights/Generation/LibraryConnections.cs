@@ -93,6 +93,14 @@ public class ConnectionsIndex
 
     [JsonPropertyName("collections")]
     public List<ConnectionCollection> Collections { get; set; } = new();
+
+    /// <summary>
+    /// Names of TMDb film series that the library has no collection for (TMDb collection ID → name),
+    /// looked up on TMDb when a key is set; used for group titles.
+    /// </summary>
+    [JsonPropertyName("tmdbCollectionNames")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string>? TmdbCollectionNames { get; set; }
 }
 
 /// <summary>A person in an answer.</summary>
@@ -160,11 +168,13 @@ public class CoStarGroup
 }
 
 /// <summary>
-/// The basis for a group's title, chosen by fixed rules (no AI): "series" when all the films are in
-/// one TMDb film series that the library has as a collection (name = the collection's name, with a
-/// trailing "Collection" removed; id = the collection); else "director" when one director made them
-/// all (name = the director, id = the person); else "films" (titles = the first one or two films,
-/// oldest first). Apps word it, e.g. "The {name} gang", "{name}'s regulars", "From {title}".
+/// The basis for a group's title, chosen by fixed rules (no AI), in this order: "series" when all the
+/// films are in one film series (name = the series without a trailing "Collection"; id = the library
+/// collection when there is one); else "members" for groups of two or three (surnames = the members'
+/// surnames, in member order); else "director" when one director made them all (name = the director,
+/// id = the person); else "films" (titles = the first one or two films, oldest first). Two groups of
+/// one person never share a title: the lower one takes its next rule. Apps word it, e.g.
+/// "The {name} gang", "{surname} &amp; {surname}", "{name}'s regulars", "From {title}".
 /// </summary>
 public class CoStarGroupTitle
 {
@@ -182,6 +192,10 @@ public class CoStarGroupTitle
     [JsonPropertyName("titles")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<string>? Titles { get; set; }
+
+    [JsonPropertyName("surnames")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? Surnames { get; set; }
 }
 
 /// <summary>A collection where the asked person acts in several films.</summary>
@@ -283,6 +297,11 @@ public class LibraryConnections
     /// <summary>Directors and co-stars are listed from this many films together.</summary>
     public const int MinFilmsTogether = 2;
 
+    /// <summary>Groups this small are titled by their members' surnames (unless a film series fits).</summary>
+    public const int MaxMembersForSurnames = 3;
+
+    private const int MaxSeriesLookups = 300;
+
     /// <summary>Most recurring co-stars in an answer.</summary>
     public const int MaxCoStars = 50;
 
@@ -303,10 +322,12 @@ public class LibraryConnections
     private readonly IServiceProvider _services;
 
     private readonly TaskProgress _tracker;
+    private readonly Sources _sources;
     private readonly UsageLog _usage;
 
-    public LibraryConnections(ILibraryManager libraryManager, IApplicationPaths paths, IServiceProvider services, TaskProgress tracker, UsageLog usage, ILogger<LibraryConnections> logger)
+    public LibraryConnections(ILibraryManager libraryManager, IApplicationPaths paths, IServiceProvider services, TaskProgress tracker, UsageLog usage, Sources sources, ILogger<LibraryConnections> logger)
     {
+        _sources = sources;
         _tracker = tracker;
         _usage = usage;
         _services = services;
@@ -331,6 +352,7 @@ public class LibraryConnections
         {
             var started = DateTime.UtcNow;
             var index = ReadLibrary(run, ct);
+            index.TmdbCollectionNames = await SeriesNamesAsync(index, ct).ConfigureAwait(false);
             Save(index);
             _prepared = new Prepared(index);
             lock (_personIdLock)
@@ -364,6 +386,64 @@ public class LibraryConnections
             run.Finish(status, null, _usage);
             _buildLock.Release();
         }
+    }
+
+    /// <summary>
+    /// TMDb names for film series that have two or more films in the library but no library
+    /// collection with their TMDb ID. Names are kept in a cache file, so each series is looked up once;
+    /// without a TMDb key only cached names are used.
+    /// </summary>
+    private async Task<Dictionary<string, string>?> SeriesNamesAsync(ConnectionsIndex index, CancellationToken ct)
+    {
+        var inLibrary = index.Collections.Select(c => c.Tmdb).Where(t => t is not null).ToHashSet();
+        var wanted = index.Titles.Where(t => t.TmdbCollection is not null && !inLibrary.Contains(t.TmdbCollection))
+            .GroupBy(t => t.TmdbCollection!).Where(g => g.Count() >= 2).Select(g => g.Key).ToList();
+        var cachePath = Path.Combine(Path.GetDirectoryName(_path)!, "tmdb-collections.json");
+        var cache = new Dictionary<string, string>();
+        try
+        {
+            if (File.Exists(cachePath))
+            {
+                cache = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(cachePath)) ?? cache;
+            }
+        }
+        catch (Exception e) when (e is JsonException or IOException)
+        {
+            _logger.LogWarning(e, "Unreadable TMDb collection names file {Path}", cachePath);
+        }
+
+        var key = Plugin.Instance?.Configuration.TmdbApiKey;
+        var missing = wanted.Where(id => !cache.ContainsKey(id)).Take(MaxSeriesLookups).ToList();
+        if (missing.Count > 0 && !string.IsNullOrWhiteSpace(key))
+        {
+            var found = 0;
+            foreach (var id in missing)
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    if (await _sources.TmdbCollectionNameAsync(id, key, ct).ConfigureAwait(false) is { Length: > 0 } name)
+                    {
+                        cache[id] = name;
+                        found++;
+                    }
+                }
+                catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+                {
+                    _logger.LogWarning("Media Insights: TMDb collection {Id} lookup failed: {Message}", id, e.Message);
+                    if (e.Message.Contains("invalid API key", StringComparison.OrdinalIgnoreCase))
+                    {
+                        break;
+                    }
+                }
+            }
+
+            File.WriteAllText(cachePath, JsonSerializer.Serialize(cache));
+            _logger.LogInformation("Media Insights: looked up {Found} of {Count} film series names on TMDb", found, missing.Count);
+        }
+
+        var names = wanted.Where(cache.ContainsKey).ToDictionary(id => id, id => cache[id]);
+        return names.Count > 0 ? names : null;
     }
 
     /// <summary>Whether a build is running now.</summary>
@@ -743,7 +823,6 @@ public class LibraryConnections
                     Members = members,
                     FilmsTogether = shared.Count,
                     Items = shared.Select(f => f.Id).ToList(),
-                    Title = members.Count > 1 ? GroupTitle(p, shared, name) : null,
                 };
             })
             // Same order as the co-stars: films together, then the member with the most library
@@ -753,20 +832,39 @@ public class LibraryConnections
             .ThenByDescending(g => g.Items.Max(id => byId[id].Year ?? 0))
             .ThenByDescending(g => g.Members.Count)
             .ToList();
+
+        // Titles in that order, so when two groups would get the same title the higher one keeps it
+        // and the lower one takes its next rule.
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var group in groups.Where(g => g.Members.Count > 1))
+        {
+            var shared = group.Items.Select(id => byId[id]).ToList();
+            var options = TitleOptions(p, shared, group.Members, name).ToList();
+            group.Title = options.FirstOrDefault(o => !used.Contains(TitleKey(o))) ?? options[^1];
+            used.Add(TitleKey(group.Title));
+        }
+
         return groups;
     }
 
-    /// <summary>A group's title by fixed rules: the film series, else the shared director, else the films.</summary>
-    internal static CoStarGroupTitle GroupTitle(ConnectionsIndex index, List<ConnectionTitle> shared, string person) =>
-        GroupTitle(new Prepared(index), shared, person);
+    private static string TitleKey(CoStarGroupTitle t) =>
+        t.Kind + ":" + (t.Name ?? string.Join("/", (IEnumerable<string>?)t.Titles ?? t.Surnames ?? new List<string>()));
 
-    private static CoStarGroupTitle GroupTitle(Prepared p, List<ConnectionTitle> shared, string person)
+    /// <summary>A group's title by fixed rules: the film series, else the surnames (small groups), else the shared director, else the films.</summary>
+    internal static CoStarGroupTitle GroupTitle(ConnectionsIndex index, List<ConnectionTitle> shared, List<ConnectionPerson> members, string person) =>
+        TitleOptions(new Prepared(index), shared, members, person).First();
+
+    /// <summary>Every title that fits the group, best first; the last one ("films") always fits.</summary>
+    private static IEnumerable<CoStarGroupTitle> TitleOptions(Prepared p, List<ConnectionTitle> shared, List<ConnectionPerson> members, string person)
     {
-        var series = shared.Select(f => f.TmdbCollection).Distinct().ToList();
-        if (series.Count == 1 && series[0] is { } tmdb
-            && p.Index.Collections.FirstOrDefault(c => c.Tmdb == tmdb) is { } collection)
+        if (Series(p.Index, shared) is { } series)
         {
-            return new CoStarGroupTitle { Kind = "series", Name = SeriesName(collection.Name), Id = collection.Id };
+            yield return series;
+        }
+
+        if (members.Count <= MaxMembersForSurnames)
+        {
+            yield return new CoStarGroupTitle { Kind = "members", Surnames = members.Select(m => Surname(m.Name)).ToList() };
         }
 
         var directors = shared
@@ -776,10 +874,73 @@ public class LibraryConnections
             .ToList();
         if (directors.Count == 1)
         {
-            return new CoStarGroupTitle { Kind = "director", Name = directors[0] };
+            yield return new CoStarGroupTitle { Kind = "director", Name = directors[0] };
         }
 
-        return new CoStarGroupTitle { Kind = "films", Titles = shared.Take(2).Select(f => f.Name).ToList() };
+        yield return new CoStarGroupTitle
+        {
+            Kind = "films",
+            Titles = shared.OrderBy(f => f.Year ?? int.MaxValue).ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase).Take(2).Select(f => f.Name).ToList(),
+        };
+    }
+
+    /// <summary>
+    /// The film series all the shared films belong to: by their TMDb collection ID, named after the
+    /// library collection with that ID, else the name looked up on TMDb; else (no or unmatched IDs) a
+    /// library collection holding all of them whose name ends in "Collection" (or a translation).
+    /// </summary>
+    private static CoStarGroupTitle? Series(ConnectionsIndex index, List<ConnectionTitle> shared)
+    {
+        var ids = shared.Select(f => f.TmdbCollection).Distinct().ToList();
+        if (ids.Count == 1 && ids[0] is { } tmdb)
+        {
+            if (index.Collections.FirstOrDefault(c => c.Tmdb == tmdb) is { } collection)
+            {
+                return new CoStarGroupTitle { Kind = "series", Name = SeriesName(collection.Name), Id = collection.Id };
+            }
+
+            if (index.TmdbCollectionNames?.GetValueOrDefault(tmdb) is { Length: > 0 } name)
+            {
+                var holder = index.Collections.Where(c => shared.All(f => c.Films.Contains(f.Id))).OrderBy(c => c.Films.Count).FirstOrDefault();
+                return new CoStarGroupTitle { Kind = "series", Name = SeriesName(name), Id = holder?.Id };
+            }
+        }
+
+        var named = index.Collections
+            .Where(c => SeriesName(c.Name) != c.Name && shared.All(f => c.Films.Contains(f.Id)))
+            .OrderBy(c => c.Films.Count)
+            .FirstOrDefault();
+        return named is null ? null : new CoStarGroupTitle { Kind = "series", Name = SeriesName(named.Name), Id = named.Id };
+    }
+
+    private static readonly HashSet<string> NameParticles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "de", "da", "di", "del", "della", "der", "den", "van", "von", "le", "la", "du", "dos", "das", "st.", "mac", "ten", "ter", "af", "av",
+    };
+
+    private static readonly HashSet<string> NameSuffixes = new(StringComparer.OrdinalIgnoreCase) { "jr.", "jr", "sr.", "sr", "ii", "iii", "iv" };
+
+    /// <summary>A person's surname: the last word, with particles such as "De" or "van" kept and "Jr." dropped.</summary>
+    internal static string Surname(string name)
+    {
+        var words = name.Replace(",", " ", StringComparison.Ordinal).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+        while (words.Count > 1 && NameSuffixes.Contains(words[^1]))
+        {
+            words.RemoveAt(words.Count - 1);
+        }
+
+        if (words.Count <= 1)
+        {
+            return words.Count == 1 ? words[0] : name;
+        }
+
+        var first = words.Count - 1;
+        while (first > 1 && NameParticles.Contains(words[first - 1]))
+        {
+            first--;
+        }
+
+        return string.Join(' ', words.Skip(first));
     }
 
     /// <summary>A film series collection's name without a trailing "Collection" (TMDb's naming).</summary>
