@@ -21,6 +21,13 @@ public partial class Sources
         return data;
     }
 
+    /// <summary>A film series' (TMDb collection's) English name; null when TMDb doesn't know the id.</summary>
+    public async Task<string?> TmdbCollectionNameAsync(string collectionId, string apiKey, CancellationToken ct)
+    {
+        var data = await TmdbGetAsync($"collection/{Clean(collectionId)}", apiKey, ct).ConfigureAwait(false);
+        return data?["id"] is null ? null : data["name"]?.ToString().Trim();
+    }
+
     /// <summary>A series' details (tv/{id}); null when TMDB doesn't know the id.</summary>
     public async Task<TmdbShow?> TmdbShowAsync(string tmdbId, string apiKey, CancellationToken ct)
     {
