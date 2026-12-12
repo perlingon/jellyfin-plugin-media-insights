@@ -1078,21 +1078,18 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                 var list = page.querySelector('#ThemeParentsList'), empty = page.querySelector('#ThemeParentsEmpty');
                 list.innerHTML = '';
                 list.removeAttribute('data-keep');
+                // Rows are added as HTML, like the page's own checkboxes, so Jellyfin sets them up the same way.
+                function esc(v) { return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
                 function row(value, label) {
-                    var l = document.createElement('label');
-                    var box = document.createElement('input', { is: 'emby-checkbox' });
-                    box.type = 'checkbox'; box.setAttribute('is', 'emby-checkbox'); box.setAttribute('data-theme-parent', value);
-                    box.checked = chosen.indexOf(value) >= 0;
-                    var span = document.createElement('span'); span.textContent = label;
-                    l.appendChild(box); l.appendChild(span); list.appendChild(l);
+                    return '<label><input type="checkbox" is="emby-checkbox" data-theme-parent="' + esc(value) + '"' + (chosen.indexOf(value) >= 0 ? ' checked' : '') + ' /><span>' + esc(label) + '</span></label>';
                 }
                 fetch(ApiClient.getUrl('MediaInsights/Connections/ParentCollections'), { headers: { Authorization: 'MediaBrowser Token="' + ApiClient.accessToken() + '"' } })
                     .then(function (r) { return r.json().catch(function () { return { error: 'HTTP ' + r.status }; }); })
                     .then(function (answer) {
                         if (answer.error) throw new Error(answer.error);
                         var parents = answer.parents || [];
-                        parents.forEach(function (c) { row(c.id, (c.path ? c.path + ' › ' : '') + c.name + ' (' + c.leaves + (c.leaves === 1 ? ' collection)' : ' collections)')); });
-                        if (parents.length) row('top', 'Collections not inside any other collection');
+                        list.innerHTML = parents.map(function (c) { return row(c.id, (c.path ? c.path + ' › ' : '') + c.name + ' (' + c.leaves + (c.leaves === 1 ? ' collection)' : ' collections)')); }).join('')
+                            + (parents.length ? row('top', 'Collections not inside any other collection') : '');
                         // Keep saved choices whose collection is gone from the library out of the list, but saved.
                         list.setAttribute('data-unknown', chosen.filter(function (id) { return id !== 'top' && !parents.some(function (c) { return c.id === id; }); }).join(','));
                         empty.style.display = parents.length ? 'none' : '';
