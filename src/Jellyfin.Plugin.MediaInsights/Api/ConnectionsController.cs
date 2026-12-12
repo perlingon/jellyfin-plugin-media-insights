@@ -87,7 +87,7 @@ public class ConnectionsController : ControllerBase
     private Func<Guid, bool> Visibility()
     {
         var claim = User.Claims.FirstOrDefault(c => c.Type == "Jellyfin-UserId")?.Value;
-        if (!Guid.TryParse(claim, out var userId))
+        if (!Guid.TryParse(claim, out var userId) || userId == Guid.Empty)
         {
             return _ => true;
         }
