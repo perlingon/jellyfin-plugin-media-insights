@@ -383,9 +383,9 @@ public class InsightsController : ControllerBase
     private bool CanSee(MediaBrowser.Controller.Entities.BaseItem item)
     {
         var claim = User.Claims.FirstOrDefault(c => c.Type == "Jellyfin-UserId")?.Value;
-        if (!Guid.TryParse(claim, out var userId))
+        if (!Guid.TryParse(claim, out var userId) || userId == Guid.Empty)
         {
-            return true; // API key: server-wide access
+            return true; // API key (no user, or an empty user ID): server-wide access
         }
 
         var user = _userManager.GetUserById(userId);
