@@ -1,8 +1,9 @@
 # Media Insights for Jellyfin
 
 Media Insights writes short texts about every film and show in a Jellyfin
-library and serves them through the Jellyfin API, so that third-party clients
-can show them on their detail pages:
+library and finds library connections for person pages (directors, frequent
+co-stars, recurring collections), and serves them through the Jellyfin API, so
+that third-party clients can show them on their detail pages:
 
 | Field | What it is |
 |---|---|
@@ -28,6 +29,10 @@ Wikidata. The trivia candidates are ranked before Claude picks the final
 ones: hidden details and easter eggs, what the film is about, and things you
 see or hear in the film rank high; release, box office and private lives rank
 low. Claude may also write none, if no candidate is good enough.
+
+It also finds **library connections** for person pages (who works with whom,
+and recurring collections) from the library alone, without AI; see
+[`GET /MediaInsights/Persons/{personId}/Connections`](#get-mediainsightspersonspersonidconnections).
 
 ## How it works
 
@@ -278,6 +283,48 @@ Continuing") and shown live in the status box. Each run logs a revival watch lin
 many changed on TMDB, how many were looked up by title, revivals found, and when
 the weekly search runs next); the status box shows the same.
 
+### `GET /MediaInsights/Persons/{personId}/Connections`
+
+**Library connections** for a person page, in one answer, computed from the library
+alone (no Claude, no web, no cost). `personId` is the person's Jellyfin item ID (as in
+an item's `People`). Only acting credits count: a person who produced or directed a
+film is not "in" it.
+
+| Field | What it is |
+|---|---|
+| `person` | `id`, `name` and `libraryCount` (acting appearances in films and shows) |
+| `films`, `shows` | How many films and shows the person acts in |
+| `directedBy` | Directors of the person's films (not the person themselves), most `filmsTogether` first, with the films as `items` |
+| `reunions` | The person's films, most `recurringCoStars` first (newest first on ties). A recurring co-star acts in the same film and in at least one other film or show in the library; each has `id`, `name`, `libraryCount` |
+| `frequentCoStars` | Those co-stars across all the person's films, most `filmsTogether` first, then most `libraryCount`; at most 50. An app can show only those with 2 or more films together |
+| `themes` | Collections the person keeps coming back to: collections with no collections in them where the person acts in at least 2 films, at most 4, most films first. Each has `id`, `name`, `films`, `collectionSize` and the person's films as `items` |
+| `built` | When the library was last read |
+
+```json
+{
+  "person": { "id": "…", "name": "Example Actor", "libraryCount": 14 },
+  "films": 12, "shows": 2,
+  "directedBy": [ { "id": "…", "name": "Example Director", "filmsTogether": 3, "items": ["…"] } ],
+  "reunions": [ { "id": "…", "name": "Example Film", "year": 2014,
+                  "recurringCoStars": [ { "id": "…", "name": "Example Co-star", "libraryCount": 9 } ] } ],
+  "frequentCoStars": [ { "id": "…", "name": "Example Co-star", "filmsTogether": 4, "libraryCount": 9, "items": ["…"] } ],
+  "themes": [ { "id": "…", "name": "Example Theme", "films": 3, "collectionSize": 11, "items": ["…"] } ]
+}
+```
+
+The scheduled task **Find library connections** (daily at 02:00) reads the library
+in one pass; each answer is then worked out in memory, so a person page costs no
+database-heavy query. The first request after installing reads the library first.
+Users only get titles they can see; counts are library-wide. 404 when the person is
+unknown or **Find library connections** is off.
+
+Which collections count as themes is set under **Collections that count as themes**:
+tick parent collections (collections that hold collections), so only the collections
+inside them count, and technical or place collections stay out. "Collections not
+inside any other collection" adds the top-level ones. None ticked: every collection
+without collections in it counts. `GET /MediaInsights/Connections/ParentCollections`
+(administrators) lists the parent collections.
+
 ### `GET /MediaInsights/Items/{itemId}/Renewal/Why` (administrators)
 
 Why a show is or isn't checked: `result` (`active`, `inactive` or `ended`),
@@ -502,7 +549,7 @@ Plugins opens the Settings tab (as does `&tab=settings` in the page's address).
 
 The Settings tab follows the two scheduled tasks: general settings (Claude and
 costs, data source keys, translations), then writing insights, then checking
-renewals, then what the web UI shows. Settings that only matter under another one
+renewals, then library connections (no Claude), then what the web UI shows. Settings that only matter under another one
 are hidden until it is on. Under each task header the page shows when the task
 runs, with a link to change that under Dashboard > Scheduled Tasks.
 

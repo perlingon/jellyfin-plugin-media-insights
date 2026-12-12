@@ -1,0 +1,96 @@
+using System.Net.Mime;
+using System.Text.Json;
+using Jellyfin.Plugin.MediaInsights.Generation;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Library;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Jellyfin.Plugin.MediaInsights.Api;
+
+/// <summary>Library connections for person pages.</summary>
+[ApiController]
+[Route("MediaInsights")]
+[Produces(MediaTypeNames.Application.Json)]
+public class ConnectionsController : ControllerBase
+{
+    private readonly ILibraryManager _libraryManager;
+    private readonly IUserManager _userManager;
+    private readonly LibraryConnections _connections;
+
+    public ConnectionsController(ILibraryManager libraryManager, IUserManager userManager, LibraryConnections connections)
+    {
+        _libraryManager = libraryManager;
+        _userManager = userManager;
+        _connections = connections;
+    }
+
+    /// <summary>
+    /// Everything a person page needs in one call: the directors the person has worked with,
+    /// their films sorted by recurring co-stars, frequent co-stars and recurring collections.
+    /// Acting credits only. Computed from the library, refreshed by the "Find library connections" task.
+    /// </summary>
+    /// <response code="200">The connections.</response>
+    /// <response code="404">Unknown person, or library connections are turned off.</response>
+    [HttpGet("Persons/{personId}/Connections")]
+    [Authorize]
+    [ProducesResponseType(typeof(PersonConnections), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> GetConnections([FromRoute] Guid personId, CancellationToken ct)
+    {
+        var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
+        if (!cfg.EnableLibraryConnections || _libraryManager.GetItemById(personId) is not Person person || string.IsNullOrWhiteSpace(person.Name))
+        {
+            return NotFound();
+        }
+
+        // The first request after installing builds the index (a few seconds on a large library).
+        if (!await _connections.EnsureBuiltAsync(ct).ConfigureAwait(false))
+        {
+            return NotFound();
+        }
+
+        var canSee = Visibility();
+        var answer = _connections.ForPerson(person.Name, person.Id, cfg.ThemeCollectionParents, canSee);
+        return answer is null ? NotFound() : Content(JsonSerializer.Serialize(answer), MediaTypeNames.Application.Json);
+    }
+
+    /// <summary>Collections that have collections in them, for the settings page. Administrators only.</summary>
+    [HttpGet("Connections/ParentCollections")]
+    [Authorize(Policy = "RequiresElevation")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult> GetParentCollections(CancellationToken ct)
+    {
+        await _connections.EnsureBuiltAsync(ct).ConfigureAwait(false);
+        var answer = new { built = _connections.LastBuilt, parents = _connections.ParentCollections() };
+        return Content(JsonSerializer.Serialize(answer), MediaTypeNames.Application.Json);
+    }
+
+    /// <summary>Whether the caller may see an item: users only their own titles, API keys everything.</summary>
+    private Func<Guid, bool> Visibility()
+    {
+        var claim = User.Claims.FirstOrDefault(c => c.Type == "Jellyfin-UserId")?.Value;
+        if (!Guid.TryParse(claim, out var userId))
+        {
+            return _ => true;
+        }
+
+        var user = _userManager.GetUserById(userId);
+        if (user is null)
+        {
+            return _ => false;
+        }
+
+        var seen = new Dictionary<Guid, bool>();
+        return id =>
+        {
+            if (!seen.TryGetValue(id, out var ok))
+            {
+                seen[id] = ok = _libraryManager.GetItemById(id) is { } item && item.IsVisibleStandalone(user);
+            }
+
+            return ok;
+        };
+    }
+}

@@ -108,6 +108,11 @@ public class InsightsStats
     [JsonPropertyName("serverLanguages")]
     public Dictionary<string, ServerLanguageStats> ServerLanguages { get; set; } = new();
 
+    /// <summary>Library connections, when turned on and built.</summary>
+    [JsonPropertyName("connections")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ConnectionsStats? Connections { get; set; }
+
     /// <summary>Renewal statuses of series.</summary>
     [JsonPropertyName("renewal")]
     public RenewalStats Renewal { get; set; } = new();
@@ -277,4 +282,36 @@ public class ServerLanguagesAnswer
     /// <summary>Estimated cost of writing all missing languages.</summary>
     [JsonPropertyName("missingTotal")]
     public decimal? MissingTotal { get; set; }
+}
+
+/// <summary>What the library connections were built from, for the Overview tab.</summary>
+public class ConnectionsStats
+{
+    [JsonPropertyName("built")]
+    public DateTime Built { get; set; }
+
+    [JsonPropertyName("films")]
+    public int Films { get; set; }
+
+    [JsonPropertyName("shows")]
+    public int Shows { get; set; }
+
+    /// <summary>People with at least one acting credit.</summary>
+    [JsonPropertyName("actors")]
+    public int Actors { get; set; }
+
+    /// <summary>Actors in more than one title (the ones who can be recurring co-stars).</summary>
+    [JsonPropertyName("recurringActors")]
+    public int RecurringActors { get; set; }
+
+    /// <summary>Collections without collections in them that count as themes under the current setting.</summary>
+    [JsonPropertyName("themeCollections")]
+    public int ThemeCollections { get; set; }
+
+    [JsonPropertyName("collections")]
+    public int Collections { get; set; }
+
+    /// <summary>Actors with at least one recurring theme.</summary>
+    [JsonPropertyName("actorsWithThemes")]
+    public int ActorsWithThemes { get; set; }
 }

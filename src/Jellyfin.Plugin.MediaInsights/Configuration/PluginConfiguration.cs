@@ -195,6 +195,15 @@ public class PluginConfiguration : BasePluginConfiguration
     /// </summary>
     public bool WriteSeriesStatus { get; set; }
 
+    /// <summary>Library connections for person pages: directors, reunions, frequent co-stars and recurring collections (no Claude).</summary>
+    public bool EnableLibraryConnections { get; set; } = true;
+
+    /// <summary>
+    /// Collections whose collections count as themes, comma-separated collection IDs, plus "top" for
+    /// collections not inside any other. Empty: every collection without collections in it counts.
+    /// </summary>
+    public string ThemeCollectionParents { get; set; } = string.Empty;
+
     /// <summary>Stop scheduled runs once this month's estimated Claude cost (US dollars) reaches this; 0 turns the cap off. Default 10.</summary>
     public decimal MonthlyCostCapUsd { get; set; } = 10m;
 

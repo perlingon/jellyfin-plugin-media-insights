@@ -353,6 +353,20 @@
 
                 <div class="mi-parent">
                 <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label"><input id="EnableLibraryConnections" type="checkbox" is="emby-checkbox" /><span>Find library connections</span></label>
+                    <div class="fieldDescription checkboxFieldDescription"><p>Who works with whom, and recurring themes, built from your library: the directors an actor has worked with, films with familiar faces, frequent co-stars and the collections an actor keeps coming back to. Acting credits only.</p><p>Uses only the library: no AI, no cost. Apps ask for it per person; the Jellyfin web UI doesn't show it.</p></div>
+                    <p class="fieldDescription checkboxFieldDescription mi-schedule" data-task="MediaInsightsConnections"></p>
+                </div>
+                </div>
+                <div class="mi-sub" data-show-if="EnableLibraryConnections">
+                    <div class="checkboxListLabel mi-listLabel">Collections that count as themes</div>
+                    <div class="fieldDescription"><p>Only collections with no collections in them count, and only where the actor is in at least 2 of their films. At most 4 are shown, most films first.</p><p>Tick the collections whose collections are themes, so technical or place collections stay out. None ticked: every collection counts.</p></div>
+                    <div id="ThemeParentsList" class="checkboxList paperList checkboxList-paperList mi-list"></div>
+                    <div id="ThemeParentsEmpty" class="fieldDescription" style="display:none"></div>
+                </div>
+
+                <div class="mi-parent">
+                <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label"><input id="UseTranslations" type="checkbox" is="emby-checkbox" /><span>Translate into other languages</span></label>
                     <div class="fieldDescription checkboxFieldDescription">Everything is written in English unless this is on. Turning it off keeps the settings below for later.</div>
                 </div>
@@ -419,6 +433,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                                 <tr><td><code>generated, model</code></td><td>When and by which Claude model the texts were written</td></tr>
                                 <tr><td><code>renewal</code></td><td>Shows only: <code>line</code> (ready to show, such as "Season 4 confirmed"), <code>sourceLabel</code>, <code>state</code> (renewed, finalSeason, cancelled, notConfirmed or revival), <code>season</code> and dates</td></tr>
                         </table>
+                        <p class="fieldDescription"><b>Library connections.</b> <code>GET /MediaInsights/Persons/{personId}/Connections</code>, with the person's item ID, gives everything for a person page in one answer: <code>directedBy</code> (directors with <code>filmsTogether</code>), <code>reunions</code> (the person's films, most <code>recurringCoStars</code> first), <code>frequentCoStars</code> (with <code>filmsTogether</code> and <code>libraryCount</code>) and <code>themes</code> (collections with the person's films as <code>items</code>). Acting credits only; recurring co-stars act in at least one other film or show in the library. 404 when the person is unknown or this is turned off.</p>
                         <p class="fieldDescription">Insight types turned off above are left out of the answer. Full reference with an example answer: <a is="emby-linkbutton" class="button-link" href="https://github.com/perlingon/jellyfin-plugin-media-insights#api" target="_blank">README on GitHub</a>.</p>
                     </details>
                     <div class="checkboxListLabel mi-listLabel" style="margin-top:1.8em">Jellyfin web UI</div>
@@ -595,6 +610,16 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                                 var x = s.serverLanguages[c];
                                 return '<tr><td ' + left + '>' + esc(c) + '</td><td ' + left + '>' + esc(x.usedBy.join(', ')) + '</td><td ' + left + '>' + (x.wording ? 'Yes' : 'No (English shown)') + '</td><td ' + left + '>' + (x.translated ? 'Yes' : 'No (add to Languages)') + '</td></tr>';
                             }).join('') + '</table>';
+                    }
+                    var cx = s.connections;
+                    if (cx) {
+                        var crows = [['Films and shows read', cx.films + cx.shows], ['Actors', cx.actors], ['  in more than one title', cx.recurringActors],
+                            ['Collections', cx.collections], ['  counted as themes', cx.themeCollections], ['Actors with a recurring theme', cx.actorsWithThemes]];
+                        html += '<p style="margin:1.5em 0 .3em">Library connections:</p><table style="border-collapse:collapse">' +
+                            crows.map(function (x) { return '<tr><td style="padding:.2em 1.5em .2em 0;white-space:pre">' + x[0] + '</td><td ' + cell + '>' + x[1] + '</td></tr>'; }).join('') + '</table>' +
+                            '<p>Library last read: ' + new Date(cx.built).toLocaleString() + '</p>';
+                    } else if (res[1].EnableLibraryConnections !== false) {
+                        html += '<p style="margin:1.5em 0 .3em">Library connections: not built yet. They are built tonight, or on the first request from an app.</p>';
                     }
                     var r = renewalOn ? s.renewal : null;
                     if (r) {
@@ -957,7 +982,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
             var text = ['ApiKey', 'Model', 'Effort', 'Languages', 'TmdbApiKey', 'OmdbApiKey', 'OverviewMode', 'AwardsPlacement', 'ConsensusHeading', 'MoodTitle', 'HeadsUpTitle', 'TriviaTitle', 'AwardsTitle'];
             var numbers = ['HideNotConfirmedMonths', 'RenewalWebChecksPerRun', 'RenewalMaxSearches', 'MonthlyCostCapUsd', 'TitlesPerRun', 'HiddenGemMaxTmdbVotes', 'TriviaMaxWords', 'TriviaMaxItems'];
             var checks = ['UseTranslations', 'EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'WriteConsensus', 'WriteMood', 'WriteHeadsUp', 'TranslateUi', 'UseBatchApi', 'FetchPlots', 'EnableRenewalCheck', 'RevivalWatch', 'WriteSeriesStatus', 'CheckNewSeries', 'WriteNewTitles',
-                'HeadlineAsTag', 'WebShowConsensus', 'WebShowTrivia', 'WebShowRenewal'];
+                'HeadlineAsTag', 'WebShowConsensus', 'WebShowTrivia', 'WebShowRenewal', 'EnableLibraryConnections'];
             var page = document.querySelector('#MediaInsightsPage');
             // Radio lists (data-radio) act like a select: .value reads and sets the checked option.
             page.querySelectorAll('[data-radio]').forEach(function (group) {
@@ -990,6 +1015,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     page.querySelectorAll('[name="HeadlineFormat"]').forEach(function (r) { r.checked = r.value === (config.HeadlineFormat === 'prefix' ? 'prefix' : 'replace'); });
                     refresh();
                     Dashboard.hideLoadingMsg();
+                    loadThemeParents(config.ThemeCollectionParents || '');
                     var names = null;
                     try { names = new Intl.DisplayNames(['en'], { type: 'language' }); } catch (e) { }
                     fetch(ApiClient.getUrl('MediaInsights/ServerLanguages'), { headers: { Authorization: 'MediaBrowser Token="' + ApiClient.accessToken() + '"' } })
@@ -1028,6 +1054,38 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
             // Settings that only matter when another one is on (data-show-if), off (data-hide-if)
             // or empty (data-hide-if-filled) are hidden; ones that need a key (data-needs) are
             // greyed out with a note while the key is empty.
+            // Collections that hold collections, ticked when their collections count as themes.
+            function loadThemeParents(saved) {
+                var chosen = saved.split(',').map(function (x) { return x.trim().replace(/-/g, '').toLowerCase(); }).filter(Boolean);
+                var list = page.querySelector('#ThemeParentsList'), empty = page.querySelector('#ThemeParentsEmpty');
+                list.innerHTML = '';
+                list.removeAttribute('data-keep');
+                function row(value, label) {
+                    var l = document.createElement('label');
+                    var box = document.createElement('input', { is: 'emby-checkbox' });
+                    box.type = 'checkbox'; box.setAttribute('is', 'emby-checkbox'); box.setAttribute('data-theme-parent', value);
+                    box.checked = chosen.indexOf(value) >= 0;
+                    var span = document.createElement('span'); span.textContent = label;
+                    l.appendChild(box); l.appendChild(span); list.appendChild(l);
+                }
+                fetch(ApiClient.getUrl('MediaInsights/Connections/ParentCollections'), { headers: { Authorization: 'MediaBrowser Token="' + ApiClient.accessToken() + '"' } })
+                    .then(function (r) { return r.json(); })
+                    .then(function (answer) {
+                        var parents = answer.parents || [];
+                        parents.forEach(function (c) { row(c.id, (c.path ? c.path + ' › ' : '') + c.name + ' (' + c.leaves + (c.leaves === 1 ? ' collection)' : ' collections)')); });
+                        if (parents.length) row('top', 'Collections not inside any other collection');
+                        // Keep saved choices whose collection is gone from the library out of the list, but saved.
+                        list.setAttribute('data-unknown', chosen.filter(function (id) { return id !== 'top' && !parents.some(function (c) { return c.id === id; }); }).join(','));
+                        empty.style.display = parents.length ? 'none' : '';
+                        empty.textContent = 'No collection has collections in it, so every collection counts.';
+                    })
+                    .catch(function () {
+                        empty.style.display = '';
+                        empty.textContent = 'Could not read the collections. Save and reload the page to try again.';
+                        list.setAttribute('data-keep', saved);
+                    });
+            }
+
             function on(id) { var el = page.querySelector('#' + id); return !!el && el.checked && !el.disabled; }
             function filled(id) { var el = page.querySelector('#' + id); return !!el && !!el.value.trim(); }
             function refresh() {
@@ -1234,6 +1292,14 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     var mode = page.querySelector('#TitleMode').value;
                     config.OriginalTitleForOwnLanguages = mode !== 'library';
                     config.LocalizedTitleAsMain = mode === 'localized';
+                    var themeList = page.querySelector('#ThemeParentsList');
+                    if (themeList.hasAttribute('data-keep')) {
+                        config.ThemeCollectionParents = themeList.getAttribute('data-keep'); // the list never loaded: keep what was saved
+                    } else {
+                        config.ThemeCollectionParents = Array.prototype.filter.call(themeList.querySelectorAll('[data-theme-parent]'), function (c) { return c.checked; })
+                            .map(function (c) { return c.getAttribute('data-theme-parent'); })
+                            .concat((themeList.getAttribute('data-unknown') || '').split(',').filter(Boolean)).join(', ');
+                    }
                     config.DisabledTags = Array.prototype.filter.call(page.querySelectorAll('[data-headline]'), function (c) { return !c.checked; })
                         .map(function (c) { return c.getAttribute('data-headline'); }).join(', ');
                     ApiClient.updatePluginConfiguration(pluginId, config).then(Dashboard.processPluginConfigurationUpdateResult);
