@@ -569,6 +569,39 @@ public class LibraryConnections
         parents is null
         || (c.Ancestors is not { Count: > 0 } ? parents.Contains(TopLevel) : c.Ancestors.Any(a => parents.Contains(a.ToString("N"))));
 
+    /// <summary>Counts for the Overview tab, or null when the index isn't built.</summary>
+    public ConnectionsStats? Stats(string? themeParents) => Current() is { } p ? Stats(p.Index, themeParents) : null;
+
+    internal static ConnectionsStats Stats(ConnectionsIndex index, string? themeParents)
+    {
+        var prepared = new Prepared(index);
+        var parents = ThemeParents(themeParents);
+        var films = index.Titles.Where(t => !t.Show).ToDictionary(t => t.Id);
+        var themes = index.Collections.Where(c => c.IsLeaf && CountsAsTheme(c, parents)).ToList();
+        var withThemes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var theme in themes)
+        {
+            var actors = theme.Films.Where(films.ContainsKey)
+                .SelectMany(id => films[id].Actors.Distinct(StringComparer.OrdinalIgnoreCase))
+                .GroupBy(a => a, StringComparer.OrdinalIgnoreCase)
+                .Where(g => g.Count() >= MinFilmsInTheme)
+                .Select(g => g.Key);
+            withThemes.UnionWith(actors);
+        }
+
+        return new ConnectionsStats
+        {
+            Built = index.Built,
+            Films = films.Count,
+            Shows = index.Titles.Count - films.Count,
+            Actors = prepared.ActingIn.Count,
+            RecurringActors = prepared.ActingIn.Count(a => a.Value.Count > 1),
+            Collections = index.Collections.Count,
+            ThemeCollections = themes.Count,
+            ActorsWithThemes = withThemes.Count,
+        };
+    }
+
     /// <summary>The Jellyfin person item ID for a name (cached until the next build).</summary>
     private Guid? PersonId(string name)
     {

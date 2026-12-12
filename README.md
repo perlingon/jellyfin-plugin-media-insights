@@ -1,8 +1,9 @@
 # Media Insights for Jellyfin
 
 Media Insights writes short texts about every film and show in a Jellyfin
-library and serves them through the Jellyfin API, so that third-party clients
-can show them on their detail pages:
+library and finds library connections for person pages (directors, frequent
+co-stars, recurring collections), and serves them through the Jellyfin API, so
+that third-party clients can show them on their detail pages:
 
 | Field | What it is |
 |---|---|

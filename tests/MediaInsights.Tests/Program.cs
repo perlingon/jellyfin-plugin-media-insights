@@ -814,6 +814,9 @@ Check(!InsightsStore.SetTag(withTag, null, "Classic").Contains("<tag>"), "nfo ta
     Check(withTop.Themes.Select(t => t.Name).SequenceEqual(new[] { "Loose", "Theme two", "Theme one" }), "connections: \"top\" adds collections not inside any other");
     var hidden = LibraryConnections.Compute(index, "Lead", null, id => id != G(3), _ => null);
     Check(hidden.Films == 3 && hidden.Reunions.All(r => r.Id != G(3)) && hidden.Themes.All(t => !t.Items.Contains(G(3))), "connections: titles the user can't see are left out");
+    var cstats = LibraryConnections.Stats(index, G(100).ToString("N"));
+    Check(cstats.Films == 6 && cstats.Shows == 1 && cstats.RecurringActors == 3 && cstats.Collections == 6 && cstats.ThemeCollections == 2 && cstats.ActorsWithThemes == 3,
+        "connections: overview counts");
     var json = System.Text.Json.JsonSerializer.Serialize(index);
     var loaded = System.Text.Json.JsonSerializer.Deserialize<ConnectionsIndex>(json)!;
     Check(loaded.Collections.Single(x => x.Id == G(101)).Ancestors!.Single() == G(100) && loaded.Titles.Single(t => t.Id == G(7)).Show, "connections: index survives a save and load");

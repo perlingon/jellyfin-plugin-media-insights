@@ -23,9 +23,11 @@ public class InsightsController : ControllerBase
     private readonly ServerLanguages _serverLanguages;
     private readonly PriceTable _prices;
     private readonly SeriesTypes _seriesTypes;
+    private readonly LibraryConnections _connections;
 
-    public InsightsController(ILibraryManager libraryManager, IUserManager userManager, InsightsStore store, InsightsGenerator generator, RenewalChecker renewal, RenewalStore renewalStore, ServerLanguages serverLanguages, PriceTable prices, SeriesTypes seriesTypes)
+    public InsightsController(ILibraryManager libraryManager, IUserManager userManager, InsightsStore store, InsightsGenerator generator, RenewalChecker renewal, RenewalStore renewalStore, ServerLanguages serverLanguages, PriceTable prices, SeriesTypes seriesTypes, LibraryConnections connections)
     {
+        _connections = connections;
         _seriesTypes = seriesTypes;
         _prices = prices;
         _serverLanguages = serverLanguages;
@@ -64,6 +66,11 @@ public class InsightsController : ControllerBase
         }
 
         stats.Renewal.LastRun = _renewalStore.ReadState().LastRun;
+        if (Plugin.Instance?.Configuration is { EnableLibraryConnections: true } connectionsCfg)
+        {
+            stats.Connections = _connections.Stats(connectionsCfg.ThemeCollectionParents);
+        }
+
         stats.ServerLanguages = LanguagesInUse();
         return Content(JsonSerializer.Serialize(stats), MediaTypeNames.Application.Json);
     }
