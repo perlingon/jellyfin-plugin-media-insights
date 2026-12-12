@@ -161,7 +161,7 @@ public class PersonConnections
     [JsonPropertyName("shows")]
     public int Shows { get; set; }
 
-    /// <summary>Directors of the person's films, most films together first.</summary>
+    /// <summary>Directors of at least 2 of the person's films, most films together first.</summary>
     [JsonPropertyName("directedBy")]
     public List<ConnectionPerson> DirectedBy { get; set; } = new();
 
@@ -169,7 +169,7 @@ public class PersonConnections
     [JsonPropertyName("reunions")]
     public List<ConnectionFilm> Reunions { get; set; } = new();
 
-    /// <summary>Recurring co-stars, most films together first, then most appearances.</summary>
+    /// <summary>Co-stars in at least 2 of the person's films, most films together first, then most appearances.</summary>
     [JsonPropertyName("frequentCoStars")]
     public List<ConnectionPerson> FrequentCoStars { get; set; } = new();
 
@@ -209,6 +209,9 @@ public class LibraryConnections
 
     /// <summary>Most themes in an answer.</summary>
     public const int MaxThemes = 4;
+
+    /// <summary>Directors and co-stars are listed from this many films together.</summary>
+    public const int MinFilmsTogether = 2;
 
     /// <summary>Most recurring co-stars in an answer.</summary>
     public const int MaxCoStars = 50;
@@ -548,6 +551,7 @@ public class LibraryConnections
                 FilmsTogether = g.Select(x => x.Film.Id).Distinct().Count(),
                 Items = g.Select(x => x.Film.Id).Distinct().ToList(),
             })
+            .Where(d => d.FilmsTogether >= MinFilmsTogether)
             .OrderByDescending(d => d.FilmsTogether)
             .ThenBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
@@ -586,6 +590,7 @@ public class LibraryConnections
         answer.Reunions = answer.Reunions.OrderByDescending(r => r.RecurringCoStars.Count).ToList();
         answer.FrequentCoStars = together
             .Select(t => new ConnectionPerson { Name = t.Key, FilmsTogether = t.Value.Count, LibraryCount = Count(t.Key), Items = t.Value })
+            .Where(c => c.FilmsTogether >= MinFilmsTogether)
             .OrderByDescending(c => c.FilmsTogether)
             .ThenByDescending(c => c.LibraryCount)
             .ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase)
