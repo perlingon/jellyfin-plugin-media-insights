@@ -140,7 +140,7 @@
         '.mediaInsights .mi-trivia{margin:0;padding-left:1.2em}.mediaInsights .mi-trivia li{margin:.3em 0}' +
         '.mediaInsights .mi-source,.mi-renewalSection .mi-source{font-size:.8em;opacity:.6;margin-top:.8em}' +
         '.mi-renewal{margin:.7em 0;font-weight:500}.mi-renewalSection .mi-source{margin:-.4em 0 .7em}' +
-        '.mi-connections{margin:1.5em 0}.mi-connections .mi-row{margin:0 0 1.2em}.mi-connections .sectionTitle{margin-bottom:.5em}' +
+        '.mi-connections{padding:1em 0}.mi-connections .mi-row{margin:0 0 3.2em}.mi-connections .sectionTitle{margin-bottom:.5em}' +
         '.mi-chips{display:flex;flex-wrap:wrap;gap:.8em;font-size:1.3em}' +
         '.mi-chip{display:flex;align-items:center;gap:.7em;background:rgba(255,255,255,.08);border:0;border-radius:2.2em;padding:.45em 1.3em .45em .45em;color:inherit;font:inherit;text-align:left;cursor:pointer}' +
         '.mi-chip:hover,.mi-chip:focus,.mi-chip.mi-open{background:rgba(255,255,255,.18);outline:0}' +
