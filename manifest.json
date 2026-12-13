@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/perlingon/jellyfin-plugin-media-insights/main/assets/thumb.png",
     "versions": [
       {
+        "version": "1.22.0.0",
+        "changelog": "Web UI: library connections on person pages (#59)",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.22.0.0/MediaInsights_1.22.0.0_jellyfin-12.zip",
+        "checksum": "79c033cd961551baa4fd5669d9880b47",
+        "timestamp": "2026-12-13T02:15:54Z"
+      },
+      {
         "version": "1.21.0.0",
         "changelog": "Connections: actors a director often directs (1.21.0.0) (#58)",
         "targetAbi": "12.0.0.0",
