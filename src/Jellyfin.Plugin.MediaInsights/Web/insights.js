@@ -1,10 +1,13 @@
 /* Media Insights: shows the critics' consensus, mood, heads-up, awards and
    trivia on film and series detail pages in the Jellyfin web client, and a
-   series' renewal status line under its external links. */
+   series' renewal status line under its external links, and library connections
+   (co-stars, directors, collections) on person pages. */
 (function () {
     'use strict';
     var cache = {};
     var renewalCache = {};
+    var connectionsCache = {};
+    var titlesCache = {};
     var configPromise = null;
 
     function log() {
@@ -136,7 +139,16 @@
         '.mediaInsights .mi-line{margin:.3em 0}' +
         '.mediaInsights .mi-trivia{margin:0;padding-left:1.2em}.mediaInsights .mi-trivia li{margin:.3em 0}' +
         '.mediaInsights .mi-source,.mi-renewalSection .mi-source{font-size:.8em;opacity:.6;margin-top:.8em}' +
-        '.mi-renewal{margin:.7em 0;font-weight:500}.mi-renewalSection .mi-source{margin:-.4em 0 .7em}';
+        '.mi-renewal{margin:.7em 0;font-weight:500}.mi-renewalSection .mi-source{margin:-.4em 0 .7em}' +
+        '.mi-connections{margin:1.5em 0}.mi-connections .mi-row{margin:0 0 1.2em}.mi-connections .sectionTitle{margin-bottom:.5em}' +
+        '.mi-chips{display:flex;flex-wrap:wrap;gap:.6em}' +
+        '.mi-chip{display:flex;align-items:center;gap:.6em;background:rgba(255,255,255,.08);border:0;border-radius:2em;padding:.35em 1em .35em .35em;color:inherit;font:inherit;text-align:left;cursor:pointer}' +
+        '.mi-chip:hover,.mi-chip:focus,.mi-chip.mi-open{background:rgba(255,255,255,.18);outline:0}' +
+        '.mi-chip.mi-coll{border-radius:.4em;padding:.35em 1em}' +
+        '.mi-avs{display:flex}.mi-av{width:2.2em;height:2.2em;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:.8em;font-weight:600;color:#fff;background-size:cover;background-position:center;box-shadow:0 0 0 2px rgba(0,0,0,.6)}' +
+        '.mi-avs .mi-av+.mi-av{margin-left:-.7em}.mi-av{position:relative;overflow:hidden}.mi-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}' +
+        '.mi-chip .mi-name{display:block;font-size:.95em}.mi-chip .mi-count{display:block;font-size:.78em;opacity:.65}' +
+        '.mi-detail{margin:.7em 0 0 .2em;font-size:.9em;line-height:1.7}.mi-detail a{color:inherit;text-decoration:none;border-bottom:1px dotted currentColor}.mi-detail .mi-sep{opacity:.5;margin:0 .4em}';
     document.head.appendChild(style);
 
     function place(page, block) {
@@ -218,11 +230,165 @@
         });
     }
 
+    // --- Library connections on person pages -------------------------------------------------
+    // Rows of chips ("Often acts with", "Directed by", "Often directs", "Keeps coming back in");
+    // clicking a chip shows a line with links to the people, the collection and the shared films.
+
+    function serverIdParam() {
+        var m = /[?&]serverId=([0-9a-fA-F-]+)/.exec(location.hash || location.search);
+        return m ? '&serverId=' + m[1] : '';
+    }
+
+    function link(id, text) {
+        return id ? '<a href="#/details?id=' + esc(String(id)) + serverIdParam() + '">' + esc(text) + '</a>' : esc(text);
+    }
+
+    function initials(name) {
+        return String(name || '').split(/\s+/).filter(Boolean).map(function (w) { return w.charAt(0); }).filter(function (c) { return /\p{L}/u.test(c); })
+            .slice(0, 2).join('').toUpperCase();
+    }
+
+    function avatar(person) {
+        var hue = 0;
+        for (var i = 0; i < person.name.length; i++) hue = (hue * 31 + person.name.charCodeAt(i)) % 360;
+        var bg = 'hsl(' + hue + ',22%,38%)';
+        // Initials underneath; the photo covers them, and is removed when the person has none.
+        var img = person.id ? '<img alt="" loading="lazy" src="' + esc(url('Items/' + person.id + '/Images/Primary?fillHeight=80&fillWidth=80&quality=90')) + '" onerror="this.remove()">' : '';
+        return '<span class="mi-av" style="background-color:' + bg + '">' + esc(initials(person.name)) + img + '</span>';
+    }
+
+    function fill(template, a, b) {
+        return String(template).replace('{0}', a).replace('{1}', b);
+    }
+
+    // A group's title by its kind; the plugin gives the facts, the words are here (English-neutral).
+    function groupName(g) {
+        var t = g.title || {};
+        if (t.kind === 'series' && t.name) return t.name;
+        if (t.kind === 'directors' && t.name) return t.name;
+        if (t.kind === 'members' && t.surnames && t.surnames.length) {
+            return t.surnames.length < 3 ? t.surnames.join(' & ') : t.surnames.slice(0, -1).join(', ') + ' & ' + t.surnames[t.surnames.length - 1];
+        }
+        // Other groups (a director's regulars, or named after their films): the first surnames.
+        var last = function (n) { var w = String(n).trim().split(/\s+/); return w[w.length - 1]; };
+        return g.members.slice(0, 3).map(function (m) { return last(m.name); }).join(', ') + (g.members.length > 3 ? ' \u2026' : '');
+    }
+
+    function personChips(groups, T) {
+        return groups.map(function (g) {
+            var shown = g.members.slice(0, 3);
+            var avs = shown.map(avatar).join('') + (g.members.length > 3 ? '<span class="mi-av" style="background:rgba(255,255,255,.25)">+' + (g.members.length - 3) + '</span>' : '');
+            var name = g.members.length === 1 ? g.members[0].name : groupName(g);
+            return { html: '<span class="mi-avs">' + avs + '</span><span><span class="mi-name">' + esc(name) + '</span><span class="mi-count">' + esc(fill(T.filmCount, g.filmsTogether)) + '</span></span>',
+                people: g.members, collection: g.title && g.title.kind === 'series' && g.title.id ? { id: g.title.id, name: g.title.name } : null, items: g.items, cls: '' };
+        });
+    }
+
+    function themeChips(themes, T) {
+        return themes.map(function (t) {
+            return { html: '<span><span class="mi-name">' + esc(t.name) + '</span><span class="mi-count">' + esc(fill(T.filmsOfCollection, t.films, t.collectionSize)) + '</span></span>',
+                people: [], collection: { id: t.id, name: t.name }, items: t.items, cls: ' mi-coll' };
+        });
+    }
+
+    function userId() {
+        try { if (window.ApiClient && window.ApiClient.getCurrentUserId && window.ApiClient.getCurrentUserId()) return window.ApiClient.getCurrentUserId(); } catch (e) { }
+        try {
+            var creds = JSON.parse(localStorage.getItem('jellyfin_credentials') || '{}');
+            var s = (creds.Servers || []).filter(function (x) { return x.AccessToken && x.UserId; });
+            if (s.length) return s[0].UserId;
+        } catch (e) { }
+        return null;
+    }
+
+    // Names and years of the shared films (only fetched when a chip is opened).
+    function titles(ids) {
+        var missing = ids.filter(function (i) { return !titlesCache[i]; });
+        if (!missing.length) return Promise.resolve(ids.map(function (i) { return titlesCache[i]; }));
+        var uid = userId();
+        var path = (uid ? 'Users/' + uid + '/Items' : 'Items') + '?Ids=' + missing.join(',') + '&Fields=ProductionYear';
+        return fetch(url(path), { headers: auth() })
+            .then(function (r) { return r.ok ? r.json() : { Items: [] }; })
+            .catch(function () { return { Items: [] }; })
+            .then(function (data) {
+                (data.Items || []).forEach(function (it) { titlesCache[String(it.Id).replace(/-/g, '')] = { id: it.Id, name: it.Name + (it.ProductionYear ? ' (' + it.ProductionYear + ')' : '') }; });
+                return ids.map(function (i) { return titlesCache[String(i).replace(/-/g, '')]; }).filter(Boolean);
+            });
+    }
+
+    function renderConnections(data) {
+        var u = data.uiText || {};
+        var T = {
+            oftenActsWith: u.oftenActsWith || 'Often acts with', directedBy: u.directedBy || 'Directed by', directsOften: u.directsOften || 'Often directs',
+            keepsComingBack: u.keepsComingBack || 'Keeps coming back in', filmCount: u.filmCount || '{0} films', filmsOfCollection: u.filmsOfCollection || '{0} of {1} films'
+        };
+        var single = function (list) { return (list || []).map(function (p) { return { members: [p], filmsTogether: p.filmsTogether, items: p.items || [] }; }); };
+        var rows = [
+            [T.oftenActsWith, personChips(data.coStarGroups && data.coStarGroups.length ? data.coStarGroups : single(data.frequentCoStars), T)],
+            [T.directsOften, personChips(data.directedGroups && data.directedGroups.length ? data.directedGroups : single(data.frequentlyDirected), T)],
+            [T.directedBy, personChips(data.directorGroups && data.directorGroups.length ? data.directorGroups : single(data.directedBy), T)],
+            [T.keepsComingBack, themeChips((data.themes || []).concat((data.directedThemes || []).filter(function (d) { return !(data.themes || []).some(function (t) { return t.id === d.id; }); })).slice(0, 4), T)]
+        ].filter(function (r) { return r[1].length; });
+        var chips = [];
+        var html = rows.map(function (r, n) {
+            return '<div class="mi-row"><h2 class="sectionTitle">' + esc(r[0]) + '</h2><div class="mi-chips">' + r[1].map(function (c) {
+                chips.push(c);
+                return '<button type="button" class="mi-chip' + c.cls + '" data-chip="' + (chips.length - 1) + '">' + c.html + '</button>';
+            }).join('') + '</div><div class="mi-detail" hidden></div></div>';
+        }).join('');
+        return { html: html, chips: chips };
+    }
+
+    function updateConnections(page, id) {
+        var existing = page.querySelector('.mi-connections');
+        if (existing && existing.getAttribute('data-id') === id) return;
+        if (existing) existing.remove();
+        if (!connectionsCache[id]) {
+            connectionsCache[id] = fetch(url('MediaInsights/Persons/' + id + '/Connections?language=' + encodeURIComponent(wantedLanguage())), { headers: auth() })
+                // 404: not a person, unknown, or library connections turned off.
+                .then(function (r) { if (r.status !== 404) log('connections', id, r.status); return r.ok ? r.json() : null; })
+                .catch(function (e) { log('connections', id, String(e)); return null; });
+        }
+        connectionsCache[id].then(function (data) {
+            if (!data || itemId() !== id || page.querySelector('.mi-connections')) return;
+            var built = renderConnections(data);
+            if (!built.chips.length) return;
+            var block = document.createElement('div');
+            block.className = 'mi-connections detailSection';
+            block.setAttribute('data-id', id);
+            block.innerHTML = built.html;
+            block.addEventListener('click', function (e) {
+                var button = e.target.closest && e.target.closest('.mi-chip');
+                if (!button) return;
+                e.preventDefault();
+                var row = button.closest('.mi-row');
+                var detail = row.querySelector('.mi-detail');
+                var open = button.classList.contains('mi-open');
+                block.querySelectorAll('.mi-chip.mi-open').forEach(function (b) { b.classList.remove('mi-open'); });
+                block.querySelectorAll('.mi-detail').forEach(function (d) { d.hidden = true; d.innerHTML = ''; });
+                if (open) return;
+                button.classList.add('mi-open');
+                var chip = built.chips[+button.getAttribute('data-chip')];
+                var head = [];
+                if (chip.collection) head.push(link(chip.collection.id, chip.collection.name));
+                chip.people.forEach(function (p) { head.push(link(p.id, p.name)); });
+                detail.hidden = false;
+                detail.innerHTML = head.join(', ');
+                titles(chip.items).then(function (films) {
+                    if (!button.classList.contains('mi-open')) return;
+                    detail.innerHTML = head.join(', ') + (films.length ? '<span class="mi-sep">\u2014</span>' + films.map(function (f) { return link(f.id, f.name); }).join('<span class="mi-sep">\u00b7</span>') : '');
+                });
+            });
+            log('connections shown', id, place(page, block) ? 'after overview' : 'not placed');
+        });
+    }
+
     function update() {
         var id = itemId();
         var page = document.querySelector('.itemDetailPage:not(.hide)') || document.querySelector('#itemDetailPage:not(.hide)');
         if (!id || !page || !token()) return;
         config().then(function (cfg) { if (cfg.showInWebUi && (!cfg.show || cfg.show.renewal !== false)) updateRenewal(page, id); });
+        config().then(function (cfg) { if (cfg.showInWebUi && cfg.show && cfg.show.connections) updateConnections(page, id); });
         var existing = page.querySelector('.mediaInsights');
         if (existing && existing.getAttribute('data-id') === id) return;
         if (existing) existing.remove();

@@ -40,7 +40,7 @@ public class ConnectionsController : ControllerBase
     [Authorize]
     [ProducesResponseType(typeof(PersonConnections), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult> GetConnections([FromRoute] Guid personId, CancellationToken ct)
+    public async Task<ActionResult> GetConnections([FromRoute] Guid personId, [FromQuery] string? language, CancellationToken ct)
     {
         var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
         if (!cfg.EnableLibraryConnections || _libraryManager.GetItemById(personId) is not Person person || string.IsNullOrWhiteSpace(person.Name))
@@ -56,6 +56,23 @@ public class ConnectionsController : ControllerBase
 
         var canSee = Visibility();
         var answer = _connections.ForPerson(person.Name, person.Id, cfg.ThemeCollectionParents, canSee);
+        if (answer is not null && !string.IsNullOrWhiteSpace(language))
+        {
+            // Headings for the web UI; a language stored before these words existed falls back to English per word.
+            var words = UiTexts.Get(language);
+            string Or(string value, string english) => string.IsNullOrWhiteSpace(value) ? english : value;
+            var en = UiText.English;
+            answer.UiText = new Dictionary<string, string>
+            {
+                ["oftenActsWith"] = Or(words.OftenActsWith, en.OftenActsWith),
+                ["directedBy"] = Or(words.DirectedBy, en.DirectedBy),
+                ["directsOften"] = Or(words.DirectsOften, en.DirectsOften),
+                ["keepsComingBack"] = Or(words.KeepsComingBack, en.KeepsComingBack),
+                ["filmCount"] = Or(words.FilmCount, en.FilmCount),
+                ["filmsOfCollection"] = Or(words.FilmsOfCollection, en.FilmsOfCollection),
+            };
+        }
+
         return answer is null ? NotFound() : Content(JsonSerializer.Serialize(answer), MediaTypeNames.Application.Json);
     }
 

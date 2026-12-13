@@ -443,6 +443,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                         <label id="WebRowRenewal"><input id="WebShowRenewal" type="checkbox" is="emby-checkbox" /><span>Renewal status for shows</span></label>
                         <label id="WebRowConsensus"><input id="WebShowConsensus" type="checkbox" is="emby-checkbox" /><span>Consensus summary</span></label>
                         <label id="WebRowTrivia"><input id="WebShowTrivia" type="checkbox" is="emby-checkbox" /><span>Trivia</span></label>
+                        <label id="WebRowConnections"><input id="WebShowConnections" type="checkbox" is="emby-checkbox" /><span>Library connections on person pages</span></label>
                     </div>
                     <div class="fieldDescription">On film and show detail pages. The consensus summary includes the mood line, heads-up and awards (awards go with the trivia when they are the last trivia item). Reload the web page after saving.</div>
                 </div>
@@ -1000,7 +1001,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
             var text = ['ApiKey', 'Model', 'Effort', 'Languages', 'TmdbApiKey', 'OmdbApiKey', 'OverviewMode', 'AwardsPlacement', 'ConsensusHeading', 'MoodTitle', 'HeadsUpTitle', 'TriviaTitle', 'AwardsTitle'];
             var numbers = ['HideNotConfirmedMonths', 'RenewalWebChecksPerRun', 'RenewalMaxSearches', 'MonthlyCostCapUsd', 'TitlesPerRun', 'HiddenGemMaxTmdbVotes', 'TriviaMaxWords', 'TriviaMaxItems'];
             var checks = ['UseTranslations', 'EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'WriteConsensus', 'WriteMood', 'WriteHeadsUp', 'TranslateUi', 'UseBatchApi', 'FetchPlots', 'EnableRenewalCheck', 'RevivalWatch', 'WriteSeriesStatus', 'CheckNewSeries', 'WriteNewTitles',
-                'HeadlineAsTag', 'WebShowConsensus', 'WebShowTrivia', 'WebShowRenewal', 'EnableLibraryConnections'];
+                'HeadlineAsTag', 'WebShowConsensus', 'WebShowTrivia', 'WebShowRenewal', 'WebShowConnections', 'EnableLibraryConnections'];
             var page = document.querySelector('#MediaInsightsPage');
             // Radio lists (data-radio) act like a select: .value reads and sets the checked option.
             page.querySelectorAll('[data-radio]').forEach(function (group) {
@@ -1119,6 +1120,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                 var awardsInTrivia = page.querySelector('#AwardsPlacement').value === 'trivia';
                 page.querySelector('#WebRowRenewal').style.display = on('EnableRenewalCheck') ? '' : 'none';
                 page.querySelector('#WebRowConsensus').style.display = on('WriteConsensus') || on('WriteMood') || on('WriteHeadsUp') || (on('FetchWikidataAwards') && !awardsInTrivia) ? '' : 'none';
+                page.querySelector('#WebRowConnections').style.display = on('EnableLibraryConnections') ? '' : 'none';
                 page.querySelector('#WebRowTrivia').style.display = on('FetchWikipediaTrivia') || (on('FetchWikidataAwards') && awardsInTrivia) ? '' : 'none';
                 page.querySelectorAll('.mi-sub').forEach(function (box) {
                     var show = true, v;
@@ -1301,7 +1303,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     // summary, awards with the trivia when they are the last trivia item.
                     config.WebShowMood = config.WebShowHeadsUp = config.WebShowConsensus;
                     config.WebShowAwards = config.AwardsPlacement === 'trivia' ? config.WebShowTrivia : config.WebShowConsensus;
-                    var webParts = { WebShowConsensus: ['WriteConsensus', 'WriteMood', 'WriteHeadsUp', 'FetchWikidataAwards'], WebShowTrivia: ['FetchWikipediaTrivia', 'FetchWikidataAwards'], WebShowRenewal: ['EnableRenewalCheck'] };
+                    var webParts = { WebShowConsensus: ['WriteConsensus', 'WriteMood', 'WriteHeadsUp', 'FetchWikidataAwards'], WebShowTrivia: ['FetchWikipediaTrivia', 'FetchWikidataAwards'], WebShowRenewal: ['EnableRenewalCheck'], WebShowConnections: ['EnableLibraryConnections'] };
                     config.ShowInWebUi = Object.keys(webParts).some(function (k) { return config[k] && webParts[k].some(function (p) { return config[p]; }); });
                     var format = page.querySelector('[name="HeadlineFormat"]:checked');
                     config.HeadlineFormat = format ? format.value : 'replace';

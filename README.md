@@ -536,13 +536,19 @@ with an unknown price don't count towards it.
 
 ## Jellyfin web UI
 
-Under **Where insights are shown**, the **Jellyfin web UI** list has three rows (all on by
+Under **Where insights are shown**, the **Jellyfin web UI** list has rows for (all on by
 default): renewal status for shows, the consensus summary (with the mood line, heads-up and
 awards) and trivia. While any of them is on, the plugin adds a small script to the Jellyfin web client that
 shows those parts under the overview on film and show pages. Awards show as their
 own line after the heads-up, or as the last trivia item (setting **Where awards show**).
 On show pages (and their seasons and episodes) the renewal status `line` is
 shown after the external links, in the page's language, when there is one.
+A fourth row, **Library connections on person pages** (on by default while library connections
+are on), adds rows of chips under a person's overview: "Often acts with" (co-star groups),
+"Often directs", "Directed by" (director teams) and "Keeps coming back in" (collections). Clicking a chip
+shows a line with links to the people, the film series' collection and the shared films. The headings
+come in the page's language from `?language=` on the connections request (`uiText`), written with
+the other interface words.
 This needs the [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation)
 plugin. Without it the web UI switches are greyed out. Reload the web page after
 changing it.
