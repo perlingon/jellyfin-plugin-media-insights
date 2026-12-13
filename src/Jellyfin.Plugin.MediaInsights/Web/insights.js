@@ -140,15 +140,15 @@
         '.mediaInsights .mi-trivia{margin:0;padding-left:1.2em}.mediaInsights .mi-trivia li{margin:.3em 0}' +
         '.mediaInsights .mi-source,.mi-renewalSection .mi-source{font-size:.8em;opacity:.6;margin-top:.8em}' +
         '.mi-renewal{margin:.7em 0;font-weight:500}.mi-renewalSection .mi-source{margin:-.4em 0 .7em}' +
-        '.mi-connections{margin:1.5em 0}.mi-connections .mi-row{margin:0 0 1.2em}.mi-connections .sectionTitle{margin-bottom:.5em}' +
-        '.mi-chips{display:flex;flex-wrap:wrap;gap:.6em}' +
-        '.mi-chip{display:flex;align-items:center;gap:.6em;background:rgba(255,255,255,.08);border:0;border-radius:2em;padding:.35em 1em .35em .35em;color:inherit;font:inherit;text-align:left;cursor:pointer}' +
+        '.mi-connections{padding:1em 0}.mi-connections .mi-row{margin:0 0 3.2em}.mi-connections .sectionTitle{margin-bottom:.5em}' +
+        '.mi-chips{display:flex;flex-wrap:wrap;gap:.8em;font-size:1.3em}' +
+        '.mi-chip{display:flex;align-items:center;gap:.7em;background:rgba(255,255,255,.08);border:0;border-radius:2.2em;padding:.45em 1.3em .45em .45em;color:inherit;font:inherit;text-align:left;cursor:pointer}' +
         '.mi-chip:hover,.mi-chip:focus,.mi-chip.mi-open{background:rgba(255,255,255,.18);outline:0}' +
-        '.mi-chip.mi-coll{border-radius:.4em;padding:.35em 1em}' +
-        '.mi-avs{display:flex}.mi-av{width:2.2em;height:2.2em;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:.8em;font-weight:600;color:#fff;background-size:cover;background-position:center;box-shadow:0 0 0 2px rgba(0,0,0,.6)}' +
+        '.mi-chip.mi-coll{border-radius:.5em;padding:.45em 1.3em}' +
+        '.mi-avs{display:flex}.mi-av{width:2.6em;height:2.6em;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:.8em;font-weight:600;color:#fff;background-size:cover;background-position:center;box-shadow:0 0 0 2px rgba(0,0,0,.6)}' +
         '.mi-avs .mi-av+.mi-av{margin-left:-.7em}.mi-av{position:relative;overflow:hidden}.mi-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}' +
         '.mi-chip .mi-name{display:block;font-size:.95em}.mi-chip .mi-count{display:block;font-size:.78em;opacity:.65}' +
-        '.mi-detail{margin:.7em 0 0 .2em;font-size:.9em;line-height:1.7}.mi-detail a{color:inherit;text-decoration:none;border-bottom:1px dotted currentColor}.mi-detail .mi-sep{opacity:.5;margin:0 .4em}';
+        '.mi-detail{margin:.9em 0 0 .2em;font-size:1.2em;line-height:1.7}.mi-detail a{color:inherit;text-decoration:none;border-bottom:1px dotted currentColor}.mi-detail .mi-sep{opacity:.5;margin:0 .4em}';
     document.head.appendChild(style);
 
     function place(page, block) {
@@ -354,7 +354,7 @@
             var built = renderConnections(data);
             if (!built.chips.length) return;
             var block = document.createElement('div');
-            block.className = 'mi-connections detailSection';
+            block.className = 'mi-connections verticalSection';
             block.setAttribute('data-id', id);
             block.innerHTML = built.html;
             block.addEventListener('click', function (e) {
