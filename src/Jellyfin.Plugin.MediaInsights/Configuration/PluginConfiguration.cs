@@ -268,6 +268,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Web UI: show the renewal line on show pages.</summary>
     public bool WebShowRenewal { get; set; } = true;
 
+    /// <summary>Web UI: show library connections on person pages.</summary>
+    public bool WebShowConnections { get; set; } = true;
+
     public int TriviaCandidates { get; set; } = 40;
 
     public int TriviaMaxWords { get; set; } = 40;

@@ -41,7 +41,7 @@ public class WebController : ControllerBase
             {
                 showInWebUi = show,
                 fileTransformation = ft,
-                show = new { consensus = cfg.WebShowConsensus, mood = cfg.WebShowMood, headsup = cfg.WebShowHeadsUp, trivia = cfg.WebShowTrivia, awards = cfg.WebShowAwards, renewal = cfg.WebShowRenewal },
+                show = new { consensus = cfg.WebShowConsensus, mood = cfg.WebShowMood, headsup = cfg.WebShowHeadsUp, trivia = cfg.WebShowTrivia, awards = cfg.WebShowAwards, renewal = cfg.WebShowRenewal, connections = cfg.WebShowConnections && cfg.EnableLibraryConnections },
                 awardsPlacement = cfg.AwardsPlacement == "trivia" ? "trivia" : "line",
             }),
             "application/json");

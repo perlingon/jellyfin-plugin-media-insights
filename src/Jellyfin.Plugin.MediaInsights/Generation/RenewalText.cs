@@ -50,6 +50,12 @@ public sealed class UiText
     [JsonPropertyName("earlyYear")] public string EarlyYear { get; set; } = string.Empty;
     [JsonPropertyName("midYear")] public string MidYear { get; set; } = string.Empty;
     [JsonPropertyName("lateYear")] public string LateYear { get; set; } = string.Empty;
+    [JsonPropertyName("oftenActsWith")] public string OftenActsWith { get; set; } = string.Empty;
+    [JsonPropertyName("directedBy")] public string DirectedBy { get; set; } = string.Empty;
+    [JsonPropertyName("directsOften")] public string DirectsOften { get; set; } = string.Empty;
+    [JsonPropertyName("keepsComingBack")] public string KeepsComingBack { get; set; } = string.Empty;
+    [JsonPropertyName("filmCount")] public string FilmCount { get; set; } = string.Empty;
+    [JsonPropertyName("filmsOfCollection")] public string FilmsOfCollection { get; set; } = string.Empty;
 
     /// <summary>The model that wrote this wording (null for the built-in English).</summary>
     [JsonPropertyName("model")]
@@ -70,6 +76,8 @@ public sealed class UiText
         InDevelopment = "In development", Writing = "Writing", Filming = "Filming", FilmingYear = "Filming {0}",
         PostProduction = "In post-production", Wrapped = "Filming wrapped", Filmed = "Filmed {0}",
         EarlyYear = "early {0}", MidYear = "mid {0}", LateYear = "late {0}",
+        OftenActsWith = "Often acts with", DirectedBy = "Directed by", DirectsOften = "Often directs", KeepsComingBack = "Keeps coming back in",
+        FilmCount = "{0} films", FilmsOfCollection = "{0} of {1} films",
     };
 
     /// <summary>Why this wording can't be used (a missing placeholder, not 12 months...), or null when it can.</summary>
@@ -104,7 +112,7 @@ public sealed class UiText
             ("seasonConfirmed", SeasonConfirmed), ("seasonConfirmedFinal", SeasonConfirmedFinal), ("cancelledAfter", CancelledAfter), ("notConfirmed", NotConfirmed),
             ("premieresDay", PremieresDay), ("premieresMonth", PremieresMonth), ("premieresYear", PremieresYear),
             ("estimated", Estimated), ("filmingYear", FilmingYear), ("filmed", Filmed),
-            ("earlyYear", EarlyYear), ("midYear", MidYear), ("lateYear", LateYear),
+            ("earlyYear", EarlyYear), ("midYear", MidYear), ("lateYear", LateYear), ("filmCount", FilmCount),
         })
         {
             if (!Has(value, "{0}") || value.Replace("{0}", string.Empty, StringComparison.Ordinal).Contains('{', StringComparison.Ordinal))
@@ -113,7 +121,7 @@ public sealed class UiText
             }
         }
 
-        foreach (var (name, value) in new[] { ("seasonsConfirmed", SeasonsConfirmed), ("seasonsConfirmedFinal", SeasonsConfirmedFinal), ("seasonDetail", SeasonDetail) })
+        foreach (var (name, value) in new[] { ("seasonsConfirmed", SeasonsConfirmed), ("seasonsConfirmedFinal", SeasonsConfirmedFinal), ("seasonDetail", SeasonDetail), ("filmsOfCollection", FilmsOfCollection) })
         {
             if (!Has(value, "{0}") || !Has(value, "{1}")
                 || value.Replace("{0}", string.Empty, StringComparison.Ordinal).Replace("{1}", string.Empty, StringComparison.Ordinal).Contains('{', StringComparison.Ordinal))

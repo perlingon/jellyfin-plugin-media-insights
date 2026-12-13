@@ -147,6 +147,54 @@ async function scenario(name, answers, test) {
         check(await tab.locator('.mi-consensus').count() > 0, 'consensus still shown');
     });
 
+    const P = n => n.toString(16).padStart(32, '0');
+    const connections = {
+        person: { id: id, name: 'Example Lead' }, films: 6, shows: 0,
+        directedBy: [{ id: P(21), name: 'Dir One', filmsTogether: 3, libraryCount: 7, items: [P(1), P(2), P(3)] }],
+        directorGroups: [{ members: [{ id: P(21), name: 'Dir One', libraryCount: 7 }], filmsTogether: 3, items: [P(1), P(2), P(3)] },
+            { members: [{ id: P(22), name: 'Ann Two', libraryCount: 3 }, { id: P(23), name: 'Bo Two', libraryCount: 2 }], filmsTogether: 2, items: [P(4), P(5)], title: { kind: 'directors', name: 'Ann & Bo Two' } }],
+        frequentCoStars: [],
+        coStarGroups: [
+            { members: [{ id: P(31), name: 'Cast A', libraryCount: 9 }, { id: P(32), name: 'Cast B', libraryCount: 8 }, { id: null, name: 'Cast C', libraryCount: 5 }, { id: P(34), name: 'Cast D', libraryCount: 4 }],
+                filmsTogether: 3, items: [P(1), P(2), P(3)], title: { kind: 'series', name: 'Example Saga', id: P(90) } },
+            { members: [{ id: P(35), name: 'Duo One', libraryCount: 3 }, { id: P(36), name: 'Duo Two', libraryCount: 2 }], filmsTogether: 2, items: [P(4), P(6)], title: { kind: 'members', surnames: ['One', 'Two'] } }],
+        themes: [{ id: P(91), name: 'Example Theme', films: 3, collectionSize: 12, items: [P(1), P(4), P(6)] }],
+        uiText: { oftenActsWith: 'Spelar ofta med', directedBy: 'Regisserad av', directsOften: 'Regisserar ofta', keepsComingBack: 'Återkommer i', filmCount: '{0} filmer', filmsOfCollection: '{0} av {1} filmer' },
+    };
+    const films = { Items: [{ Id: P(1), Name: 'Film One', ProductionYear: 2001 }, { Id: P(2), Name: 'Film Two', ProductionYear: 2004 }, { Id: P(3), Name: 'Film Three', ProductionYear: 2007 }] };
+
+    await scenario('person page with library connections', {
+        '/MediaInsights/web/config': { showInWebUi: true, fileTransformation: true, show: { connections: true } },
+        ['/MediaInsights/Persons/' + id + '/Connections']: connections,
+        '/Items': films,
+        '/Users/': films,
+    }, async (tab, seen, name, errors) => {
+        const titles = await tab.locator('.mi-connections .sectionTitle').allTextContents();
+        check(JSON.stringify(titles) === JSON.stringify(['Spelar ofta med', 'Regisserad av', 'Återkommer i']), 'rows in order with translated headings: ' + titles.join(' | '));
+        const chips = await tab.locator('.mi-connections .mi-chip .mi-name').allTextContents();
+        check(JSON.stringify(chips) === JSON.stringify(['Example Saga', 'One & Two', 'Dir One', 'Ann & Bo Two', 'Example Theme']), 'chip names: ' + chips.join(' | '));
+        check((await tab.locator('.mi-connections .mi-chip').first().locator('.mi-av').count()) === 4
+            && (await tab.locator('.mi-connections .mi-chip').first().locator('.mi-av').last().textContent()) === '+1', 'big group: three photos and "+1"');
+        check((await tab.locator('.mi-connections .mi-count').allTextContents()).includes('3 av 12 filmer'), 'collection count wording');
+        await tab.locator('.mi-connections .mi-chip').first().click();
+        await tab.waitForTimeout(300);
+        const detail = tab.locator('.mi-connections .mi-detail:not([hidden])');
+        check(await detail.count() === 1, 'click opens one detail line');
+        const text = await detail.textContent();
+        check(/Example Saga/.test(text) && /Cast C/.test(text) && /Film One \(2001\)/.test(text) && /Film Three \(2007\)/.test(text), 'detail line: collection, members and films: ' + text);
+        check(await detail.locator('a[href^="#/details?id=' + P(90) + '"]').count() === 1 && await detail.locator('a').count() === 7, 'links to the collection, the members with a page and the films');
+        await tab.locator('.mi-connections .mi-chip').first().click();
+        check(await tab.locator('.mi-connections .mi-detail:not([hidden])').count() === 0, 'second click closes it');
+        check(!errors.filter(e => !/404/.test(e)).length, 'no console errors (404s are images and the insights call): ' + errors.join(' | '));
+    });
+
+    await scenario('film page: no connections', {
+        '/MediaInsights/web/config': { showInWebUi: true, fileTransformation: true, show: { connections: true } },
+        ['/MediaInsights/Items/' + id]: insights,
+    }, async (tab) => {
+        check(await tab.locator('.mi-connections').count() === 0 && await tab.locator('.mediaInsights').count() === 1, 'films keep their insights and get no connections block');
+    });
+
     console.log(failures ? failures + ' failed' : 'all passed');
     process.exit(failures ? 1 : 0);
 })();

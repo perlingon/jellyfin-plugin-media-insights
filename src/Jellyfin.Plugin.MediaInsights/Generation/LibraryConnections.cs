@@ -270,6 +270,11 @@ public class PersonConnections
     [JsonPropertyName("directedGroups")]
     public List<CoStarGroup> DirectedGroups { get; set; } = new();
 
+    /// <summary>Row headings for the web UI in the asked language; only when ?language is given.</summary>
+    [JsonPropertyName("uiText")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string>? UiText { get; set; }
+
     /// <summary>Like <see cref="Themes"/>, for the films the person directed (same rules).</summary>
     [JsonPropertyName("directedThemes")]
     public List<ConnectionTheme> DirectedThemes { get; set; } = new();
