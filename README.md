@@ -534,6 +534,10 @@ when they are in use. Invalid JSON is ignored.
 estimate reaches the cap. A run can go over by the call that crosses it, and calls
 with an unknown price don't count towards it.
 
+Titles without insights always go first in a run. Rewrites (titles from an older format,
+parts whose rule changed, translations and plots for written titles) only use the slots
+new titles leave, and stop at 80 % of the cap, so the last 20 % is kept for new titles.
+
 ## Jellyfin web UI
 
 Under **Where insights are shown**, the **Jellyfin web UI** list has rows for (all on by

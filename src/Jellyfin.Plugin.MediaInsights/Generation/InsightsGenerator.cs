@@ -101,6 +101,28 @@ public class InsightsGenerator
     }
 
     /// <summary>
+    /// True when a written title lacks something that lookups alone bring (titles, original
+    /// languages, taglines, TMDb votes, an OMDb plot), without a call to Claude.
+    /// </summary>
+    public bool NeedsFreeFill(BaseItem item)
+    {
+        var cfg = Config;
+        var existing = _store.Read(item);
+        if (existing is null || existing.Skip is not null)
+        {
+            return false;
+        }
+
+        var wanted = Insights.ParseLanguages(cfg.TranslationLanguages());
+        return wanted.Any(l => existing.TitlesChecked is null || !existing.TitlesChecked.Contains(l))
+            || (wanted.Count > 0 && existing.OriginalLanguages is null)
+            || TaglineLanguages(item, existing, cfg).Count > 0
+            || NeedsVotes(item, existing, cfg)
+            || (cfg.PlotsOn() && existing.PlotSource is null && !string.IsNullOrWhiteSpace(cfg.OmdbApiKey)
+                && !string.IsNullOrEmpty(item.GetProviderId(MetadataProvider.Imdb)));
+    }
+
+    /// <summary>
     /// A series that TMDB says ended (noted by the renewal check), written without a tag before
     /// that was known, or tagged a hidden gem without "Cancelled before it was found" being
     /// considered: returns how it ended, so Claude decides once on the ending tags.
