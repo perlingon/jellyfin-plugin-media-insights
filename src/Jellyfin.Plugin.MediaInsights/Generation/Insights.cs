@@ -604,8 +604,8 @@ public class Insights
             copy.PlotLong = t.PlotLong ?? PlotLong;
             copy.ConsensusShort = t.ConsensusShort ?? ConsensusShort;
             copy.Mood = Capitalize(t.Mood) ?? Mood;
-            copy.HeadsUp = t.HeadsUp;
-            copy.Awards = t.Awards;
+            copy.HeadsUp = t.HeadsUp ?? HeadsUp;
+            copy.Awards = t.Awards ?? Awards;
             copy.Trivia = t.Trivia.Count == Trivia.Count ? t.Trivia : Trivia;
         }
 
