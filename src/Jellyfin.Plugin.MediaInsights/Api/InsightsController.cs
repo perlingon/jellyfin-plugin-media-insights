@@ -222,6 +222,11 @@ public class InsightsController : ControllerBase
             answer.SeriesType = await _seriesTypes.GetAsync(series, cfg.TmdbApiKey, ct).ConfigureAwait(false);
         }
 
+        if (NotModified(JsonSerializer.SerializeToUtf8Bytes(answer)))
+        {
+            return StatusCode(StatusCodes.Status304NotModified);
+        }
+
         return Json(answer);
     }
 
@@ -344,9 +349,15 @@ public class InsightsController : ControllerBase
             status.Line = null;
             status.LineLanguage = RenewalText.Resolve(wanted);
         }
+        var json = JsonSerializer.Serialize(status);
+        if (NotModified(System.Text.Encoding.UTF8.GetBytes(json)))
+        {
+            return StatusCode(StatusCodes.Status304NotModified);
+        }
+
         return new ContentResult
         {
-            Content = JsonSerializer.Serialize(status),
+            Content = json,
             ContentType = MediaTypeNames.Application.Json,
             StatusCode = StatusCodes.Status200OK,
         };
@@ -379,6 +390,20 @@ public class InsightsController : ControllerBase
         ContentType = MediaTypeNames.Application.Json,
         StatusCode = StatusCodes.Status200OK,
     };
+
+    /// <summary>
+    /// Sets an ETag for the answer (a hash of its content) and tells clients to check it before
+    /// reusing a stored copy, so new or rewritten texts, translations and setting changes reach
+    /// them on their next request. True when the client's copy is still current (answer 304).
+    /// </summary>
+    private bool NotModified(byte[] content)
+    {
+        var tag = "\"" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(content), 0, 12).ToLowerInvariant() + "\"";
+        Response.Headers.ETag = tag;
+        Response.Headers.CacheControl = "no-cache";
+        Response.Headers.Vary = "Accept-Language";
+        return Request.Headers.IfNoneMatch.Any(v => v is not null && v.Split(',').Any(t => t.Trim() == tag || t.Trim() == "W/" + tag));
+    }
 
     private bool CanSee(MediaBrowser.Controller.Entities.BaseItem item)
     {

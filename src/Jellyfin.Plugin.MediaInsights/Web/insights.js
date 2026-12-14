@@ -9,6 +9,7 @@
     var connectionsCache = {};
     var titlesCache = {};
     var configPromise = null;
+    var RECHECK_MS = 5 * 60 * 1000;
 
     function log() {
         var a = Array.prototype.slice.call(arguments);
@@ -173,8 +174,8 @@
         var existing = page.querySelector('.mi-renewalSection');
         if (existing && existing.getAttribute('data-id') === id) return;
         if (existing) existing.remove();
-        if (!renewalCache[id]) {
-            renewalCache[id] = fetch(url('MediaInsights/Items/' + id + '/Renewal?language=' + encodeURIComponent(wantedLanguage())), { headers: auth() })
+        if (!renewalCache[id] || Date.now() - renewalCache[id].t > RECHECK_MS) {
+            renewalCache[id] = fetch(url('MediaInsights/Items/' + id + '/Renewal?language=' + encodeURIComponent(wantedLanguage())), { headers: auth(), cache: 'no-cache' })
                 .then(function (r) {
                     // 204: no status (not a series, or not checked or active); 404: unknown item.
                     log('renewal', id, r.status);
@@ -185,6 +186,7 @@
                     return status;
                 })
                 .catch(function (e) { log('renewal', id, String(e)); return null; });
+            renewalCache[id].t = Date.now();
         }
         renewalCache[id].then(function (status) {
             if (!status || !status.line || itemId() !== id || page.querySelector('.mi-renewalSection')) return;
@@ -390,21 +392,33 @@
         config().then(function (cfg) { if (cfg.showInWebUi && (!cfg.show || cfg.show.renewal !== false)) updateRenewal(page, id); });
         config().then(function (cfg) { if (cfg.showInWebUi && cfg.show && cfg.show.connections) updateConnections(page, id); });
         var existing = page.querySelector('.mediaInsights');
-        if (existing && existing.getAttribute('data-id') === id) return;
-        if (existing) existing.remove();
+        // The same page shown again keeps its block until the texts are due a new check.
+        if (existing && existing.getAttribute('data-id') === id && cache[id] && Date.now() - cache[id].t <= RECHECK_MS) return;
 
         config().then(function (cfg) {
             if (!cfg.showInWebUi) return;
-            var p = cache[id] || (cache[id] = fetch(url('MediaInsights/Items/' + id + '?language=' + encodeURIComponent(wantedLanguage())), { headers: auth() })
-                .then(function (r) { log('item', id, r.status); return r.ok ? r.json() : null; })
-                .catch(function (e) { log('item', id, String(e)); return null; }));
+            // Asked again after a few minutes (the browser revalidates with the ETag, so an
+            // unchanged answer costs a 304), so new or rewritten texts show without a reload.
+            var hit = cache[id];
+            if (!hit || Date.now() - hit.t > RECHECK_MS) {
+                hit = cache[id] = { t: Date.now(), p: fetch(url('MediaInsights/Items/' + id + '?language=' + encodeURIComponent(wantedLanguage())), { headers: auth(), cache: 'no-cache' })
+                    .then(function (r) { log('item', id, r.status); return r.ok ? r.json() : null; })
+                    .catch(function (e) { log('item', id, String(e)); return null; }) };
+            }
+            var p = hit.p;
             p.then(function (data) {
-                if (!data || (data.skip && data.skip !== 'negative' && data.skip !== 'unknown') || itemId() !== id || page.querySelector('.mediaInsights')) return;
-                var html = render(data, cfg.show, cfg.awardsPlacement || 'trivia');
+                if (itemId() !== id) return;
+                var shown = page.querySelector('.mediaInsights');
+                if (shown && shown.getAttribute('data-id') === id && shown.getAttribute('data-checked') === String(hit.t)) return;
+                var html = data && !(data.skip && data.skip !== 'negative' && data.skip !== 'unknown') ? render(data, cfg.show, cfg.awardsPlacement || 'trivia') : '';
+                if (shown && (shown.getAttribute('data-id') !== id || shown.getAttribute('data-html') !== html)) { shown.remove(); shown = null; }
+                if (shown) { shown.setAttribute('data-checked', String(hit.t)); return; }
                 if (!html) return;
                 var block = document.createElement('div');
                 block.className = 'mediaInsights detailSection';
                 block.setAttribute('data-id', id);
+                block.setAttribute('data-checked', String(hit.t));
+                block.setAttribute('data-html', html);
                 block.innerHTML = html;
                 block.addEventListener('click', function (e) {
                     var more = e.target.closest && e.target.closest('.mi-more');
