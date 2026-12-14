@@ -1,5 +1,6 @@
 using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Enums;
+using Jellyfin.Plugin.MediaInsights.Configuration;
 using Jellyfin.Plugin.MediaInsights.Generation;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
@@ -165,10 +166,46 @@ public class GenerateInsightsTask : IScheduledTask
             }
         }
 
+        // A batch left from an earlier run (stopped by a restart or the cost cap) is finished
+        // first, even if batches were turned off since. Titles added meanwhile are then picked
+        // in this same run instead of waiting for the next one.
+        if (_batch.HasPending)
+        {
+            _logger.LogInformation("Media Insights: finishing a batch from an earlier run first");
+            try
+            {
+                await _batch.RunAsync(Array.Empty<BaseItem>(), Array.Empty<FillJob>(), cfg, status, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Anthropic.Exceptions.AnthropicRateLimitException)
+            {
+                MarkRateLimited();
+                _logger.LogWarning("Media Insights: rate limited by the Claude API; trying again on the next run");
+            }
+
+            if (_batch.HasPending)
+            {
+                await SyncOverviewsAsync(items, status, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            status.Phase("selecting", 5, 5);
+        }
+
+        // New titles always come first. Rewrites (older formats, outdated parts, fills) only take
+        // the slots new titles leave, and stop at their share of the monthly cost cap so they
+        // never use up what new titles need.
         var perRun = Math.Max(1, cfg.TitlesPerRun);
         var todo = items.Where(_generator.NeedsWork).Take(perRun).ToList();
         var newCount = todo.Count;
-        if (todo.Count < perRun && !_batch.HasPending)
+        var rewrites = !_usage.RewriteShareReached(cfg);
+        if (!rewrites)
+        {
+            _logger.LogInformation(
+                "Media Insights: this month's cost has reached {Share:P0} of the cap; rewrites wait for next month, the rest is kept for new titles",
+                FixedSettings.RewriteCapShare);
+        }
+
+        if (todo.Count < perRun && rewrites)
         {
             // Leftover slots first rewrite titles from an older format; the rewrite also
             // brings the plot, languages and titles, so they need no fill of their own.
@@ -176,16 +213,15 @@ public class GenerateInsightsTask : IScheduledTask
         }
 
         var fill = new List<FillJob>();
-        var batchMode = cfg.UseBatchApi || _batch.HasPending;
+        var batchMode = cfg.UseBatchApi;
         _logger.LogInformation(
-            "Media Insights: run started, {Items} titles in the library, {New} new and {Old} older ones to write this run{Pending}",
+            "Media Insights: run started, {Items} titles in the library, {New} new and {Old} older ones to write this run",
             items.Count,
             newCount,
-            todo.Count - newCount,
-            _batch.HasPending ? "; a batch from an earlier run is finished first" : string.Empty);
-        if (todo.Count < perRun && !_batch.HasPending)
+            todo.Count - newCount);
+        if (todo.Count < perRun)
         {
-            var candidates = items.Where(i => !todo.Contains(i) && !_generator.NeedsUpgrade(i) && _generator.NeedsFill(i)).ToList();
+            var candidates = items.Where(i => !todo.Contains(i) && !_generator.NeedsUpgrade(i) && (rewrites ? _generator.NeedsFill(i) : _generator.NeedsFreeFill(i))).ToList();
             var needFill = candidates.Count;
             if (needFill > 0)
             {
@@ -216,7 +252,7 @@ public class GenerateInsightsTask : IScheduledTask
 
                     try
                     {
-                        if (await _generator.PrepareFillAsync(item, cancellationToken, wikidata.GetValueOrDefault(item.Id)).ConfigureAwait(false) is { } job)
+                        if (await _generator.PrepareFillAsync(item, cancellationToken, wikidata.GetValueOrDefault(item.Id)).ConfigureAwait(false) is { } job && rewrites)
                         {
                             fill.Add(job);
                             status.Step(item.Name);
@@ -229,7 +265,8 @@ public class GenerateInsightsTask : IScheduledTask
                         break;
                     }
 
-                    if (todo.Count + fill.Count >= perRun)
+                    // Without rewrites only free lookups are left; they stop at the same number of titles.
+                    if (todo.Count + fill.Count >= perRun || (!rewrites && todo.Count + looked >= perRun))
                     {
                         stop = true;
                         break;
@@ -245,13 +282,6 @@ public class GenerateInsightsTask : IScheduledTask
 
         if (batchMode)
         {
-            // A batch left from an earlier run is always finished first, even if batches were turned off since.
-            if (_batch.HasPending)
-            {
-                todo.Clear();
-                fill.Clear();
-            }
-
             _logger.LogInformation("Media Insights: {Count} titles to write and {Fill} to fill in this run, as a batch", todo.Count, fill.Count);
             try
             {
@@ -268,7 +298,12 @@ public class GenerateInsightsTask : IScheduledTask
             await RunNowAsync(todo, fill, status, cancellationToken).ConfigureAwait(false);
         }
 
-        // Keep Jellyfin's overview in line with the OverviewMode setting (or put the original back).
+        await SyncOverviewsAsync(items, status, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Keep Jellyfin's overview in line with the OverviewMode setting (or put the original back).</summary>
+    private async Task SyncOverviewsAsync(IReadOnlyList<BaseItem> items, RunProgress status, CancellationToken cancellationToken)
+    {
         status.Phase("overview", 100, 100, items.Count);
         foreach (var item in items)
         {
@@ -347,9 +382,16 @@ public class GenerateInsightsTask : IScheduledTask
         }
 
         status.Phase("filling", todo.Count > 0 ? 90 : 40, 100, fill.Count);
+        var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
         for (var i = 0; i < fill.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (_usage.RewriteShareReached(cfg))
+            {
+                _logger.LogInformation("Media Insights: rewrites reached their share of the monthly cost cap; {Count} fills wait for next month", fill.Count - i);
+                return;
+            }
+
             var job = fill[i];
             status.Working(job.Name);
             try

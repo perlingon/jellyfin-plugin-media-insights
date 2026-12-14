@@ -233,6 +233,13 @@ public class UsageLog
     /// <summary>True when a scheduled run should send nothing more this month.</summary>
     public bool CapReached(PluginConfiguration cfg) => cfg.MonthlyCostCapUsd > 0 && MonthCost(DateTime.UtcNow) >= cfg.MonthlyCostCapUsd;
 
+    /// <summary>
+    /// True when rewrites should wait for next month: this month's cost has reached their share of
+    /// the cap, so what is left goes to titles without insights.
+    /// </summary>
+    public bool RewriteShareReached(PluginConfiguration cfg) =>
+        cfg.MonthlyCostCapUsd > 0 && MonthCost(DateTime.UtcNow) >= cfg.MonthlyCostCapUsd * FixedSettings.RewriteCapShare;
+
     internal void Append(UsageEntry e)
     {
         lock (_lock)

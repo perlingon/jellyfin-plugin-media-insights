@@ -19,6 +19,12 @@ public static class FixedSettings
 
     /// <summary>Base wait in days between web checks of a show not yet confirmed (doubles when nothing new is found).</summary>
     public const int RenewalRecheckDays = 14;
+
+    /// <summary>
+    /// Share of the monthly cost cap that rewrites (older formats, outdated parts, fills that need
+    /// Claude) may use. The rest is kept for titles that have no insights yet.
+    /// </summary>
+    public const decimal RewriteCapShare = 0.8m;
 }
 
 public class PluginConfiguration : BasePluginConfiguration
