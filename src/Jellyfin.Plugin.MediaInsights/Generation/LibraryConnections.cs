@@ -80,7 +80,7 @@ public class ConnectionCollection
 public class ConnectionsIndex
 {
     /// <summary>The index layout; an older one is rebuilt before use.</summary>
-    public const int CurrentFormat = 2;
+    public const int CurrentFormat = 3;
 
     [JsonPropertyName("format")]
     public int Format { get; set; }
@@ -94,6 +94,10 @@ public class ConnectionsIndex
     [JsonPropertyName("collections")]
     public List<ConnectionCollection> Collections { get; set; } = new();
 
+    /// <summary>People credited in two or more titles, in any role, for the person search.</summary>
+    [JsonPropertyName("people")]
+    public List<IndexedPerson> People { get; set; } = new();
+
     /// <summary>
     /// Names of TMDb film series that the library has no collection for (TMDb collection ID → name),
     /// looked up on TMDb when a key is set; used for group titles.
@@ -101,6 +105,40 @@ public class ConnectionsIndex
     [JsonPropertyName("tmdbCollectionNames")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, string>? TmdbCollectionNames { get; set; }
+}
+
+/// <summary>A person credited (in any role) in two or more of the library's titles.</summary>
+public class IndexedPerson
+{
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("movies")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Movies { get; set; }
+
+    [JsonPropertyName("series")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Series { get; set; }
+
+    [JsonIgnore]
+    public int Titles => Movies + Series;
+}
+
+/// <summary>A person found by the person search.</summary>
+public class FoundPerson
+{
+    [JsonPropertyName("id")]
+    public Guid Id { get; set; }
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("movies")]
+    public int Movies { get; set; }
+
+    [JsonPropertyName("series")]
+    public int Series { get; set; }
 }
 
 /// <summary>A person in an answer.</summary>
@@ -344,6 +382,12 @@ public class LibraryConnections
 
     private const int PeopleBatch = 400;
 
+    /// <summary>People are kept for the person search from this many titles (in any role).</summary>
+    public const int MinTitlesForSearch = 2;
+
+    /// <summary>Most people in a person search answer.</summary>
+    public const int MaxSearchResults = 50;
+
     private static readonly JsonSerializerOptions JsonOptions = new();
     private readonly ILibraryManager _libraryManager;
     private readonly ILogger<LibraryConnections> _logger;
@@ -480,6 +524,53 @@ public class LibraryConnections
         return names.Count > 0 ? names : null;
     }
 
+    /// <summary>
+    /// People credited in two or more titles whose names contain the query, best match first,
+    /// then by number of titles. People without a person item in the library are left out.
+    /// </summary>
+    public List<FoundPerson> SearchPeople(string query, int limit)
+    {
+        if (Current() is not { } p)
+        {
+            return new List<FoundPerson>();
+        }
+
+        return MatchPeople(p.Index, query)
+            .Select(person => (person, id: PersonId(person.Name)))
+            .Where(x => x.id is not null)
+            .Take(Math.Clamp(limit, 1, MaxSearchResults))
+            .Select(x => new FoundPerson { Id = x.id!.Value, Name = x.person.Name, Movies = x.person.Movies, Series = x.person.Series })
+            .ToList();
+    }
+
+    /// <summary>
+    /// The index's people whose names contain the query (any case): the whole name first, then
+    /// names starting with it, then a word starting with it, then anywhere; more titles first within each.
+    /// </summary>
+    internal static IEnumerable<IndexedPerson> MatchPeople(ConnectionsIndex index, string query)
+    {
+        var q = query.Trim();
+        if (q.Length == 0)
+        {
+            return Enumerable.Empty<IndexedPerson>();
+        }
+
+        int Rank(string name) =>
+            name.Equals(q, StringComparison.OrdinalIgnoreCase) ? 0
+            : name.StartsWith(q, StringComparison.OrdinalIgnoreCase) ? 1
+            : name.Contains(" " + q, StringComparison.OrdinalIgnoreCase) ? 2
+            : name.Contains(q, StringComparison.OrdinalIgnoreCase) ? 3
+            : -1;
+
+        return index.People
+            .Select(person => (person, rank: Rank(person.Name)))
+            .Where(x => x.rank >= 0)
+            .OrderBy(x => x.rank)
+            .ThenByDescending(x => x.person.Titles)
+            .ThenBy(x => x.person.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(x => x.person);
+    }
+
     /// <summary>Whether a build is running now.</summary>
     public bool Running => _buildLock.CurrentCount == 0;
 
@@ -533,6 +624,8 @@ public class LibraryConnections
             IsVirtualItem = false,
         });
         var titles = new List<ConnectionTitle>(items.Count);
+        // Titles per person, any role, for the person search
+        var credited = new Dictionary<string, IndexedPerson>(StringComparer.OrdinalIgnoreCase);
         run.Phase("titles", 0, 85, items.Count);
         for (var start = 0; start < items.Count; start += PeopleBatch)
         {
@@ -542,6 +635,26 @@ public class LibraryConnections
             foreach (var item in chunk)
             {
                 var credits = people.TryGetValue(item.Id, out var found) ? found : null;
+                foreach (var name in (credits ?? Enumerable.Empty<PersonInfo>())
+                             .Where(p => !string.IsNullOrWhiteSpace(p.Name))
+                             .Select(p => p.Name.Trim())
+                             .Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    if (!credited.TryGetValue(name, out var person))
+                    {
+                        credited[name] = person = new IndexedPerson { Name = name };
+                    }
+
+                    if (item is Series)
+                    {
+                        person.Series++;
+                    }
+                    else
+                    {
+                        person.Movies++;
+                    }
+                }
+
                 titles.Add(new ConnectionTitle
                 {
                     Id = item.Id,
@@ -596,7 +709,8 @@ public class LibraryConnections
         }
 
         AddAncestors(collections);
-        return new ConnectionsIndex { Format = ConnectionsIndex.CurrentFormat, Built = DateTime.UtcNow, Titles = titles, Collections = collections };
+        var frequent = credited.Values.Where(p => p.Titles >= MinTitlesForSearch).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        return new ConnectionsIndex { Format = ConnectionsIndex.CurrentFormat, Built = DateTime.UtcNow, Titles = titles, Collections = collections, People = frequent };
     }
 
     private List<Guid> ChildIds(BoxSet boxSet, ILinkedChildrenService? links)
