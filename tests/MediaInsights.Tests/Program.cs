@@ -1006,8 +1006,13 @@ Check(!InsightsStore.SetTag(withTag, null, "Classic").Contains("<tag>"), "nfo ta
         "labels: word starts only");
     var people = new ConnectionsIndex { People = new() { new() { Name = "Sam Example", Movies = 3 }, new() { Name = "Example Sample", Movies = 50 } } };
     var lmerged = LabelTranslations.Merge(LabelTranslations.SuggestLabels(li, "s", "sv").Concat(LibraryConnections.SuggestPeople(people, "s")), 5);
-    Check(lmerged.Select(x => x.Text).SequenceEqual(new[] { "Science fiction", "Sam Example", "Example Sample", "holiday season" }),
-        "labels: suggestions merged, word start first, then most titles (" + string.Join("; ", lmerged.Select(x => x.Text)) + ")");
+    Check(lmerged.Select(x => x.Text).SequenceEqual(new[] { "Science fiction", "holiday season", "Sam Example", "Example Sample" }),
+        "labels: suggestions merged, genres and tags first, word start first, then most titles (" + string.Join("; ", lmerged.Select(x => x.Text)) + ")");
+    var many = new ConnectionsIndex { People = Enumerable.Range(1, 9).Select(n => new IndexedPerson { Name = "Sam Person" + n, Movies = n }).ToList() };
+    var withLabel = LabelTranslations.Merge(LabelTranslations.SuggestLabels(li, "s", "sv").Concat(LibraryConnections.SuggestPeople(many, "s")), 5);
+    var onlyPeople = LabelTranslations.Merge(LibraryConnections.SuggestPeople(many, "s"), 5);
+    Check(withLabel.Count(x => x.Kind == "person") == 2 && withLabel.Count == 4 && onlyPeople.Count == 5,
+        "labels: at most two people while a genre or tag matches, else people fill every place");
     var req = LabelTranslations.Request(batch, new[] { "sv", "en" }, new PluginConfiguration());
     Check(req.Model == "claude-haiku-5-5" && req.Part == "translate", "labels: Haiku by default, counted as translation");
 }
