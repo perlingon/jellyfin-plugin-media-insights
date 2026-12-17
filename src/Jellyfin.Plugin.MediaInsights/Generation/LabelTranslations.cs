@@ -99,6 +99,11 @@ public class LabelTranslations
     /// </summary>
     public const int MaxPerRun = 8000;
 
+    /// <summary>Share of the task's progress bar per translation request, and the most it takes.</summary>
+    private const double LeadSharePerRequest = 1;
+
+    private const double LeadShareMax = 50;
+
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly ILibraryManager? _libraryManager;
@@ -357,8 +362,10 @@ public class LabelTranslations
                 .ToList();
             if (todo.Count > 0 && UiTextStore.Engine(cfg) == "claude")
             {
-                // Shown on the dashboard, as this can take a while on a large library
-                status?.Phase("labels", 0, 0, todo.Count);
+                // Shown on the dashboard with its own share of the bar, as this can take a while on a
+                // large library: a share per request, at most half the bar
+                var requests = (todo.Count + BatchSize - 1) / BatchSize;
+                status?.Lead("labels", Math.Min(LeadShareMax, requests * LeadSharePerRequest), todo.Count);
                 _logger.LogInformation("Media Insights: translating {Count} tags and genres, {Size} per request", todo.Count, BatchSize);
                 var done = 0;
                 foreach (var batch in todo.Chunk(BatchSize))
@@ -404,6 +411,8 @@ public class LabelTranslations
                     status?.Update(done);
                     _logger.LogInformation("Media Insights: tags and genres {Done} of {Total} done", done, todo.Count);
                 }
+
+                status?.EndLead();
             }
 
             if (changed || updated.Count > 0 || old.Built is null)
