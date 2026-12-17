@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Jellyfin.Plugin.MediaInsights.Api;
 
-/// <summary>Search words for the library's genres and tags, in the user's language.</summary>
+/// <summary>Search words for the library's genres, tags and collections, in the user's language.</summary>
 [ApiController]
 [Route("MediaInsights")]
 [Produces(MediaTypeNames.Application.Json)]
@@ -83,9 +83,31 @@ public class LabelsController : ControllerBase
         var words = LabelTranslations.Words(q).Select(w =>
         {
             var m = _labels.Search(w, language);
-            return new { word = w, genres = m.Genres, tags = m.Tags };
+            return new { word = w, genres = m.Genres, tags = m.Tags, collections = m.Collections };
         }).ToList();
-        var answer = new { built = _labels.LastBuilt, genres = whole.Genres, tags = whole.Tags, words };
+        var answer = new { built = _labels.LastBuilt, genres = whole.Genres, tags = whole.Tags, collections = whole.Collections, words };
+        return Content(JsonSerializer.Serialize(answer), MediaTypeNames.Application.Json);
+    }
+
+    /// <summary>
+    /// The library's collection names in <paramref name="language"/>: <c>names</c> maps each translated
+    /// collection's library name to its name in that language. Empty for English or before translation.
+    /// </summary>
+    /// <response code="200">The names, possibly none.</response>
+    /// <response code="404">Translating genres and tags is turned off.</response>
+    [HttpGet("Labels/Collections")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult Collections([FromQuery] string? language)
+    {
+        var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
+        if (!cfg.TranslateLabels)
+        {
+            return NotFound();
+        }
+
+        var answer = new { built = _labels.LastBuilt, names = _labels.CollectionNames(language) };
         return Content(JsonSerializer.Serialize(answer), MediaTypeNames.Application.Json);
     }
 }

@@ -19,7 +19,7 @@ internal static class EnumerableExtensions
 /// <summary>One genre or tag of the library with the words people search for it with, per language.</summary>
 public class LabelEntry
 {
-    /// <summary>"genre" or "tag".</summary>
+    /// <summary>"genre", "tag" or "collection".</summary>
     [JsonPropertyName("kind")]
     public string Kind { get; set; } = "tag";
 
@@ -79,6 +79,10 @@ public class LabelMatches
 
     [JsonPropertyName("tags")]
     public List<string> Tags { get; set; } = new();
+
+    /// <summary>Collection names as written in the library.</summary>
+    [JsonPropertyName("collections")]
+    public List<string> Collections { get; set; } = new();
 }
 
 /// <summary>
@@ -210,11 +214,35 @@ public class LabelTranslations
                 .Prepend(e.Name);
             if (words.Any(w => word.IsMatch(w)))
             {
-                (e.Kind == "genre" ? result.Genres : result.Tags).Add(e.Name);
+                (e.Kind switch { "genre" => result.Genres, "collection" => result.Collections, _ => result.Tags }).Add(e.Name);
             }
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Collection names in <paramref name="language"/>: library name → its name in that language, for
+    /// collections translated into it (the first word written for it).
+    /// </summary>
+    public Dictionary<string, string> CollectionNames(string? language)
+    {
+        var lang = ServerLanguages.ToTwoLetter(language);
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (lang is null || lang == "en")
+        {
+            return names;
+        }
+
+        foreach (var e in Index().Labels.Values.Where(e => e.Kind == "collection"))
+        {
+            if (e.Terms.GetValueOrDefault(lang) is { Count: > 0 } words)
+            {
+                names[e.Name] = words[0];
+            }
+        }
+
+        return names;
     }
 
     /// <summary>Most suggestions in one answer.</summary>
@@ -293,6 +321,16 @@ public class LabelTranslations
             Recursive = true,
             IsVirtualItem = false,
         });
+        // Collections too: searched by name in the user's language, and shown with that name
+        foreach (var boxSet in _libraryManager.GetItemList(new InternalItemsQuery
+        {
+            IncludeItemTypes = [BaseItemKind.BoxSet],
+            Recursive = true,
+        }))
+        {
+            Add("collection", boxSet.Name ?? string.Empty);
+        }
+
         foreach (var item in items)
         {
             foreach (var g in item.Genres ?? Array.Empty<string>())
@@ -362,7 +400,8 @@ public class LabelTranslations
 
             var todo = index.Labels.Values
                 .Where(e => languages.Any(l => !e.Terms.ContainsKey(l)))
-                .OrderBy(e => e.Kind == "genre" ? 0 : 1)
+                // Genres, then collections (few, and shown by name), then tags
+                .OrderBy(e => e.Kind switch { "genre" => 0, "collection" => 1, _ => 2 })
                 // The labels on the most titles first: they matter most in a search
                 .ThenByDescending(e => e.Titles)
                 .ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
@@ -545,7 +584,7 @@ public class LabelTranslations
         };
         var list = string.Join("\n", batch.Select(e => $"- {e.Name} ({e.Kind})"));
         var prompt =
-            "These are genres and tags from a film and TV library. For each one, give the words a viewer would type into "
+            "These are genres, tags and collections from a film and TV library. For each one, give the words a viewer would type into "
             + $"the search box to find it, in each of these languages: {ClaudeWriter.LanguageNames(languages)}. "
             + "Give the usual translation first, then at most two other common words or short forms with the same meaning "
             + "(for example \"sci-fi\" for science fiction). For English, give only other common words, not the name itself. "
@@ -553,6 +592,9 @@ public class LabelTranslations
             + "language than English; translate from what it means. Return an empty list when a label has no meaning to "
             + "translate (a name, a code, a technical or bookkeeping tag such as a resolution or a source) or when nothing "
             + "else fits. Never add words that are broader or narrower than the label. Keep each name exactly as given. "
+            + "A collection is the name of a group of films or series: first give the whole name as it is written in that "
+            + "language, translating only ordinary words (\"Christmas Movies\" → \"Julfilmer\", \"Batman Collection\" → "
+            + "\"Batman-samlingen\"); names of films, series, franchises and people in it stay exactly as they are. "
             + "Reply with the JSON object only.\n\n" + list;
         return new ClaudeRequest
         {

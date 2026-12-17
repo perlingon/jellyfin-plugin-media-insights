@@ -350,7 +350,7 @@ server's own search limit. 404 when **Find library connections** is off.
 
 ### `GET /MediaInsights/Labels/Search?query=…&language=…`
 
-Genre and tag search for apps: the library's genres and tags whose name, or translation
+Genre, tag and collection search for apps: the library's genres, tags and collections whose name, or translation
 into `language` (or English search words), holds `query` as a **whole word**, any case. A
 partly typed word finds nothing. Without `language`, every stored language counts. A
 search of several words (spaces or commas) also lists each word's matches in `words`, so
@@ -361,13 +361,20 @@ word, then the rest. 404 when **Genres and tags for search** is off. See
 ```json
 {
   "built": "…",
-  "genres": [], "tags": [],
+  "genres": [], "tags": [], "collections": [],
   "words": [
-    { "word": "example", "genres": [], "tags": ["example tag"] },
+    { "word": "example", "genres": [], "tags": ["example tag"], "collections": [] },
     { "word": "western", "genres": ["Western"], "tags": [] }
   ]
 }
 ```
+
+### `GET /MediaInsights/Labels/Collections?language=…`
+
+The library's collection names in `language`, for apps to show: `names` maps each translated
+collection's library name to its name in that language (`{ "built": "…", "names": { "Example
+Collection": "…" } }`). Empty for English or before the collections are translated. 404 when
+**Genres and tags for search** is off.
 
 ### `GET /MediaInsights/Suggest?prefix=…&language=…`
 
@@ -489,13 +496,14 @@ language costs with the Model setting (from the plugin's price table), shown on 
 ### Genres and tags for search
 
 On by default when Translations has languages. Each night's **Generate media insights**
-run first reads every genre and tag of the library's films and shows and gives each one
+run first reads every genre and tag of the library's films and shows, and every collection name, and gives each one
 the words people search for it with, in each Translations language and in English:
 
 - Genres TMDb knows get **TMDb's own genre names** in each language (needs a TMDb key).
 - Other genres and all tags are written by **Model for genres and tags** (default
   `claude-haiku-5-5`), 80 per call, the labels on the most titles first, at most 8000 per run. Names, codes and technical
-  tags get no words.
+  tags get no words. A collection's first word in a language is its name in that language: only
+  ordinary words are translated, names of films, series, franchises and people stay as they are.
 
 Each genre or tag and language is written once and kept in `MediaInsights/labels.json`;
 later runs only add new genres and tags and new languages, and drop ones no longer in
