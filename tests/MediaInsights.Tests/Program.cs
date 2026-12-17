@@ -996,6 +996,18 @@ Check(!InsightsStore.SetTag(withTag, null, "Classic").Contains("<tag>"), "nfo ta
     lstore.Save(li);
     var lreread = new LabelTranslations(Path.Combine(ldir.FullName, "labels.json"), NullLogger.Instance);
     Check(lreread.Search("helger", "sv").Tags.SequenceEqual(new[] { "holiday season" }), "labels: translations survive a save and load");
+    li.Labels["genre:Western"].Titles = 12;
+    li.Labels["tag:holiday season"].Titles = 30;
+    li.Labels["genre:Science Fiction"].Titles = 40;
+    var sug = LabelTranslations.SuggestLabels(li, "hel", "sv");
+    Check(sug.Single().Text == "Helger" && sug.Single().Titles == 30, "labels: suggestions in the user's language");
+    Check(LabelTranslations.SuggestLabels(li, "se", "sv").Single().Text == "holiday season", "labels: a later word of the name is suggested");
+    Check(LabelTranslations.WordStartRank("Science fiction", "fic") == 1 && LabelTranslations.WordStartRank("Science fiction", "sci") == 0 && LabelTranslations.WordStartRank("Science fiction", "ien") == -1,
+        "labels: word starts only");
+    var people = new ConnectionsIndex { People = new() { new() { Name = "Sam Example", Movies = 3 }, new() { Name = "Example Sample", Movies = 50 } } };
+    var lmerged = LabelTranslations.Merge(LabelTranslations.SuggestLabels(li, "s", "sv").Concat(LibraryConnections.SuggestPeople(people, "s")), 5);
+    Check(lmerged.Select(x => x.Text).SequenceEqual(new[] { "Science fiction", "Sam Example", "Example Sample", "holiday season" }),
+        "labels: suggestions merged, word start first, then most titles (" + string.Join("; ", lmerged.Select(x => x.Text)) + ")");
     var req = LabelTranslations.Request(batch, new[] { "sv", "en" }, new PluginConfiguration());
     Check(req.Model == "claude-haiku-5-5" && req.Part == "translate", "labels: Haiku by default, counted as translation");
 }
