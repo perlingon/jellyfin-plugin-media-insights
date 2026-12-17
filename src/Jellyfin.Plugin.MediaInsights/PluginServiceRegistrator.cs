@@ -23,6 +23,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<RenewalChecker>();
         serviceCollection.AddSingleton<ServerLanguages>();
         serviceCollection.AddSingleton<UiTextStore>();
+        serviceCollection.AddSingleton<LabelTranslations>();
         serviceCollection.AddHostedService<UiTextStartup>();
         serviceCollection.AddHostedService<NewItemWatcher>();
         serviceCollection.AddHostedService<Web.WebUiInjector>();

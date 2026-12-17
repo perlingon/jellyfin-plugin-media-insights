@@ -970,6 +970,37 @@ Check(!InsightsStore.SetTag(withTag, null, "Classic").Contains("<tag>"), "nfo ta
 }
 
 
+// Genres and tags for search: whole words only, in the asked language or English.
+{
+    var li = new LabelIndex { Labels = new() };
+    void L(string kind, string name, Dictionary<string, List<string>> terms) => li.Labels[kind + ":" + name] = new LabelEntry { Kind = kind, Name = name, Terms = terms };
+    L("genre", "Science Fiction", new() { ["sv"] = new() { "Science fiction", "Sci-fi" }, ["en"] = new() { "sci-fi" } });
+    L("genre", "Western", new() { ["sv"] = new() { "Västern" }, ["en"] = new() });
+    L("tag", "holiday season", new() { ["sv"] = new() { "Helger" }, ["de"] = new() { "Feiertage" }, ["en"] = new() { "holidays" } });
+    L("tag", "4k", new() { ["sv"] = new(), ["en"] = new() });
+    var m1 = LabelTranslations.Match(li, " västern ", "sv-SE");
+    Check(m1.Genres.SequenceEqual(new[] { "Western" }) && m1.Tags.Count == 0, "labels: a translation finds the genre, case ignored");
+    Check(LabelTranslations.Match(li, "väst", "sv").Genres.Count == 0, "labels: a partly typed word finds nothing");
+    Check(LabelTranslations.Match(li, "sci-fi", "sv").Genres.SequenceEqual(new[] { "Science Fiction" }), "labels: other common words count");
+    Check(LabelTranslations.Match(li, "holidays", "sv").Tags.SequenceEqual(new[] { "holiday season" }), "labels: English words count in every language");
+    Check(LabelTranslations.Match(li, "feiertage", "sv").Tags.Count == 0 && LabelTranslations.Match(li, "feiertage", null).Tags.Count == 1, "labels: other languages only count without a language");
+    Check(LabelTranslations.Match(li, "season", "sv").Tags.Count == 1, "labels: a whole word of the name counts");
+    Check(LabelTranslations.Words("västern, helger  sci-fi").SequenceEqual(new[] { "västern", "helger", "sci-fi" }) && LabelTranslations.Words(" västern ").Count == 0,
+        "labels: a search splits into words at spaces and commas");
+    var batch = new[] { new LabelEntry { Kind = "genre", Name = "Western" }, new LabelEntry { Kind = "tag", Name = "4k" } };
+    var lparsed = LabelTranslations.ParseJson("{\"labels\":[{\"name\":\"western\",\"terms\":{\"sv\":[\"Västern\",\"Western\",\" \"],\"en\":[\"cowboy film\"]}},{\"name\":\"Unknown\",\"terms\":{\"sv\":[\"X\"],\"en\":[]}}]}", batch, new[] { "sv", "en" });
+    Check(lparsed is not null && lparsed.Count == 1 && lparsed["Western"]["sv"].SequenceEqual(new[] { "Västern" }) && lparsed["Western"]["en"].Single() == "cowboy film",
+        "labels: reply read, the name itself and unknown labels left out");
+    var ldir = Directory.CreateTempSubdirectory();
+    var lstore = new LabelTranslations(Path.Combine(ldir.FullName, "labels.json"), NullLogger.Instance);
+    lstore.Save(li);
+    var lreread = new LabelTranslations(Path.Combine(ldir.FullName, "labels.json"), NullLogger.Instance);
+    Check(lreread.Search("helger", "sv").Tags.SequenceEqual(new[] { "holiday season" }), "labels: translations survive a save and load");
+    var req = LabelTranslations.Request(batch, new[] { "sv", "en" }, new PluginConfiguration());
+    Check(req.Model == "claude-haiku-5-5" && req.Part == "translate", "labels: Haiku by default, counted as translation");
+}
+
+
 return failures;
 
 class FakePaths : MediaBrowser.Common.Configuration.IApplicationPaths

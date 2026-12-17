@@ -24,9 +24,11 @@ public class GenerateInsightsTask : IScheduledTask
     private readonly TaskProgress _tracker;
     private readonly RenewalChecker _renewal;
     private readonly RenewalStore _renewalStore;
+    private readonly LabelTranslations _labels;
 
-    public GenerateInsightsTask(ILibraryManager libraryManager, InsightsGenerator generator, InsightsStore store, BatchRunner batch, ServerLanguages languages, UiTextStore uiText, UsageLog usage, TaskProgress tracker, RenewalChecker renewal, RenewalStore renewalStore, ILogger<GenerateInsightsTask> logger)
+    public GenerateInsightsTask(ILibraryManager libraryManager, InsightsGenerator generator, InsightsStore store, BatchRunner batch, ServerLanguages languages, UiTextStore uiText, UsageLog usage, TaskProgress tracker, RenewalChecker renewal, RenewalStore renewalStore, LabelTranslations labels, ILogger<GenerateInsightsTask> logger)
     {
+        _labels = labels;
         _renewal = renewal;
         _renewalStore = renewalStore;
         _tracker = tracker;
@@ -124,6 +126,15 @@ public class GenerateInsightsTask : IScheduledTask
         catch (Exception e) when (e is not OperationCanceledException)
         {
             _logger.LogWarning(e, "Media Insights: could not write the fixed wording for the server's languages");
+        }
+
+        try
+        {
+            await _labels.UpdateAsync(cfg, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException and not CostCapReachedException)
+        {
+            _logger.LogWarning(e, "Media Insights: could not translate the library's genres and tags; trying again on the next run");
         }
 
         var kinds = new List<BaseItemKind>();

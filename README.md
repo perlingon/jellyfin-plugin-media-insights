@@ -348,6 +348,27 @@ server's own search limit. 404 when **Find library connections** is off.
 { "built": "…", "people": [ { "id": "…", "name": "Example Person", "movies": 7, "series": 1 } ] }
 ```
 
+### `GET /MediaInsights/Labels/Search?query=…&language=…`
+
+Genre and tag search for apps: the library's genres and tags whose name, or translation
+into `language` (or English search words), holds `query` as a **whole word**, any case. A
+partly typed word finds nothing. Without `language`, every stored language counts. A
+search of several words (spaces or commas) also lists each word's matches in `words`, so
+an app can rank titles that match the whole search first, then those that match every
+word, then the rest. 404 when **Genres and tags for search** is off. See
+[Genres and tags for search](#genres-and-tags-for-search).
+
+```json
+{
+  "built": "…",
+  "genres": [], "tags": [],
+  "words": [
+    { "word": "example", "genres": [], "tags": ["example tag"] },
+    { "word": "western", "genres": ["Western"], "tags": [] }
+  ]
+}
+```
+
 ### `GET /MediaInsights/Items/{itemId}/Renewal/Why` (administrators)
 
 Why a show is or isn't checked: `result` (`active`, `inactive` or `ended`),
@@ -449,6 +470,22 @@ plugin configuration folder. Edit that file to change a word; delete a language 
 to have it written again. English is built in. `GET /MediaInsights/ServerLanguages`
 (administrators) lists the languages in use, with an estimate of what writing one
 language costs with the Model setting (from the plugin's price table), shown on the settings page.
+
+### Genres and tags for search
+
+On by default when Translations has languages. Each night's **Generate media insights**
+run first reads every genre and tag of the library's films and shows and gives each one
+the words people search for it with, in each Translations language and in English:
+
+- Genres TMDb knows get **TMDb's own genre names** in each language (needs a TMDb key).
+- Other genres and all tags are written by **Model for genres and tags** (default
+  `claude-haiku-5-5`), 80 per call, at most 800 per run. Names, codes and technical
+  tags get no words.
+
+Each genre or tag and language is written once and kept in `MediaInsights/labels.json`;
+later runs only add new genres and tags and new languages, and drop ones no longer in
+the library. Edit that file to change a word; delete an entry to have it written again.
+The calls count as translations in the cost statistics and stop at the monthly cap.
 
 ## Plots, titles and taglines
 
