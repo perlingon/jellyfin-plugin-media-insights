@@ -1,0 +1,469 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using Anthropic.Models.Messages;
+using Jellyfin.Data.Enums;
+using Jellyfin.Plugin.MediaInsights.Configuration;
+using MediaBrowser.Common.Configuration;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Library;
+using Microsoft.Extensions.Logging;
+
+namespace Jellyfin.Plugin.MediaInsights.Generation;
+
+/// <summary>One genre or tag of the library with the words people search for it with, per language.</summary>
+public class LabelEntry
+{
+    /// <summary>"genre" or "tag".</summary>
+    [JsonPropertyName("kind")]
+    public string Kind { get; set; } = "tag";
+
+    /// <summary>The name as written in the library.</summary>
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Language → search words (the translation first). An empty list: nothing to translate.</summary>
+    [JsonPropertyName("terms")]
+    public Dictionary<string, List<string>> Terms { get; set; } = new();
+
+    /// <summary>Language → where its words came from: "tmdb" (TMDb's genre names) or the model that wrote them.</summary>
+    [JsonPropertyName("source")]
+    public Dictionary<string, string> Source { get; set; } = new();
+}
+
+/// <summary>The stored translations (labels.json).</summary>
+public class LabelIndex
+{
+    [JsonPropertyName("built")]
+    public DateTime? Built { get; set; }
+
+    /// <summary>Key "genre:Name" or "tag:Name".</summary>
+    [JsonPropertyName("labels")]
+    public Dictionary<string, LabelEntry> Labels { get; set; } = new();
+}
+
+/// <summary>Library genres and tags matched by a search word.</summary>
+public class LabelMatches
+{
+    [JsonPropertyName("genres")]
+    public List<string> Genres { get; set; } = new();
+
+    [JsonPropertyName("tags")]
+    public List<string> Tags { get; set; } = new();
+}
+
+/// <summary>
+/// Translates the library's genres and tags into the Languages setting (and gives English
+/// search words), so a search for a word in the user's language finds titles by genre or tag.
+/// Genres use TMDb's official genre names when a TMDb key is set and TMDb knows the genre;
+/// the rest is written by Claude (Haiku by default) in batches. Each label and language is
+/// written once and kept in labels.json; later runs only add new labels and new languages.
+/// </summary>
+public class LabelTranslations
+{
+    /// <summary>Labels in one Claude call.</summary>
+    public const int BatchSize = 80;
+
+    /// <summary>Most labels written in one run, so a large library spreads the work over a few nights.</summary>
+    public const int MaxPerRun = 800;
+
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    private readonly ILibraryManager? _libraryManager;
+    private readonly Sources? _sources;
+    private readonly UsageLog? _usage;
+    private readonly ILogger _logger;
+    private readonly string _path;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private LabelIndex? _index;
+
+    public LabelTranslations(IApplicationPaths paths, ILibraryManager libraryManager, Sources sources, UsageLog usage, ILogger<LabelTranslations> logger)
+        : this(Path.Combine(paths.PluginConfigurationsPath, "MediaInsights", "labels.json"), logger)
+    {
+        _libraryManager = libraryManager;
+        _sources = sources;
+        _usage = usage;
+    }
+
+    /// <summary>Only the store, for tests.</summary>
+    internal LabelTranslations(string path, ILogger logger)
+    {
+        _path = path;
+        _logger = logger;
+    }
+
+    /// <summary>When the translations were last updated; null before the first run.</summary>
+    public DateTime? LastBuilt => Index().Built;
+
+    /// <summary>The languages labels are translated into: the Languages setting, plus English search words.</summary>
+    public static List<string> TargetLanguages(PluginConfiguration cfg) =>
+        cfg.TranslationLanguages().Split(',')
+            .Select(l => ServerLanguages.ToTwoLetter(l))
+            .OfType<string>()
+            .Append("en")
+            .Distinct()
+            .ToList();
+
+    internal LabelIndex Index()
+    {
+        if (_index is not null)
+        {
+            return _index;
+        }
+
+        try
+        {
+            _index = File.Exists(_path) ? JsonSerializer.Deserialize<LabelIndex>(File.ReadAllText(_path)) ?? new() : new();
+        }
+        catch (Exception e) when (e is JsonException or IOException)
+        {
+            _logger.LogWarning(e, "Media Insights: unreadable {Path}; tags and genres are translated again", _path);
+            _index = new();
+        }
+
+        return _index;
+    }
+
+    internal void Save(LabelIndex index)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+        File.WriteAllText(_path + ".tmp", JsonSerializer.Serialize(index, Indented));
+        File.Move(_path + ".tmp", _path, true);
+        _index = index;
+    }
+
+    /// <summary>
+    /// Search words: library genres and tags whose name or translation in <paramref name="language"/>
+    /// (or English) holds <paramref name="query"/> as a whole word, case ignored. A partly typed word
+    /// ("chri") finds nothing. Without a language, every stored language counts.
+    /// </summary>
+    public LabelMatches Search(string query, string? language) => Match(Index(), query, language);
+
+    /// <summary>The separate words of a search, split at spaces and commas; one word gives an empty list.</summary>
+    public static List<string> Words(string query)
+    {
+        var words = Regex.Split(query.Trim(), @"[\s,]+").Where(w => w.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return words.Count > 1 ? words : new List<string>();
+    }
+
+    internal static LabelMatches Match(LabelIndex index, string query, string? language)
+    {
+        var result = new LabelMatches();
+        var q = query.Trim();
+        if (q.Length == 0)
+        {
+            return result;
+        }
+
+        var word = new Regex(@"(?<![\p{L}\p{N}])" + Regex.Escape(q) + @"(?![\p{L}\p{N}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var lang = ServerLanguages.ToTwoLetter(language);
+        foreach (var e in index.Labels.Values.OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            var words = e.Terms
+                .Where(t => lang is null || t.Key == lang || t.Key == "en")
+                .SelectMany(t => t.Value)
+                .Prepend(e.Name);
+            if (words.Any(w => word.IsMatch(w)))
+            {
+                (e.Kind == "genre" ? result.Genres : result.Tags).Add(e.Name);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Every genre and tag of the library's films and series ("genre:Name"/"tag:Name" → entry).</summary>
+    private Dictionary<string, LabelEntry> ReadLibrary()
+    {
+        var found = new Dictionary<string, LabelEntry>(StringComparer.OrdinalIgnoreCase);
+        var items = _libraryManager!.GetItemList(new InternalItemsQuery
+        {
+            IncludeItemTypes = [BaseItemKind.Movie, BaseItemKind.Series],
+            Recursive = true,
+            IsVirtualItem = false,
+        });
+        foreach (var item in items)
+        {
+            foreach (var g in item.Genres ?? Array.Empty<string>())
+            {
+                Add("genre", g);
+            }
+
+            foreach (var t in item.Tags ?? Array.Empty<string>())
+            {
+                Add("tag", t);
+            }
+        }
+
+        return found;
+
+        void Add(string kind, string name)
+        {
+            var n = name.Trim();
+            if (n.Length > 0)
+            {
+                found.TryAdd(kind + ":" + n, new LabelEntry { Kind = kind, Name = n });
+            }
+        }
+    }
+
+    /// <summary>
+    /// Add the library's new genres and tags and the languages they lack. Genres from TMDb first;
+    /// Claude writes the rest. Labels no longer in the library are dropped. Returns how many labels
+    /// got new words.
+    /// </summary>
+    public async Task<int> UpdateAsync(PluginConfiguration cfg, CancellationToken ct)
+    {
+        if (!cfg.TranslateLabels)
+        {
+            return 0;
+        }
+
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var languages = TargetLanguages(cfg);
+            var old = Index();
+            var index = new LabelIndex { Built = old.Built };
+            foreach (var (key, fresh) in ReadLibrary())
+            {
+                index.Labels[key] = old.Labels.TryGetValue(key, out var kept) ? kept : fresh;
+            }
+
+            var changed = !index.Labels.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(old.Labels.Keys);
+            var updated = new HashSet<string>();
+            updated.UnionWith(await TmdbGenresAsync(index, languages, cfg, ct).ConfigureAwait(false));
+
+            var todo = index.Labels.Values
+                .Where(e => languages.Any(l => !e.Terms.ContainsKey(l)))
+                .OrderBy(e => e.Kind == "genre" ? 0 : 1)
+                .ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+                .Take(MaxPerRun)
+                .ToList();
+            if (todo.Count > 0 && UiTextStore.Engine(cfg) == "claude")
+            {
+                foreach (var batch in todo.Chunk(BatchSize))
+                {
+                    var missing = languages.Where(l => batch.Any(e => !e.Terms.ContainsKey(l))).ToList();
+                    var request = Request(batch, missing, cfg);
+                    _usage?.CheckCap(cfg);
+                    var resp = await ClaudeWriter.Client(cfg).Messages.Create(request.ToCreateParams(), cancellationToken: ct).ConfigureAwait(false);
+                    _usage?.Record(resp, request.Part);
+                    var written = Parse(resp, batch, missing);
+                    if (written is null)
+                    {
+                        _logger.LogWarning("Media Insights: tag and genre words came back unusable ({Stop}); trying again on the next run", resp.StopReason);
+                        continue;
+                    }
+
+                    foreach (var e in batch)
+                    {
+                        if (!written.TryGetValue(e.Name, out var terms))
+                        {
+                            continue;
+                        }
+
+                        foreach (var l in missing.Where(l => !e.Terms.ContainsKey(l)))
+                        {
+                            e.Terms[l] = terms.GetValueOrDefault(l) ?? new();
+                            e.Source[l] = cfg.LabelModel;
+                        }
+
+                        updated.Add(e.Name);
+                    }
+
+                    // Keep what is done even if a later batch fails or the cap stops the run.
+                    index.Built = DateTime.UtcNow;
+                    Save(index);
+                }
+            }
+
+            if (changed || updated.Count > 0 || old.Built is null)
+            {
+                index.Built = DateTime.UtcNow;
+                Save(index);
+            }
+
+            if (updated.Count > 0)
+            {
+                _logger.LogInformation("Media Insights: translated {Count} tags and genres", updated.Count);
+            }
+
+            return updated.Count;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Genres TMDb knows get its official names in each language. Returns the genres given words.</summary>
+    private async Task<List<string>> TmdbGenresAsync(LabelIndex index, List<string> languages, PluginConfiguration cfg, CancellationToken ct)
+    {
+        var done = new List<string>();
+        var genres = index.Labels.Values.Where(e => e.Kind == "genre" && languages.Any(l => !e.Terms.ContainsKey(l))).ToList();
+        if (genres.Count == 0 || _sources is null || string.IsNullOrWhiteSpace(cfg.TmdbApiKey))
+        {
+            return done;
+        }
+
+        try
+        {
+            // Library genres are TMDb's names in the library's metadata language, usually English.
+            var english = new List<Dictionary<int, string>>();
+            var byLanguage = new Dictionary<string, List<Dictionary<int, string>>>();
+            foreach (var kind in new[] { "movie", "tv" })
+            {
+                english.Add(await _sources.TmdbGenresAsync(kind, "en", cfg.TmdbApiKey, ct).ConfigureAwait(false));
+                foreach (var l in languages.Where(l => l != "en"))
+                {
+                    if (!byLanguage.TryGetValue(l, out var lists))
+                    {
+                        byLanguage[l] = lists = new();
+                    }
+
+                    lists.Add(await _sources.TmdbGenresAsync(kind, l, cfg.TmdbApiKey, ct).ConfigureAwait(false));
+                }
+            }
+
+            foreach (var e in genres)
+            {
+                var ids = english.Select(list => list.FirstOrDefault(g => string.Equals(g.Value, e.Name, StringComparison.OrdinalIgnoreCase)).Key).ToList();
+                if (ids.All(id => id == 0))
+                {
+                    continue;
+                }
+
+                var any = false;
+                foreach (var l in languages.Where(l => !e.Terms.ContainsKey(l)))
+                {
+                    var names = l == "en"
+                        ? new List<string>()
+                        : ids.Select((id, i) => id != 0 && byLanguage[l][i].TryGetValue(id, out var n) ? n : null).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    if (l != "en" && names.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    // English: the genre's own name is already searched; Claude adds no synonyms for TMDb genres.
+                    e.Terms[l] = names;
+                    e.Source[l] = "tmdb";
+                    any = true;
+                }
+
+                if (any)
+                {
+                    done.Add(e.Name);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Media Insights: could not read TMDb's genre names; Claude translates the genres instead");
+        }
+
+        return done;
+    }
+
+    /// <summary>The request that gives search words for a batch of labels in the given languages.</summary>
+    public static ClaudeRequest Request(IReadOnlyList<LabelEntry> batch, IReadOnlyList<string> languages, PluginConfiguration cfg)
+    {
+        var termsSchema = new Dictionary<string, object>
+        {
+            ["type"] = "object",
+            ["properties"] = languages.ToDictionary(l => l, _ => (object)new { type = "array", items = new { type = "string" } }),
+            ["required"] = languages.ToArray(),
+            ["additionalProperties"] = false,
+        };
+        var schema = new
+        {
+            type = "object",
+            properties = new
+            {
+                labels = new
+                {
+                    type = "array",
+                    items = new
+                    {
+                        type = "object",
+                        properties = new Dictionary<string, object> { ["name"] = new { type = "string" }, ["terms"] = termsSchema },
+                        required = new[] { "name", "terms" },
+                        additionalProperties = false,
+                    },
+                },
+            },
+            required = new[] { "labels" },
+            additionalProperties = false,
+        };
+        var list = string.Join("\n", batch.Select(e => $"- {e.Name} ({e.Kind})"));
+        var prompt =
+            "These are genres and tags from a film and TV library. For each one, give the words a viewer would type into "
+            + $"the search box to find it, in each of these languages: {ClaudeWriter.LanguageNames(languages)}. "
+            + "Give the usual translation first, then at most two other common words or short forms with the same meaning "
+            + "(for example \"sci-fi\" for science fiction). For English, give only other common words, not the name itself. "
+            + "Write them the way they are written in running text in that language. A label may already be in another "
+            + "language than English; translate from what it means. Return an empty list when a label has no meaning to "
+            + "translate (a name, a code, a technical or bookkeeping tag such as a resolution or a source) or when nothing "
+            + "else fits. Never add words that are broader or narrower than the label. Keep each name exactly as given. "
+            + "Reply with the JSON object only.\n\n" + list;
+        return new ClaudeRequest
+        {
+            Model = string.IsNullOrWhiteSpace(cfg.LabelModel) ? "claude-haiku-5-5" : cfg.LabelModel.Trim(),
+            MaxTokens = 16000,
+            Part = "translate",
+            Messages = [new UserMessageParam { Content = prompt }],
+            Output = new OutputConfig { Format = new JsonOutputFormat { Schema = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(JsonSerializer.Serialize(schema))! } },
+        };
+    }
+
+    /// <summary>Read a <see cref="Request"/> reply: label name → language → words. Null when unusable.</summary>
+    internal static Dictionary<string, Dictionary<string, List<string>>>? Parse(Message resp, IReadOnlyList<LabelEntry> batch, IReadOnlyList<string> languages)
+    {
+        if (resp.StopReason != StopReason.EndTurn
+            || resp.Content.Select(b => b.Value).OfType<TextBlock>().LastOrDefault()?.Text is not { } json)
+        {
+            return null;
+        }
+
+        return ParseJson(json, batch, languages);
+    }
+
+    internal static Dictionary<string, Dictionary<string, List<string>>>? ParseJson(string json, IReadOnlyList<LabelEntry> batch, IReadOnlyList<string> languages)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("labels", out var labels) || labels.ValueKind != JsonValueKind.Array)
+            {
+                return null;
+            }
+
+            var names = batch.Select(e => e.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var result = new Dictionary<string, Dictionary<string, List<string>>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var l in labels.EnumerateArray())
+            {
+                if (l.TryGetProperty("name", out var n) && n.GetString()?.Trim() is { } name && names.Contains(name)
+                    && l.TryGetProperty("terms", out var terms) && terms.ValueKind == JsonValueKind.Object)
+                {
+                    result[name] = languages.ToDictionary(
+                        lang => lang,
+                        lang => terms.TryGetProperty(lang, out var words) && words.ValueKind == JsonValueKind.Array
+                            ? words.EnumerateArray()
+                                .Select(w => w.ValueKind == JsonValueKind.String ? w.GetString()?.Trim() : null)
+                                .OfType<string>()
+                                .Where(w => w.Length > 0 && !string.Equals(w, name, StringComparison.OrdinalIgnoreCase))
+                                .Distinct(StringComparer.OrdinalIgnoreCase)
+                                .Take(3)
+                                .ToList()
+                            : new List<string>());
+                }
+            }
+
+            return result.Count == 0 ? null : result;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+}

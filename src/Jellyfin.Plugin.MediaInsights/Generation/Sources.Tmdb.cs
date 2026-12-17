@@ -28,6 +28,25 @@ public partial class Sources
         return data?["id"] is null ? null : data["name"]?.ToString().Trim();
     }
 
+    /// <summary>
+    /// TMDb's official genre names for films ("movie") or series ("tv") in one language, by genre id.
+    /// Empty when TMDb has no list for the language.
+    /// </summary>
+    public async Task<Dictionary<int, string>> TmdbGenresAsync(string kind, string language, string apiKey, CancellationToken ct)
+    {
+        var data = await TmdbGetAsync($"genre/{kind}/list?language={Uri.EscapeDataString(language)}", apiKey, ct).ConfigureAwait(false);
+        var genres = new Dictionary<int, string>();
+        foreach (var g in data?["genres"]?.AsArray() ?? new JsonArray())
+        {
+            if (g?["id"] is JsonValue id && id.TryGetValue<int>(out var n) && g["name"]?.ToString().Trim() is { Length: > 0 } name)
+            {
+                genres[n] = name;
+            }
+        }
+
+        return genres;
+    }
+
     /// <summary>A series' details (tv/{id}); null when TMDB doesn't know the id.</summary>
     public async Task<TmdbShow?> TmdbShowAsync(string tmdbId, string apiKey, CancellationToken ct)
     {

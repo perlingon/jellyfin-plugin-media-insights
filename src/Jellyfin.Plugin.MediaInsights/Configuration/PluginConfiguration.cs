@@ -77,6 +77,16 @@ public class PluginConfiguration : BasePluginConfiguration
     public string Languages { get; set; } = string.Empty;
 
     /// <summary>
+    /// Translate the library's genres and tags into the Languages, so apps can find titles by a genre
+    /// or tag in the user's language (GET /MediaInsights/Labels/Search). Genres use TMDb's names when
+    /// a TMDb key is set; the rest is written by <see cref="LabelModel"/>.
+    /// </summary>
+    public bool TranslateLabels { get; set; } = true;
+
+    /// <summary>Model that translates genres and tags.</summary>
+    public string LabelModel { get; set; } = "claude-haiku-5-5";
+
+    /// <summary>
     /// Master switch for everything translated (texts and interface words). Off keeps the
     /// language list but translates nothing. Null (saved before this setting existed) = on.
     /// </summary>
