@@ -11,6 +11,11 @@ using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.MediaInsights.Generation;
 
+internal static class EnumerableExtensions
+{
+    public static IEnumerable<string> OrEmpty(this IEnumerable<string>? list) => list ?? Enumerable.Empty<string>();
+}
+
 /// <summary>One genre or tag of the library with the words people search for it with, per language.</summary>
 public class LabelEntry
 {
@@ -29,6 +34,30 @@ public class LabelEntry
     /// <summary>Language → where its words came from: "tmdb" (TMDb's genre names) or the model that wrote them.</summary>
     [JsonPropertyName("source")]
     public Dictionary<string, string> Source { get; set; } = new();
+
+    /// <summary>Films and series in the library with this genre or tag.</summary>
+    [JsonPropertyName("titles")]
+    public int Titles { get; set; }
+}
+
+/// <summary>A word to offer while the user types: a genre, tag or person.</summary>
+public class Suggestion
+{
+    /// <summary>The word or name to put in the search box.</summary>
+    [JsonPropertyName("text")]
+    public string Text { get; set; } = string.Empty;
+
+    /// <summary>"genre", "tag" or "person".</summary>
+    [JsonPropertyName("kind")]
+    public string Kind { get; set; } = "tag";
+
+    /// <summary>Films and series it is on, or the person is credited in.</summary>
+    [JsonPropertyName("titles")]
+    public int Titles { get; set; }
+
+    /// <summary>0 when the text starts with what was typed, 1 when a later word does.</summary>
+    [JsonIgnore]
+    public int Rank { get; set; }
 }
 
 /// <summary>The stored translations (labels.json).</summary>
@@ -172,6 +201,60 @@ public class LabelTranslations
         return result;
     }
 
+    /// <summary>Most suggestions in one answer.</summary>
+    public const int MaxSuggestions = 20;
+
+    /// <summary>
+    /// Where <paramref name="prefix"/> starts a word of <paramref name="text"/> (any case): 0 at the
+    /// start, 1 at a later word, -1 nowhere.
+    /// </summary>
+    public static int WordStartRank(string text, string prefix)
+    {
+        var m = new Regex(@"(?<![\p{L}\p{N}])" + Regex.Escape(prefix.Trim()), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant).Match(text);
+        return !m.Success ? -1 : m.Index == 0 ? 0 : 1;
+    }
+
+    /// <summary>
+    /// Genres and tags with a word starting with <paramref name="prefix"/>, each once, in the words of
+    /// <paramref name="language"/> when it has them, else the library's name (or English words).
+    /// </summary>
+    public List<Suggestion> SuggestLabels(string prefix, string? language) => SuggestLabels(Index(), prefix, language);
+
+    internal static List<Suggestion> SuggestLabels(LabelIndex index, string prefix, string? language)
+    {
+        var result = new List<Suggestion>();
+        if (prefix.Trim().Length == 0)
+        {
+            return result;
+        }
+
+        var lang = ServerLanguages.ToTwoLetter(language) ?? "en";
+        foreach (var e in index.Labels.Values)
+        {
+            // The user's own language first, then the library's name, then English words.
+            var texts = e.Terms.GetValueOrDefault(lang).OrEmpty()
+                .Append(e.Name)
+                .Concat(lang == "en" ? Enumerable.Empty<string>() : e.Terms.GetValueOrDefault("en").OrEmpty());
+            var best = texts.Select(t => (t, rank: WordStartRank(t, prefix))).Where(x => x.rank >= 0).OrderBy(x => x.rank).FirstOrDefault();
+            if (best.t is not null)
+            {
+                result.Add(new Suggestion { Text = best.t, Kind = e.Kind, Titles = e.Titles, Rank = best.rank });
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Suggestions merged: each text once, word start before later words, then most titles.</summary>
+    public static List<Suggestion> Merge(IEnumerable<Suggestion> all, int limit) =>
+        all.GroupBy(x => x.Text, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.OrderByDescending(x => x.Titles).First())
+            .OrderBy(x => x.Rank)
+            .ThenByDescending(x => x.Titles)
+            .ThenBy(x => x.Text, StringComparer.OrdinalIgnoreCase)
+            .Take(Math.Clamp(limit, 1, MaxSuggestions))
+            .ToList();
+
     /// <summary>Every genre and tag of the library's films and series ("genre:Name"/"tag:Name" → entry).</summary>
     private Dictionary<string, LabelEntry> ReadLibrary()
     {
@@ -202,7 +285,12 @@ public class LabelTranslations
             var n = name.Trim();
             if (n.Length > 0)
             {
-                found.TryAdd(kind + ":" + n, new LabelEntry { Kind = kind, Name = n });
+                if (!found.TryGetValue(kind + ":" + n, out var e))
+                {
+                    found[kind + ":" + n] = e = new LabelEntry { Kind = kind, Name = n };
+                }
+
+                e.Titles++;
             }
         }
     }
@@ -225,12 +313,22 @@ public class LabelTranslations
             var languages = TargetLanguages(cfg);
             var old = Index();
             var index = new LabelIndex { Built = old.Built };
+            var changed = false;
             foreach (var (key, fresh) in ReadLibrary())
             {
-                index.Labels[key] = old.Labels.TryGetValue(key, out var kept) ? kept : fresh;
+                if (old.Labels.TryGetValue(key, out var kept))
+                {
+                    changed |= kept.Titles != fresh.Titles;
+                    kept.Titles = fresh.Titles;
+                    index.Labels[key] = kept;
+                }
+                else
+                {
+                    index.Labels[key] = fresh;
+                }
             }
 
-            var changed = !index.Labels.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(old.Labels.Keys);
+            changed |= !index.Labels.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(old.Labels.Keys);
             var updated = new HashSet<string>();
             updated.UnionWith(await TmdbGenresAsync(index, languages, cfg, ct).ConfigureAwait(false));
 

@@ -14,10 +14,48 @@ namespace Jellyfin.Plugin.MediaInsights.Api;
 public class LabelsController : ControllerBase
 {
     private readonly LabelTranslations _labels;
+    private readonly LibraryConnections _connections;
 
-    public LabelsController(LabelTranslations labels)
+    public LabelsController(LabelTranslations labels, LibraryConnections connections)
     {
         _labels = labels;
+        _connections = connections;
+    }
+
+    /// <summary>
+    /// Words to offer while the user types the last word of a search: genres and tags (in
+    /// <paramref name="language"/> when translated) and people credited in two or more titles, with a
+    /// word starting with <paramref name="prefix"/>. Those starting with it come first, then most titles.
+    /// At most 5 (<paramref name="limit"/>, up to 20).
+    /// </summary>
+    /// <response code="200">The suggestions, possibly none.</response>
+    /// <response code="404">Both genre and tag search and library connections are turned off.</response>
+    [HttpGet("Suggest")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> Suggest([FromQuery] string? prefix, [FromQuery] string? language, [FromQuery] int? limit, CancellationToken ct)
+    {
+        var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
+        if (!cfg.TranslateLabels && !cfg.EnableLibraryConnections)
+        {
+            return NotFound();
+        }
+
+        var p = prefix ?? string.Empty;
+        var all = new List<Suggestion>();
+        if (cfg.TranslateLabels)
+        {
+            all.AddRange(_labels.SuggestLabels(p, language));
+        }
+
+        if (cfg.EnableLibraryConnections && p.Trim().Length > 0 && await _connections.EnsureBuiltAsync(ct).ConfigureAwait(false))
+        {
+            all.AddRange(_connections.SuggestPeople(p));
+        }
+
+        var answer = new { suggestions = LabelTranslations.Merge(all, limit ?? 5) };
+        return Content(JsonSerializer.Serialize(answer), MediaTypeNames.Application.Json);
     }
 
     /// <summary>

@@ -543,6 +543,19 @@ public class LibraryConnections
             .ToList();
     }
 
+    /// <summary>People credited in two or more titles with a name word starting with <paramref name="prefix"/>.</summary>
+    public List<Suggestion> SuggestPeople(string prefix) =>
+        Current() is { } p ? SuggestPeople(p.Index, prefix) : new List<Suggestion>();
+
+    internal static List<Suggestion> SuggestPeople(ConnectionsIndex index, string prefix) =>
+        prefix.Trim().Length == 0
+            ? new List<Suggestion>()
+            : index.People
+                .Select(person => (person, rank: LabelTranslations.WordStartRank(person.Name, prefix)))
+                .Where(x => x.rank >= 0)
+                .Select(x => new Suggestion { Text = x.person.Name, Kind = "person", Titles = x.person.Titles, Rank = x.rank })
+                .ToList();
+
     /// <summary>
     /// The index's people whose names contain the query (any case): the whole name first, then
     /// names starting with it, then a word starting with it, then anywhere; more titles first within each.
