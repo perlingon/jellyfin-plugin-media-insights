@@ -93,8 +93,11 @@ public class LabelTranslations
     /// <summary>Labels in one Claude call.</summary>
     public const int BatchSize = 80;
 
-    /// <summary>Most labels written in one run, so a large library spreads the work over a few nights.</summary>
-    public const int MaxPerRun = 800;
+    /// <summary>
+    /// Most labels written in one run. High enough for a large library to be done in one night: the
+    /// words are short, so even several thousand labels cost little with a small model.
+    /// </summary>
+    public const int MaxPerRun = 8000;
 
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -347,6 +350,8 @@ public class LabelTranslations
             var todo = index.Labels.Values
                 .Where(e => languages.Any(l => !e.Terms.ContainsKey(l)))
                 .OrderBy(e => e.Kind == "genre" ? 0 : 1)
+                // The labels on the most titles first: they matter most in a search
+                .ThenByDescending(e => e.Titles)
                 .ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
                 .Take(MaxPerRun)
                 .ToList();

@@ -494,7 +494,7 @@ the words people search for it with, in each Translations language and in Englis
 
 - Genres TMDb knows get **TMDb's own genre names** in each language (needs a TMDb key).
 - Other genres and all tags are written by **Model for genres and tags** (default
-  `claude-haiku-5-5`), 80 per call, at most 800 per run. Names, codes and technical
+  `claude-haiku-5-5`), 80 per call, the labels on the most titles first, at most 8000 per run. Names, codes and technical
   tags get no words.
 
 Each genre or tag and language is written once and kept in `MediaInsights/labels.json`;
