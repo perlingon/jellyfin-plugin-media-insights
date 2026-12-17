@@ -99,10 +99,15 @@ public class LabelTranslations
     /// </summary>
     public const int MaxPerRun = 8000;
 
-    /// <summary>Share of the task's progress bar per translation request, and the most it takes.</summary>
-    private const double LeadSharePerRequest = 1;
+    /// <summary>
+    /// Share of the task's progress bar (percent) that translating takes: <see cref="LargeBacklogShare"/>
+    /// with more than <see cref="LargeBacklog"/> labels to do, else <see cref="LeadShare"/>.
+    /// </summary>
+    private const int LargeBacklog = 3000;
 
-    private const double LeadShareMax = 50;
+    private const double LargeBacklogShare = 50;
+
+    private const double LeadShare = 20;
 
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -363,9 +368,8 @@ public class LabelTranslations
             if (todo.Count > 0 && UiTextStore.Engine(cfg) == "claude")
             {
                 // Shown on the dashboard with its own share of the bar, as this can take a while on a
-                // large library: a share per request, at most half the bar
-                var requests = (todo.Count + BatchSize - 1) / BatchSize;
-                status?.Lead("labels", Math.Min(LeadShareMax, requests * LeadSharePerRequest), todo.Count);
+                // large library: half the bar for a large backlog, else a fifth
+                status?.Lead("labels", todo.Count > LargeBacklog ? LargeBacklogShare : LeadShare, todo.Count);
                 _logger.LogInformation("Media Insights: translating {Count} tags and genres, {Size} per request", todo.Count, BatchSize);
                 var done = 0;
                 foreach (var batch in todo.Chunk(BatchSize))
