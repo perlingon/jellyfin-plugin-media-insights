@@ -332,6 +332,22 @@ inside any other collection" adds the top-level ones. None ticked: every collect
 without collections in it counts. `GET /MediaInsights/Connections/ParentCollections`
 (administrators) lists the parent collections.
 
+### `GET /MediaInsights/Persons/Search?query=…`
+
+Person search for apps: the people credited in **two or more** of the library's movies
+and shows, in **any role** (acting, directing, writing and so on), whose names contain
+`query` (any case). Best match first (the whole name, then names starting with it, then
+a word starting with it, then anywhere), then most titles. At most 50 (`limit` for
+fewer). Each has `id` (the person's Jellyfin item ID), `name`, `movies` and `series`
+(titles credited in). Built from the same nightly **Find library connections** read, so
+a search costs no database query beyond looking up the IDs. An app can put these first
+in its person results, so a person who is in much of the library isn't cut off by the
+server's own search limit. 404 when **Find library connections** is off.
+
+```json
+{ "built": "…", "people": [ { "id": "…", "name": "Example Person", "movies": 7, "series": 1 } ] }
+```
+
 ### `GET /MediaInsights/Items/{itemId}/Renewal/Why` (administrators)
 
 Why a show is or isn't checked: `result` (`active`, `inactive` or `ended`),

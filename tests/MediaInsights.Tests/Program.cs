@@ -836,6 +836,23 @@ Check(!InsightsStore.SetTag(withTag, null, "Classic").Contains("<tag>"), "nfo ta
         },
         Collections = new() { new() { Id = G(500), Name = "Example Saga Collection", Tmdb = "77", Films = new() { G(11), G(12) } } },
     };
+    // Person search: whole name, then start of name, then start of a word, then anywhere; more titles first.
+    var pi = new ConnectionsIndex
+    {
+        People = new()
+        {
+            new() { Name = "Anna Example", Movies = 2 },
+            new() { Name = "Ann", Series = 2 },
+            new() { Name = "Joanna Sample", Movies = 5 },
+            new() { Name = "Lee Ann Test", Movies = 2, Series = 1 },
+            new() { Name = "Annabel Test", Movies = 9 },
+            new() { Name = "Other Person", Movies = 4 },
+        },
+    };
+    var found = LibraryConnections.MatchPeople(pi, " ann ").Select(p => p.Name).ToList();
+    Check(found.SequenceEqual(new[] { "Ann", "Annabel Test", "Anna Example", "Lee Ann Test", "Joanna Sample" }),
+        "connections: person search order (" + string.Join("; ", found) + ")");
+    Check(!LibraryConnections.MatchPeople(pi, "  ").Any(), "connections: an empty person search finds nobody");
     var gc = LibraryConnections.Compute(gi, "Lead", null, _ => true, _ => null);
     string Describe(CoStarGroup g) => string.Join("+", g.Members.Select(m => m.Name)) + "|" + (g.Title is null ? "-" : g.Title.Kind + ":" + (g.Title.Name ?? string.Join("/", (IEnumerable<string>?)g.Title.Titles ?? g.Title.Surnames!)));
     Check(gc.CoStarGroups.Select(Describe).SequenceEqual(new[] { "Duo|-", "Pair|-", "Reg A+Reg B|members:A/B", "Ens A+Ens B|series:Example Saga" })

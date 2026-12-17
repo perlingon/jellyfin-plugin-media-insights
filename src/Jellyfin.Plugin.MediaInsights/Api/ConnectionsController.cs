@@ -76,6 +76,31 @@ public class ConnectionsController : ControllerBase
         return answer is null ? NotFound() : Content(JsonSerializer.Serialize(answer), MediaTypeNames.Application.Json);
     }
 
+    /// <summary>
+    /// Person search over the people credited (in any role) in two or more of the library's movies
+    /// and shows, best match first, then most titles. Built by the "Find library connections" task.
+    /// </summary>
+    /// <response code="200">The people found, possibly none.</response>
+    /// <response code="404">Library connections are turned off.</response>
+    [HttpGet("Persons/Search")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> SearchPersons([FromQuery] string? query, [FromQuery] int? limit, CancellationToken ct)
+    {
+        var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
+        if (!cfg.EnableLibraryConnections || !await _connections.EnsureBuiltAsync(ct).ConfigureAwait(false))
+        {
+            return NotFound();
+        }
+
+        var people = string.IsNullOrWhiteSpace(query)
+            ? new List<FoundPerson>()
+            : _connections.SearchPeople(query, limit ?? LibraryConnections.MaxSearchResults);
+        var answer = new { built = _connections.LastBuilt, people };
+        return Content(JsonSerializer.Serialize(answer), MediaTypeNames.Application.Json);
+    }
+
     /// <summary>Collections that have collections in them, for the settings page. Administrators only.</summary>
     [HttpGet("Connections/ParentCollections")]
     [Authorize(Policy = "RequiresElevation")]
