@@ -315,7 +315,7 @@ public class LabelTranslations
     /// Claude writes the rest. Labels no longer in the library are dropped. Returns how many labels
     /// got new words.
     /// </summary>
-    public async Task<int> UpdateAsync(PluginConfiguration cfg, CancellationToken ct)
+    public async Task<int> UpdateAsync(PluginConfiguration cfg, CancellationToken ct, RunProgress? status = null)
     {
         if (!cfg.TranslateLabels)
         {
@@ -357,8 +357,13 @@ public class LabelTranslations
                 .ToList();
             if (todo.Count > 0 && UiTextStore.Engine(cfg) == "claude")
             {
+                // Shown on the dashboard, as this can take a while on a large library
+                status?.Phase("labels", 0, 0, todo.Count);
+                _logger.LogInformation("Media Insights: translating {Count} tags and genres, {Size} per request", todo.Count, BatchSize);
+                var done = 0;
                 foreach (var batch in todo.Chunk(BatchSize))
                 {
+                    done += batch.Length;
                     var missing = languages.Where(l => batch.Any(e => !e.Terms.ContainsKey(l))).ToList();
                     var request = Request(batch, missing, cfg);
                     _usage?.CheckCap(cfg);
@@ -367,7 +372,13 @@ public class LabelTranslations
                     var written = Parse(resp, batch, missing);
                     if (written is null)
                     {
-                        _logger.LogWarning("Media Insights: tag and genre words came back unusable ({Stop}); trying again on the next run", resp.StopReason);
+                        var text = resp.Content.Select(b => b.Value).OfType<TextBlock>().LastOrDefault()?.Text ?? string.Empty;
+                        _logger.LogWarning(
+                            "Media Insights: tag and genre words came back unusable ({Stop}); trying again on the next run. Labels: {Names}. Reply starts: {Reply}",
+                            resp.StopReason,
+                            string.Join(" | ", batch.Select(e => e.Name)),
+                            text.Length > 600 ? text[..600] + "…" : text);
+                        status?.Update(done);
                         continue;
                     }
 
@@ -390,6 +401,8 @@ public class LabelTranslations
                     // Keep what is done even if a later batch fails or the cap stops the run.
                     index.Built = DateTime.UtcNow;
                     Save(index);
+                    status?.Update(done);
+                    _logger.LogInformation("Media Insights: tags and genres {Done} of {Total} done", done, todo.Count);
                 }
             }
 

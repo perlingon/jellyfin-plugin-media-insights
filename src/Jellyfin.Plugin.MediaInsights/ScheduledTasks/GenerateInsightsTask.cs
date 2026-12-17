@@ -130,7 +130,7 @@ public class GenerateInsightsTask : IScheduledTask
 
         try
         {
-            await _labels.UpdateAsync(cfg, cancellationToken).ConfigureAwait(false);
+            await _labels.UpdateAsync(cfg, cancellationToken, status).ConfigureAwait(false);
         }
         catch (Exception e) when (e is not OperationCanceledException and not CostCapReachedException)
         {

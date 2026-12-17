@@ -800,6 +800,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                     var left = (c.failed || 0) + (c.skipped || 0);
                     var line;
                     switch (t.phase) {
+                        case 'labels': line = 'Running: translating tags and genres' + of(t); break;
                         case 'selecting': line = 'Running: picking titles'; break;
                         case 'lookups': line = 'Completing finished items: plots, translations and names' + of(t) + cur(t); break;
                         case 'gathering': line = 'Gathering facts for the prompt' + (t.total ? ': ' + t.done + ' of ' + t.total : '') + cur(t); break;
