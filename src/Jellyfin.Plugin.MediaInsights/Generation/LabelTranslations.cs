@@ -245,15 +245,27 @@ public class LabelTranslations
         return result;
     }
 
-    /// <summary>Suggestions merged: each text once, word start before later words, then most titles.</summary>
-    public static List<Suggestion> Merge(IEnumerable<Suggestion> all, int limit) =>
-        all.GroupBy(x => x.Text, StringComparer.OrdinalIgnoreCase)
-            .Select(g => g.OrderByDescending(x => x.Titles).First())
+    /// <summary>People among the suggestions while a genre or tag matches too (people can be thousands).</summary>
+    public const int MaxPeopleWithLabels = 2;
+
+    /// <summary>
+    /// Suggestions merged: each text once; genres and tags first, people only in the places left, and
+    /// at most <see cref="MaxPeopleWithLabels"/> of them while any genre or tag matches (else people fill
+    /// every place); within each, word start before later words, then most titles.
+    /// </summary>
+    public static List<Suggestion> Merge(IEnumerable<Suggestion> all, int limit)
+    {
+        var max = Math.Clamp(limit, 1, MaxSuggestions);
+        var unique = all.GroupBy(x => x.Text, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.OrderBy(x => x.Kind == "person" ? 1 : 0).ThenByDescending(x => x.Titles).First())
             .OrderBy(x => x.Rank)
             .ThenByDescending(x => x.Titles)
             .ThenBy(x => x.Text, StringComparer.OrdinalIgnoreCase)
-            .Take(Math.Clamp(limit, 1, MaxSuggestions))
             .ToList();
+        var labels = unique.Where(x => x.Kind != "person").Take(max).ToList();
+        var places = labels.Count == 0 ? max : Math.Min(MaxPeopleWithLabels, max - labels.Count);
+        return labels.Concat(unique.Where(x => x.Kind == "person").Take(places)).ToList();
+    }
 
     /// <summary>Every genre and tag of the library's films and series ("genre:Name"/"tag:Name" → entry).</summary>
     private Dictionary<string, LabelEntry> ReadLibrary()

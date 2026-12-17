@@ -373,8 +373,10 @@ word, then the rest. 404 when **Genres and tags for search** is off. See
 
 Words to offer while the user types the last word of a search: genres and tags (in
 `language` when translated, else the library's name) and people credited in two or more
-titles, with a word starting with `prefix`, any case. Those whose text starts with it come
-first, then the ones on the most titles. Each has `text`, `kind` (`genre`, `tag` or
+titles, with a word starting with `prefix`, any case. Genres and tags come first; people
+only take the places left, at most two while any genre or tag matches (people can be
+thousands), and every place when none does. Within each, those whose text starts with it
+come first, then the ones on the most titles. Each has `text`, `kind` (`genre`, `tag` or
 `person`) and `titles`. At most 5 (`limit`, up to 20). 404 when both **Genres and tags for
 search** and **Find library connections** are off.
 
