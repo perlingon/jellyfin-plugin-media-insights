@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/perlingon/jellyfin-plugin-media-insights/main/assets/thumb.png",
     "versions": [
       {
+        "version": "1.25.2.0",
+        "changelog": "Translate the tags and genres on the most titles first, and up to 8000 per run (#69)",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.25.2.0/MediaInsights_1.25.2.0_jellyfin-12.zip",
+        "checksum": "8b22567c882e07bef3dbf1d1aacf70d0",
+        "timestamp": "2026-12-17T18:04:02Z"
+      },
+      {
         "version": "1.25.1.0",
         "changelog": "Suggestions: genres and tags first, at most two people beside them (1.25.1.0) (#67)",
         "targetAbi": "12.0.0.0",
