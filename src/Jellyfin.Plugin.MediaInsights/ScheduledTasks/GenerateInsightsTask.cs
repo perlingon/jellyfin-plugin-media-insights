@@ -137,6 +137,9 @@ public class GenerateInsightsTask : IScheduledTask
             _logger.LogWarning(e, "Media Insights: could not translate the library's genres and tags; trying again on the next run");
         }
 
+        // Also when the translation stopped early: the rest of the run uses the rest of the bar
+        status.EndLead();
+
         var kinds = new List<BaseItemKind>();
         if (cfg.EnableMovies)
         {

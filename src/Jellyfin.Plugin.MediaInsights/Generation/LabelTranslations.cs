@@ -99,6 +99,19 @@ public class LabelTranslations
     /// </summary>
     public const int MaxPerRun = 8000;
 
+    /// <summary>
+    /// Share of the task's progress bar (percent) that translating takes: <see cref="LargeBacklogShare"/>
+    /// with more than <see cref="LargeBacklog"/> labels to do, <see cref="LeadShare"/> with more than
+    /// <see cref="SmallBacklog"/>, else one percent per request.
+    /// </summary>
+    private const int LargeBacklog = 3000;
+
+    private const int SmallBacklog = 800;
+
+    private const double LargeBacklogShare = 50;
+
+    private const double LeadShare = 20;
+
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly ILibraryManager? _libraryManager;
@@ -357,8 +370,13 @@ public class LabelTranslations
                 .ToList();
             if (todo.Count > 0 && UiTextStore.Engine(cfg) == "claude")
             {
-                // Shown on the dashboard, as this can take a while on a large library
-                status?.Phase("labels", 0, 0, todo.Count);
+                // Shown on the dashboard with its own share of the bar, as this can take a while on a
+                // large library: half the bar for a large backlog, a fifth for a medium one, and for
+                // a few new labels a percent per request
+                var share = todo.Count > LargeBacklog ? LargeBacklogShare
+                    : todo.Count > SmallBacklog ? LeadShare
+                    : (todo.Count + BatchSize - 1) / BatchSize;
+                status?.Lead("labels", share, todo.Count);
                 _logger.LogInformation("Media Insights: translating {Count} tags and genres, {Size} per request", todo.Count, BatchSize);
                 var done = 0;
                 foreach (var batch in todo.Chunk(BatchSize))
@@ -404,6 +422,8 @@ public class LabelTranslations
                     status?.Update(done);
                     _logger.LogInformation("Media Insights: tags and genres {Done} of {Total} done", done, todo.Count);
                 }
+
+                status?.EndLead();
             }
 
             if (changed || updated.Count > 0 || old.Built is null)

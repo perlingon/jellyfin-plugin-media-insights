@@ -228,6 +228,11 @@ public sealed class RunProgress
     private double _to;
     private double _shown;
 
+    // A step run before the rest (translating tags and genres) may take the first part of the bar;
+    // the rest of the run is then drawn into what is left
+    private double _lead;
+    private bool _inLead;
+
     internal RunProgress(TaskProgress owner, string task, TaskState state, IProgress<double> progress)
     {
         _owner = owner;
@@ -257,6 +262,29 @@ public sealed class RunProgress
             State.Current = null;
         });
         Report(from);
+    }
+
+    /// <summary>
+    /// Give a step run before the rest the first <paramref name="share"/> percent of the bar, as a
+    /// phase of its own. <see cref="EndLead"/> hands the rest of the bar to the rest of the run.
+    /// </summary>
+    public void Lead(string phase, double share, int total)
+    {
+        _lead = Math.Clamp(share, 0, 90);
+        _inLead = true;
+        Phase(phase, 0, _lead, total);
+    }
+
+    /// <summary>The lead step is done; the run's phases use the rest of the bar from here.</summary>
+    public void EndLead()
+    {
+        if (!_inLead)
+        {
+            return;
+        }
+
+        Report(_lead);
+        _inLead = false;
     }
 
     /// <summary>Renewal: how many steps this run takes, and the new series when it checks only those.</summary>
@@ -316,6 +344,7 @@ public sealed class RunProgress
 
     public void Report(double percent)
     {
+        percent = _inLead ? percent : _lead + (Math.Clamp(percent, 0, 100) * (100 - _lead) / 100);
         double value = 0;
         _owner.Update(() =>
         {
