@@ -166,7 +166,7 @@ public class LabelTranslations
         }
         catch (Exception e) when (e is JsonException or IOException)
         {
-            _logger.LogWarning(e, "Media Insights: unreadable {Path}; tags and genres are translated again", _path);
+            _logger.LogWarning(e, "Media Insights: unreadable {Path}; genres, tags and collections are translated again", _path);
             _index = new();
         }
 
@@ -416,7 +416,7 @@ public class LabelTranslations
                     : todo.Count > SmallBacklog ? LeadShare
                     : (todo.Count + BatchSize - 1) / BatchSize;
                 status?.Lead("labels", share, todo.Count);
-                _logger.LogInformation("Media Insights: translating {Count} tags and genres, {Size} per request", todo.Count, BatchSize);
+                _logger.LogInformation("Media Insights: translating {Count} genres, tags and collections, {Size} per request", todo.Count, BatchSize);
                 var done = 0;
                 foreach (var batch in todo.Chunk(BatchSize))
                 {
@@ -459,7 +459,7 @@ public class LabelTranslations
                     index.Built = DateTime.UtcNow;
                     Save(index);
                     status?.Update(done);
-                    _logger.LogInformation("Media Insights: tags and genres {Done} of {Total} done", done, todo.Count);
+                    _logger.LogInformation("Media Insights: genres, tags and collections {Done} of {Total} done", done, todo.Count);
                 }
 
                 status?.EndLead();
@@ -473,7 +473,7 @@ public class LabelTranslations
 
             if (updated.Count > 0)
             {
-                _logger.LogInformation("Media Insights: translated {Count} tags and genres", updated.Count);
+                _logger.LogInformation("Media Insights: translated {Count} genres, tags and collections", updated.Count);
             }
 
             return updated.Count;
