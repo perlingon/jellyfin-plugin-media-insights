@@ -117,13 +117,13 @@ public class LabelTranslations
     private const double LeadShare = 20;
 
     /// <summary>
-    /// Labels written the same way in every language instead of translated: the name, then its words.
-    /// "1900s" is the decade 1900-1909 (next to "1910s" and the rest), which a translation would
-    /// read as the whole century.
+    /// Labels given fixed words instead of a translation: the name, then its words by language ("*"
+    /// for every other language). "1900s" is the decade 1900-1909 (next to "1910s" and the rest),
+    /// which a translation would read as the whole century.
     /// </summary>
-    internal static readonly Dictionary<string, string> FixedTerms = new(StringComparer.OrdinalIgnoreCase)
+    internal static readonly Dictionary<string, Dictionary<string, string>> FixedTerms = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["1900s"] = "1900–1909",
+        ["1900s"] = new() { ["sv"] = "1900-talets början", ["*"] = "1900–1909" },
     };
 
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -202,7 +202,7 @@ public class LabelTranslations
             {
                 foreach (var lang in e.Terms.Keys.ToList())
                 {
-                    e.Terms[lang] = new List<string> { fixedWords };
+                    e.Terms[lang] = new List<string> { fixedWords.GetValueOrDefault(lang) ?? fixedWords["*"] };
                 }
             }
         }
