@@ -996,6 +996,11 @@ Check(!InsightsStore.SetTag(withTag, null, "Classic").Contains("<tag>"), "nfo ta
     lstore.Save(li);
     var lreread = new LabelTranslations(Path.Combine(ldir.FullName, "labels.json"), NullLogger.Instance);
     Check(lreread.Search("helger", "sv").Tags.SequenceEqual(new[] { "holiday season" }), "labels: translations survive a save and load");
+    var decade = new LabelIndex();
+    decade.Labels["tag:1900s"] = new LabelEntry { Kind = "tag", Name = "1900s", Terms = new() { ["sv"] = new() { "1900-talet", "1900-tal" } } };
+    LabelTranslations.ApplyFixedTerms(decade);
+    Check(LabelTranslations.Match(decade, "1900-talet", "sv").Tags.Count == 0 && LabelTranslations.Match(decade, "1900–1909", "sv").Tags.Count == 1,
+        "labels: the 1900s decade is written 1900–1909, not as the century");
     li.Labels["genre:Western"].Titles = 12;
     li.Labels["tag:holiday season"].Titles = 30;
     li.Labels["genre:Science Fiction"].Titles = 40;

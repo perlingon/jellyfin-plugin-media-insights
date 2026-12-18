@@ -116,6 +116,16 @@ public class LabelTranslations
 
     private const double LeadShare = 20;
 
+    /// <summary>
+    /// Labels written the same way in every language instead of translated: the name, then its words.
+    /// "1900s" is the decade 1900-1909 (next to "1910s" and the rest), which a translation would
+    /// read as the whole century.
+    /// </summary>
+    internal static readonly Dictionary<string, string> FixedTerms = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["1900s"] = "1900–1909",
+    };
+
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly ILibraryManager? _libraryManager;
@@ -170,15 +180,32 @@ public class LabelTranslations
             _index = new();
         }
 
+        ApplyFixedTerms(_index);
         return _index;
     }
 
     internal void Save(LabelIndex index)
     {
+        ApplyFixedTerms(index);
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         File.WriteAllText(_path + ".tmp", JsonSerializer.Serialize(index, Indented));
         File.Move(_path + ".tmp", _path, true);
         _index = index;
+    }
+
+    /// <summary>Gives the labels in <see cref="FixedTerms"/> their fixed words in every stored language.</summary>
+    internal static void ApplyFixedTerms(LabelIndex index)
+    {
+        foreach (var e in index.Labels.Values)
+        {
+            if (FixedTerms.TryGetValue(e.Name, out var fixedWords))
+            {
+                foreach (var lang in e.Terms.Keys.ToList())
+                {
+                    e.Terms[lang] = new List<string> { fixedWords };
+                }
+            }
+        }
     }
 
     /// <summary>
