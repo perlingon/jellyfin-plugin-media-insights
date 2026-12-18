@@ -595,6 +595,8 @@ public class LabelTranslations
             + "A collection is the name of a group of films or series: first give the whole name as it is written in that "
             + "language, translating only ordinary words (\"Christmas Movies\" → \"Julfilmer\", \"Batman Collection\" → "
             + "\"Batman-samlingen\"); names of films, series, franchises and people in it stay exactly as they are. "
+            + "A collection whose name holds an abbreviation in capital letters (\"BOATS (based on a true story)\") is "
+            + "not translated: give its whole name exactly as written first, then other search words if any fit. "
             + "Reply with the JSON object only.\n\n" + list;
         return new ClaudeRequest
         {
