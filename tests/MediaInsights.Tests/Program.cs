@@ -636,6 +636,8 @@ Check(plan3.Contains("up to 3 searches") && plan3.IndexOf("season 5 renewed or c
 Check(RenewalPrompts.SearchPlan("Example Show", 5, 2).Contains("then \"Example Show renewed through season\""), "search plan with two searches keeps the multi-season search");
 Check(RenewalPrompts.SearchPlan("Example Show", 5, 1).Contains("renewed cancelled renewed through"), "search plan with one search combines all three");
 
+Check(ClaudeWriter.RemainingSearches(3, 3) == 1 && ClaudeWriter.RemainingSearches(3, 1) == 2 && ClaudeWriter.RemainingSearches(5, 0) == 5, "a resumed turn gets only the searches left");
+
 // Search log: which search found each source, and after which one the outcome was settled.
 var traceSteps = SearchTrace.Steps(System.Text.Json.Nodes.JsonNode.Parse("""
 [{"type":"server_tool_use","id":"s1","name":"web_search","input":{"query":"Example Show season 3"}},

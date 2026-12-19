@@ -630,15 +630,16 @@ public class RenewalChecker
     {
         var request = RenewalPrompts.CheckRequest(series.Name, series.ProductionYear, series.Studios?.FirstOrDefault(), nextSeason, lastAired, now, cfg);
         Anthropic.Models.Messages.Message resp;
+        var rounds = new List<Anthropic.Models.Messages.Message>();
         using (UsageLog.ForItem(series))
         {
-            resp = await _writer.SendAsync(request, cfg, ct, "renewal").ConfigureAwait(false);
+            resp = await _writer.SendAsync(request, cfg, ct, "renewal", rounds).ConfigureAwait(false);
         }
 
         var sources = RenewalPrompts.ParseCheck(resp);
         var status = RenewalRules.FromWeb(sources, nextSeason, now, lastAired);
         status.WebSources = sources;
-        LogSearches(series, nextSeason, lastAired, now, kind, resp, sources);
+        LogSearches(series, nextSeason, lastAired, now, kind, rounds, sources);
         _logger.LogInformation(
             "Media Insights: {Name} season {Season}: {State} ({Count} sources, {Counted} from network or trade press, {Dated} of them dated)",
             series.Name,
@@ -661,11 +662,11 @@ public class RenewalChecker
     }
 
     /// <summary>Notes in searches.jsonl what each search of a check found and after which one the outcome was settled.</summary>
-    private void LogSearches(Series series, int season, DateTime? lastAired, DateTime now, string kind, Anthropic.Models.Messages.Message resp, List<RenewalSource> sources)
+    private void LogSearches(Series series, int season, DateTime? lastAired, DateTime now, string kind, List<Anthropic.Models.Messages.Message> rounds, List<RenewalSource> sources)
     {
         try
         {
-            var trace = SearchTrace.Build(SearchTrace.Steps(resp), sources, found => RenewalRules.Outcome(RenewalRules.FromWeb(found, season, now, lastAired)));
+            var trace = SearchTrace.Build(rounds.SelectMany(SearchTrace.Steps).ToList(), sources, found => RenewalRules.Outcome(RenewalRules.FromWeb(found, season, now, lastAired)));
             trace.Time = now;
             trace.Title = UsageLog.TitleOf(series);
             trace.Kind = kind;

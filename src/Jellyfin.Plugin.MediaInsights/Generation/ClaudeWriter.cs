@@ -178,12 +178,13 @@ public class ClaudeWriter
     /// Send one request right away, finish it if a long web search paused it, and record
     /// the usage of every response. In a scheduled run, stops once the monthly cap is reached.
     /// </summary>
-    public async Task<Message> SendAsync(ClaudeRequest request, PluginConfiguration cfg, CancellationToken ct, string? part = null)
+    /// <param name="rounds">When given, receives every response of the turn (more than one when it paused).</param>
+    public async Task<Message> SendAsync(ClaudeRequest request, PluginConfiguration cfg, CancellationToken ct, string? part = null, List<Message>? rounds = null)
     {
         Usage.CheckCap(cfg);
         var resp = await Client(cfg).Messages.Create(request.ToCreateParams(), cancellationToken: ct).ConfigureAwait(false);
         Usage.Record(resp, part ?? request.Part);
-        return await ContinuePausedAsync(request, resp, cfg, ct, part).ConfigureAwait(false);
+        return await ContinuePausedAsync(request, resp, cfg, ct, part, rounds).ConfigureAwait(false);
     }
 
     internal static AnthropicClient Client(PluginConfiguration cfg)
@@ -797,13 +798,21 @@ public class ClaudeWriter
     }
 
     /// <summary>
+    /// Searches left for a resumed turn: the cap counts for the whole turn, not each round
+    /// (the tool needs at least 1 while earlier searches are in the conversation).
+    /// </summary>
+    internal static int RemainingSearches(int max, long searched) => (int)Math.Max(1, max - searched);
+
+    /// <summary>
     /// A long web-search turn can pause; send the turn back until it finishes.
     /// Also used for batch results that came back paused.
     /// </summary>
-    public async Task<Message> ContinuePausedAsync(ClaudeRequest request, Message resp, PluginConfiguration cfg, CancellationToken ct, string? part = null)
+    public async Task<Message> ContinuePausedAsync(ClaudeRequest request, Message resp, PluginConfiguration cfg, CancellationToken ct, string? part = null, List<Message>? rounds = null)
     {
         var messages = new List<MessageParam>(request.Messages);
-        for (var rounds = 0; resp.StopReason == StopReason.PauseTurn && rounds < 5; rounds++)
+        rounds?.Add(resp);
+        var searched = resp.Usage.ServerToolUse?.WebSearchRequests ?? 0;
+        for (var round = 0; resp.StopReason == StopReason.PauseTurn && round < 5; round++)
         {
             var blocks = JsonSerializer.Deserialize<List<ContentBlockParam>>(JsonSerializer.Serialize(resp.Content))!;
             messages.Add(new AssistantMessageParam { Content = blocks });
@@ -814,11 +823,14 @@ public class ClaudeWriter
                 System = request.System,
                 Messages = messages,
                 WebSearch = request.WebSearch,
+                MaxSearches = RemainingSearches(request.MaxSearches, searched),
                 Output = request.Output,
                 Part = request.Part,
             };
             resp = await Client(cfg).Messages.Create(next.ToCreateParams(), cancellationToken: ct).ConfigureAwait(false);
             Usage.Record(resp, part ?? request.Part);
+            rounds?.Add(resp);
+            searched += resp.Usage.ServerToolUse?.WebSearchRequests ?? 0;
         }
 
         return resp;
