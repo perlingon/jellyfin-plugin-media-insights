@@ -55,6 +55,14 @@ public class Suggestion
     [JsonPropertyName("titles")]
     public int Titles { get; set; }
 
+    /// <summary>
+    /// The language the text is in, for genres and tags: a two-letter code for a translation (the
+    /// user's language, or English when that is all there is), empty for the library's own name
+    /// (language unknown); null for people.
+    /// </summary>
+    [JsonPropertyName("language")]
+    public string? Language { get; set; }
+
     /// <summary>0 when the text starts with what was typed, 1 when a later word does.</summary>
     [JsonIgnore]
     public int Rank { get; set; }
@@ -276,13 +284,13 @@ public class LabelTranslations
         foreach (var e in index.Labels.Values)
         {
             // The user's own language first, then the library's name, then English words.
-            var texts = e.Terms.GetValueOrDefault(lang).OrEmpty()
-                .Append(e.Name)
-                .Concat(lang == "en" ? Enumerable.Empty<string>() : e.Terms.GetValueOrDefault("en").OrEmpty());
-            var best = texts.Select(t => (t, rank: WordStartRank(t, prefix))).Where(x => x.rank >= 0).OrderBy(x => x.rank).FirstOrDefault();
+            var texts = e.Terms.GetValueOrDefault(lang).OrEmpty().Select(t => (t, l: lang))
+                .Append((t: e.Name, l: string.Empty))
+                .Concat(lang == "en" ? Enumerable.Empty<(string t, string l)>() : e.Terms.GetValueOrDefault("en").OrEmpty().Select(t => (t, l: "en")));
+            var best = texts.Select(x => (x.t, x.l, rank: WordStartRank(x.t, prefix))).Where(x => x.rank >= 0).OrderBy(x => x.rank).FirstOrDefault();
             if (best.t is not null)
             {
-                result.Add(new Suggestion { Text = best.t, Kind = e.Kind, Titles = e.Titles, Rank = best.rank });
+                result.Add(new Suggestion { Text = best.t, Kind = e.Kind, Titles = e.Titles, Rank = best.rank, Language = best.l });
             }
         }
 
