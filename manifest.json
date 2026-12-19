@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/perlingon/jellyfin-plugin-media-insights/main/assets/thumb.png",
     "versions": [
       {
+        "version": "1.26.2.1",
+        "changelog": "Keep the search cap when a web-search turn resumes (#77)",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.26.2.1/MediaInsights_1.26.2.1_jellyfin-12.zip",
+        "checksum": "74c947a9bbeda8a80b1eb20138a8136b",
+        "timestamp": "2026-12-19T23:57:34Z"
+      },
+      {
         "version": "1.26.2.0",
         "changelog": "Keep collection names with an abbreviation untranslated (#75)",
         "targetAbi": "12.0.0.0",
