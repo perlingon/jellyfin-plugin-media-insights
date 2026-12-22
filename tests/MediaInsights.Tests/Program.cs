@@ -212,6 +212,11 @@ var plBack = store.ReadNfo(plNfo)!;
 Check(plBack.PlotShort == pl.PlotShort && plBack.PlotSource == "omdb" && plBack.OriginalOverview == "" && plBack.Titles!["sv"] == "Papillon – flykten"
     && plBack.TitlesChecked!.SequenceEqual(new[] { "sv", "de" }) && plBack.Taglines!["de"] == "Flucht ist alles." && plBack.Tagline == pl.Tagline
     && plBack.Translations!["sv"].PlotLong == "Lång handling.", "plots, titles and taglines kept in the nfo");
+var skNfo = Path.Combine(Path.GetTempPath(), "mi-skip.nfo");
+File.WriteAllText(skNfo, "<?xml version=\"1.0\"?>\n<movie>\n  <title>X</title>\n</movie>\n");
+InsightsStore.WriteNfo(skNfo, new Insights { Skip = "negative", PlotShort = "A plot.", PlotLong = "A plot.", PlotSource = "omdb", Trivia = new() { "One." } });
+var skBack = store.ReadNfo(skNfo)!;
+Check(skBack.Skip == "negative" && skBack.PlotSource == "omdb" && skBack.PlotShort == "A plot." && skBack.Trivia.Count == 1, "skipped title keeps plot, plot source and trivia in the nfo");
 Check(Sources.CleanTitle("Papillon (film, 2017)") == "Papillon" && Sources.CleanTitle("Dark (TV-serie)") == "Dark" && Sources.CleanTitle("Gudfadern") == "Gudfadern" && Sources.CleanTitle("M (Fritz Lang)") == "M (Fritz Lang)", "wikidata label cleaned");
 var tl = InsightsGenerator.PickTaglines("En svensk tagline", "sv", new Dictionary<string, string> { ["en"] = "An English tagline", ["de"] = "Ein Slogan" }, new[] { "sv", "de" }, null);
 Check(tl.English == "An English tagline" && tl.Others["sv"] == "En svensk tagline" && tl.Others["de"] == "Ein Slogan", "taglines: Jellyfin's own for the library language, TMDb for the rest");
