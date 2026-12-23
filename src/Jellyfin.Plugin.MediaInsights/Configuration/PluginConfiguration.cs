@@ -214,6 +214,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Library connections for person pages: directors, reunions, frequent co-stars and recurring collections (no Claude).</summary>
     public bool EnableLibraryConnections { get; set; } = true;
 
+    /// <summary>Clients may ask the server to read the start of a file before playback, so a sleeping disk is awake in time.</summary>
+    public bool EnableWarmup { get; set; } = true;
+
     /// <summary>
     /// Collections whose collections count as themes, comma-separated collection IDs, plus "top" for
     /// collections not inside any other. Empty: every collection without collections in it counts.
