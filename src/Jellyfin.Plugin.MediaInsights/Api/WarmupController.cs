@@ -55,10 +55,7 @@ public class WarmupController : ControllerBase
 
         var paths = new List<string>();
         paths.Add(video.Path);
-        foreach (var other in video.GetLinkedAlternateVersions())
-        {
-            paths.Add(other.Path);
-        }
+        paths.AddRange(video.LocalAlternateVersions);
 
         var now = DateTime.UtcNow;
         if (Recent.TryGetValue(itemId, out var last) && now - last < Cooldown)
