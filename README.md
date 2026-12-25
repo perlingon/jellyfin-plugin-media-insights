@@ -341,7 +341,7 @@ in and 40 directed, the first 20 of each cast). The answer then has
 `tmdb`, `title`, `released`, `poster`) and `outsidePictures` (TMDb pictures for
 people and film series without a library item); `themes` are TMDb film series.
 Each film is fetched once and kept on the server for 90 days. The **Find library
-connections** task fetches ahead everyone who acts in or directs two or more films
+connections** task (nightly, and about 10 minutes after new titles are added) fetches ahead everyone who acts in or directs two or more films
 in the library; others are fetched when first asked for. Without a TMDb ID
 on the person, or if TMDb can't answer, the library's connections are returned.
 
