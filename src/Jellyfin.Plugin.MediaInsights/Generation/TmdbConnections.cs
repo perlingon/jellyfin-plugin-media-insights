@@ -4,6 +4,8 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using MediaBrowser.Common.Configuration;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Model.Entities;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.MediaInsights.Generation;
@@ -68,22 +70,27 @@ public class TmdbConnections
 
     private const int MaxActed = 80;
     private const int MaxDirected = 40;
+    private const int MaxFailuresInARow = 10;
 
     /// <summary>Films with fewer TMDb votes are mostly shorts, specials and other minor titles.</summary>
     private const int MinVotes = 10;
 
-    private static readonly TimeSpan FilmAge = TimeSpan.FromDays(30);
+    // Credits of a released film hardly change
+    private static readonly TimeSpan FilmAge = TimeSpan.FromDays(90);
+    private static readonly TimeSpan SeriesAge = TimeSpan.FromDays(30);
     private static readonly TimeSpan FilmographyAge = TimeSpan.FromDays(7);
 
     private static readonly Regex SelfCharacter = new(@"\b(himself|herself|themselves|themself|self)\b|archive footage", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private readonly Sources _sources;
     private readonly LibraryConnections _library;
+    private readonly ILibraryManager _libraryManager;
     private readonly ILogger<TmdbConnections> _logger;
     private readonly string _folder;
 
-    public TmdbConnections(Sources sources, LibraryConnections library, IApplicationPaths paths, ILogger<TmdbConnections> logger)
+    public TmdbConnections(Sources sources, LibraryConnections library, ILibraryManager libraryManager, IApplicationPaths paths, ILogger<TmdbConnections> logger)
     {
+        _libraryManager = libraryManager;
         _sources = sources;
         _library = library;
         _logger = logger;
@@ -103,31 +110,12 @@ public class TmdbConnections
 
         try
         {
-            var filmography = await CachedAsync($"person-{self}", FilmographyAge, () => FilmographyAsync(self, apiKey, ct)).ConfigureAwait(false);
-            if (filmography is null)
-            {
-                return null;
-            }
-
-            var wanted = filmography.Acted.Concat(filmography.Directed).Distinct().ToList();
-            var fetched = await Task.WhenAll(wanted.Select(id => TryAsync(() => CachedAsync($"film-{id}", FilmAge, () => FilmAsync(id, apiKey, ct))))).ConfigureAwait(false);
-            var films = fetched.OfType<TmdbFilm>().ToList();
-            // Better the library's connections than half a filmography
-            if (films.Count * 2 < wanted.Count)
+            if (await FetchAsync(self, apiKey, ct).ConfigureAwait(false) is not var (filmography, films, series))
             {
                 return null;
             }
 
             var (libraryFilms, libraryCollections) = _library.ByTmdbId();
-            var series = new List<TmdbSeries>();
-            foreach (var group in films.Where(f => f.CollectionId is not null).GroupBy(f => f.CollectionId!.Value).Where(g => g.Count() >= LibraryConnections.MinFilmsInTheme))
-            {
-                if (await TryAsync(() => CachedAsync($"series-{group.Key}", FilmAge, () => SeriesAsync(group.Key, apiKey, ct))).ConfigureAwait(false) is { } found)
-                {
-                    series.Add(found);
-                }
-            }
-
             return Build(
                 name,
                 personId,
@@ -145,6 +133,87 @@ public class TmdbConnections
             _logger.LogWarning("Media Insights: TMDb connections failed: {Message}", e.Message);
             return null;
         }
+    }
+
+    /// <summary>
+    /// Fetches ahead the filmographies of everyone with two or more films in the library, so their
+    /// pages open at once. What is already kept and fresh isn't fetched again.
+    /// </summary>
+    public async Task PrefetchAsync(string apiKey, RunProgress run, CancellationToken ct)
+    {
+        var names = _library.PeopleWithFilms(LibraryConnections.MinFilmsTogether);
+        run.Phase("tmdb", LibraryConnections.LibraryShare, 100, names.Count);
+        var fetched = 0;
+        var failedInARow = 0;
+        foreach (var name in names)
+        {
+            ct.ThrowIfCancellationRequested();
+            run.Working(name);
+            if (_library.LibraryPersonId(name) is { } id
+                && _libraryManager.GetItemById(id)?.GetProviderId(MetadataProvider.Tmdb) is { } tmdbId
+                && int.TryParse(tmdbId, NumberStyles.None, CultureInfo.InvariantCulture, out var self))
+            {
+                try
+                {
+                    if (await FetchAsync(self, apiKey, ct).ConfigureAwait(false) is not null)
+                    {
+                        fetched++;
+                        failedInARow = 0;
+                        run.Count(c => c.TmdbPeople = fetched);
+                    }
+                    else
+                    {
+                        failedInARow++;
+                    }
+                }
+                catch (Exception e) when (e is HttpRequestException or JsonException or IOException or TaskCanceledException && !ct.IsCancellationRequested)
+                {
+                    _logger.LogDebug("Media Insights: no TMDb filmography for person {Id}: {Message}", self, e.Message);
+                    failedInARow++;
+                }
+            }
+
+            // A wrong key or TMDb being down: no use going through everyone
+            if (failedInARow >= MaxFailuresInARow)
+            {
+                _logger.LogWarning("Media Insights: TMDb doesn't answer, stopped fetching filmographies after {Count} people", fetched);
+                break;
+            }
+
+            run.Step();
+        }
+
+        _logger.LogInformation("Media Insights: filmographies of {Count} of {Total} people are ready", fetched, names.Count);
+    }
+
+    /// <summary>One person's filmography, its films and their series; null when most of it can't be had.</summary>
+    private async Task<(TmdbFilmography, List<TmdbFilm>, List<TmdbSeries>)?> FetchAsync(int self, string apiKey, CancellationToken ct)
+    {
+        var filmography = await CachedAsync($"person-{self}", FilmographyAge, () => FilmographyAsync(self, apiKey, ct)).ConfigureAwait(false);
+        if (filmography is null)
+        {
+            return null;
+        }
+
+        var wanted = filmography.Acted.Concat(filmography.Directed).Distinct().ToList();
+        var fetched = await Task.WhenAll(wanted.Select(id => TryAsync(() => CachedAsync($"film-{id}", FilmAge, () => FilmAsync(id, apiKey, ct))))).ConfigureAwait(false);
+        var films = fetched.OfType<TmdbFilm>().ToList();
+        // Better the library's connections than half a filmography
+        if (films.Count * 2 < wanted.Count)
+        {
+            return null;
+        }
+
+        var series = new List<TmdbSeries>();
+        foreach (var group in films.Where(f => f.CollectionId is not null).GroupBy(f => f.CollectionId!.Value).Where(g => g.Count() >= LibraryConnections.MinFilmsInTheme))
+        {
+            if (await TryAsync(() => CachedAsync($"series-{group.Key}", SeriesAge, () => SeriesAsync(group.Key, apiKey, ct))).ConfigureAwait(false) is { } found)
+            {
+                series.Add(found);
+            }
+        }
+
+        return (filmography, films, series);
     }
 
     /// <summary>

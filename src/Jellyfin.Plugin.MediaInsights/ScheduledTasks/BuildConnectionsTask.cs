@@ -3,13 +3,19 @@ using MediaBrowser.Model.Tasks;
 
 namespace Jellyfin.Plugin.MediaInsights.ScheduledTasks;
 
-/// <summary>Reads the library for library connections (no Claude, no web).</summary>
+/// <summary>
+/// Reads the library for library connections (no Claude; no web unless films outside the library
+/// are on, when it also fetches filmographies from TMDb).
+/// </summary>
 public class BuildConnectionsTask : IScheduledTask, IConfigurableScheduledTask
 {
     private readonly LibraryConnections _connections;
 
-    public BuildConnectionsTask(LibraryConnections connections)
+    private readonly TmdbConnections _tmdb;
+
+    public BuildConnectionsTask(LibraryConnections connections, TmdbConnections tmdb)
     {
+        _tmdb = tmdb;
         _connections = connections;
     }
 
@@ -19,7 +25,8 @@ public class BuildConnectionsTask : IScheduledTask, IConfigurableScheduledTask
 
     public string Description =>
         "Reads who acts in and directs each film and show, and which collections hold them, for the "
-        + "library connections on person pages. Uses only the library: no AI, no cost.";
+        + "library connections on person pages. No AI, no cost. With films outside the library turned on, "
+        + "also fetches from TMDb the filmographies of everyone with two or more films.";
 
     public string Category => "Media Insights";
 
@@ -39,8 +46,17 @@ public class BuildConnectionsTask : IScheduledTask, IConfigurableScheduledTask
         };
     }
 
-    public Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken) =>
-        Plugin.Instance?.Configuration.EnableLibraryConnections == false
-            ? Task.CompletedTask
+    public Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
+    {
+        var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
+        if (!cfg.EnableLibraryConnections)
+        {
+            return Task.CompletedTask;
+        }
+
+        // With films outside the library on, filmographies are fetched ahead from TMDb
+        return cfg.ConnectionsOutsideLibrary && !string.IsNullOrWhiteSpace(cfg.TmdbApiKey)
+            ? _connections.BuildAsync(progress, cancellationToken, (run, ct) => _tmdb.PrefetchAsync(cfg.TmdbApiKey, run, ct))
             : _connections.BuildAsync(progress, cancellationToken);
+    }
 }
