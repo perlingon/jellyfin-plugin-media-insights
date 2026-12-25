@@ -14,6 +14,8 @@ namespace Jellyfin.Plugin.MediaInsights.Generation;
 /// series get a renewal check of their own, new films and series get OMDb's plots (free, also
 /// in batch mode), and they are written by a generate run. Each addition restarts the wait, so a bulk import becomes one run. With the Batch API on,
 /// new titles wait for the nightly batch (a run now would pay full price or start a tiny batch).
+/// Library connections are updated the same way (no AI, so also in batch mode), which with films
+/// outside the library turned on fetches the filmographies of people now in two or more films.
 /// </summary>
 public sealed class NewItemWatcher : IHostedService, IDisposable
 {
@@ -32,6 +34,7 @@ public sealed class NewItemWatcher : IHostedService, IDisposable
     private readonly HashSet<Guid> _newPlots = new();
     private readonly CancellationTokenSource _stop = new();
     private bool _newTitles;
+    private bool _newConnections;
     private Timer? _timer;
 
     public NewItemWatcher(ILibraryManager library, RenewalChecker renewal, UsageLog usage, TaskProgress tracker, ITaskManager tasks, InsightsGenerator generator, ILogger<NewItemWatcher> logger)
@@ -82,7 +85,8 @@ public sealed class NewItemWatcher : IHostedService, IDisposable
         var wanted = e.Item is Series ? cfg.EnableSeries : cfg.EnableMovies;
         var write = cfg.WriteNewTitles && !cfg.UseBatchApi && wanted;
         var plot = wanted && cfg.PlotsOn() && !string.IsNullOrWhiteSpace(cfg.OmdbApiKey); // free: also in batch mode
-        if (!series && !write && !plot)
+        var connections = cfg.EnableLibraryConnections;
+        if (!series && !write && !plot && !connections)
         {
             return;
         }
@@ -100,6 +104,7 @@ public sealed class NewItemWatcher : IHostedService, IDisposable
             }
 
             _newTitles |= write;
+            _newConnections |= connections;
             Restart(Delay);
         }
     }
@@ -117,6 +122,20 @@ public sealed class NewItemWatcher : IHostedService, IDisposable
         List<Guid> series;
         List<Guid> plots;
         bool write;
+        bool connections;
+        lock (_lock)
+        {
+            connections = _newConnections;
+            _newConnections = false;
+        }
+
+        // Free and independent of the other runs; queued behind a connections run already going
+        if (connections)
+        {
+            _logger.LogInformation("Media Insights: new titles in the library; updating library connections");
+            _tasks.QueueScheduledTask<BuildConnectionsTask>();
+        }
+
         lock (_lock)
         {
             if (running.GetValueOrDefault("renewal")?.Running == true || running.GetValueOrDefault("generate")?.Running == true)
