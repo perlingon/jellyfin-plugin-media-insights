@@ -42,6 +42,11 @@ public class ConnectionTitle
     [JsonPropertyName("tmdbCollection")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? TmdbCollection { get; set; }
+
+    /// <summary>A film's TMDb ID, to match it against filmographies from TMDb.</summary>
+    [JsonPropertyName("tmdb")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Tmdb { get; set; }
 }
 
 /// <summary>One collection (box set) in the connections index.</summary>
@@ -80,7 +85,7 @@ public class ConnectionCollection
 public class ConnectionsIndex
 {
     /// <summary>The index layout; an older one is rebuilt before use.</summary>
-    public const int CurrentFormat = 3;
+    public const int CurrentFormat = 4;
 
     [JsonPropertyName("format")]
     public int Format { get; set; }
@@ -307,6 +312,21 @@ public class PersonConnections
     /// <summary>The same actors grouped like <see cref="CoStarGroups"/> (same rules, titles and sort).</summary>
     [JsonPropertyName("directedGroups")]
     public List<CoStarGroup> DirectedGroups { get; set; } = new();
+
+    /// <summary>"tmdb" when built from whole filmographies on TMDb; absent for the library's connections.</summary>
+    [JsonPropertyName("source")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Source { get; set; }
+
+    /// <summary>With source "tmdb": the films in the answer that the library doesn't have.</summary>
+    [JsonPropertyName("outsideFilms")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<OutsideFilm>? OutsideFilms { get; set; }
+
+    /// <summary>With source "tmdb": TMDb pictures of people and collections the library has no item for, by ID.</summary>
+    [JsonPropertyName("outsidePictures")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<OutsidePicture>? OutsidePictures { get; set; }
 
     /// <summary>Row headings for the web UI in the asked language; only when ?language is given.</summary>
     [JsonPropertyName("uiText")]
@@ -677,6 +697,7 @@ public class LibraryConnections
                     Actors = Names(credits, PersonKind.Actor) ?? new List<string>(),
                     Directors = item is Series ? null : Names(credits, PersonKind.Director),
                     TmdbCollection = item is Series ? null : Clean(item.GetProviderId(MetadataProvider.TmdbCollection)),
+                    Tmdb = item is Series ? null : Clean(item.GetProviderId(MetadataProvider.Tmdb)),
                 });
             }
 
@@ -799,6 +820,18 @@ public class LibraryConnections
             c.Ancestors = seen.Count > 0 ? seen : null;
         }
     }
+
+    /// <summary>The library's films and collections by TMDb ID, or empty when the index isn't built.</summary>
+    internal (Dictionary<string, Guid> Films, Dictionary<string, Guid> Collections) ByTmdbId()
+    {
+        var index = Current()?.Index;
+        return (
+            (index?.Titles ?? new()).Where(t => !t.Show && t.Tmdb is not null).GroupBy(t => t.Tmdb!).ToDictionary(g => g.Key, g => g.First().Id),
+            (index?.Collections ?? new()).Where(c => c.Tmdb is not null).GroupBy(c => c.Tmdb!).ToDictionary(g => g.Key, g => g.First().Id));
+    }
+
+    /// <summary>The Jellyfin person item ID for a name, if the library has that person.</summary>
+    internal Guid? LibraryPersonId(string name) => PersonId(name);
 
     /// <summary>Collections that have collections in them, for the settings page.</summary>
     public List<ParentCollection> ParentCollections()
