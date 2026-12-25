@@ -805,6 +805,16 @@ Check(!InsightsStore.SetTag(withTag, null, "Classic").Contains("<tag>"), "nfo ta
     Check(answer.OutsideFilms!.Single().Id == outside && answer.OutsideFilms!.Single().Tmdb == 2, "tmdb connections: only films the library lacks are described");
     Check(answer.Themes.Single() is { Films: 2, CollectionSize: 3 } && answer.OutsidePictures!.Any(p => p.Path == "/b.jpg") && answer.OutsidePictures!.Any(p => p.Path == "/p.jpg"),
         "tmdb connections: film series as themes, with pictures");
+    var library = new ConnectionsIndex
+    {
+        Titles = new()
+        {
+            new() { Id = Guid.NewGuid(), Actors = new() { "Once", "Twice", "Both" }, Directors = new() { "Both" } },
+            new() { Id = Guid.NewGuid(), Actors = new() { "Twice" }, Directors = new() { "Both" } },
+            new() { Id = Guid.NewGuid(), Show = true, Actors = new() { "Once" } },
+        },
+    };
+    Check(LibraryConnections.PeopleWithFilms(library, 2).SequenceEqual(new[] { "Both", "Twice" }), "tmdb connections: fetched ahead for people with two or more films, shows not counted");
 }
 
 // Library connections: a small made-up library.
