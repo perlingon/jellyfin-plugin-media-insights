@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/perlingon/jellyfin-plugin-media-insights/main/assets/thumb.png",
     "versions": [
       {
+        "version": "1.28.0.0",
+        "changelog": "Merge pull request #81 from perlingon/claude/project-thread-q8hmke",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.28.0.0/MediaInsights_1.28.0.0_jellyfin-12.zip",
+        "checksum": "bfd9839168fa176e5dc2bc87549d95e0",
+        "timestamp": "2026-12-25T01:18:19Z"
+      },
+      {
         "version": "1.27.0.0",
         "changelog": "Merge pull request #80 from perlingon/claude/project-thread-q8hmke",
         "targetAbi": "12.0.0.0",
