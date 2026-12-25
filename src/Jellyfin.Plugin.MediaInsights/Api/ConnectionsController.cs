@@ -3,6 +3,7 @@ using System.Text.Json;
 using Jellyfin.Plugin.MediaInsights.Generation;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Model.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -19,10 +20,12 @@ public class ConnectionsController : ControllerBase
     private readonly ILibraryManager _libraryManager;
     private readonly IUserManager _userManager;
     private readonly LibraryConnections _connections;
+    private readonly TmdbConnections _tmdb;
     private readonly ILogger<ConnectionsController> _logger;
 
-    public ConnectionsController(ILibraryManager libraryManager, IUserManager userManager, LibraryConnections connections, ILogger<ConnectionsController> logger)
+    public ConnectionsController(ILibraryManager libraryManager, IUserManager userManager, LibraryConnections connections, TmdbConnections tmdb, ILogger<ConnectionsController> logger)
     {
+        _tmdb = tmdb;
         _logger = logger;
         _libraryManager = libraryManager;
         _userManager = userManager;
@@ -34,13 +37,18 @@ public class ConnectionsController : ControllerBase
     /// their films sorted by recurring co-stars, frequent co-stars and recurring collections.
     /// Acting credits only. Computed from the library, refreshed by the "Find library connections" task.
     /// </summary>
+    /// <remarks>
+    /// An app connected to a Seerr server asks with <paramref name="seerr"/>. When the server's
+    /// "films outside the library" setting is on, the answer is then built from whole TMDb
+    /// filmographies ("source": "tmdb"); otherwise, or if TMDb can't answer, from the library.
+    /// </remarks>
     /// <response code="200">The connections.</response>
     /// <response code="404">Unknown person, or library connections are turned off.</response>
     [HttpGet("Persons/{personId}/Connections")]
     [Authorize]
     [ProducesResponseType(typeof(PersonConnections), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult> GetConnections([FromRoute] Guid personId, [FromQuery] string? language, CancellationToken ct)
+    public async Task<ActionResult> GetConnections([FromRoute] Guid personId, [FromQuery] string? language, [FromQuery] bool? seerr, CancellationToken ct)
     {
         var cfg = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
         if (!cfg.EnableLibraryConnections || _libraryManager.GetItemById(personId) is not Person person || string.IsNullOrWhiteSpace(person.Name))
@@ -55,7 +63,14 @@ public class ConnectionsController : ControllerBase
         }
 
         var canSee = Visibility();
-        var answer = _connections.ForPerson(person.Name, person.Id, cfg.ThemeCollectionParents, canSee);
+        PersonConnections? answer = null;
+        if (seerr == true && cfg.ConnectionsOutsideLibrary && !string.IsNullOrWhiteSpace(cfg.TmdbApiKey)
+            && person.GetProviderId(MediaBrowser.Model.Entities.MetadataProvider.Tmdb) is { Length: > 0 } tmdbId)
+        {
+            answer = await _tmdb.ForPersonAsync(person.Name, person.Id, tmdbId, cfg.TmdbApiKey, canSee, ct).ConfigureAwait(false);
+        }
+
+        answer ??= _connections.ForPerson(person.Name, person.Id, cfg.ThemeCollectionParents, canSee);
         if (answer is not null && !string.IsNullOrWhiteSpace(language))
         {
             // Headings for the web UI; a language stored before these words existed falls back to English per word.

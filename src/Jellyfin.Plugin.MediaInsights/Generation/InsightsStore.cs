@@ -200,6 +200,13 @@ public partial class InsightsStore
             var fromNfo = ReadNfo(nfo);
             if (fromNfo is not null)
             {
+                // Before 1.26.3.0 a skipped title's .nfo block held only the skip flag; the JSON
+                // file has its plot and trivia.
+                if (fromNfo.Skip is not null && fromNfo.PlotSource is null && ReadJson(item) is { Skip: not null } full)
+                {
+                    return full;
+                }
+
                 // .nfo blocks written before 1.16.2.0 lack the one-time check flags; the JSON file has them.
                 if (fromNfo.PartVersions is null || !fromNfo.EndTagChecked || !fromNfo.LostGemChecked)
                 {
@@ -496,7 +503,10 @@ public partial class InsightsStore
         {
             el.Add(new XAttribute("skip", data.Skip));
         }
-        else
+
+        // Skipped titles keep their plot, trivia and (unknown) awards, and plotsource marks them
+        // as written with those: without it the block reads as "never filled" and the title is
+        // written again on every run.
         {
             void Add(string name, string? value)
             {

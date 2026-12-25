@@ -31,6 +31,10 @@ public class RunSummary
     /// <summary>Series checked by the renewal check; library connections: films and shows read.</summary>
     public int Checked { get; set; }
 
+    /// <summary>Library connections: people whose TMDb filmography is ready.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int TmdbPeople { get; set; }
+
     /// <summary>Web searches the renewal check made.</summary>
     public int WebSearches { get; set; }
 

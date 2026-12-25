@@ -9,6 +9,46 @@
     "imageUrl": "https://raw.githubusercontent.com/perlingon/jellyfin-plugin-media-insights/main/assets/thumb.png",
     "versions": [
       {
+        "version": "1.29.0.0",
+        "changelog": "Merge pull request #82 from perlingon/claude/project-thread-q8hmke",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.29.0.0/MediaInsights_1.29.0.0_jellyfin-12.zip",
+        "checksum": "8dd1585135f83ffbd1764fbcf206f9b6",
+        "timestamp": "2026-12-25T01:22:06Z"
+      },
+      {
+        "version": "1.28.0.0",
+        "changelog": "Merge pull request #81 from perlingon/claude/project-thread-q8hmke",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.28.0.0/MediaInsights_1.28.0.0_jellyfin-12.zip",
+        "checksum": "bfd9839168fa176e5dc2bc87549d95e0",
+        "timestamp": "2026-12-25T01:18:19Z"
+      },
+      {
+        "version": "1.27.0.0",
+        "changelog": "Merge pull request #80 from perlingon/claude/project-thread-q8hmke",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.27.0.0/MediaInsights_1.27.0.0_jellyfin-12.zip",
+        "checksum": "040c29ba3dee927e55c53156e707c10b",
+        "timestamp": "2026-12-25T01:01:43Z"
+      },
+      {
+        "version": "1.26.3.0",
+        "changelog": "Keep plot and trivia in the nfo block of skipped titles (#78)",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.26.3.0/MediaInsights_1.26.3.0_jellyfin-12.zip",
+        "checksum": "40c364fcd37c3eaa528c3b9b6271e970",
+        "timestamp": "2026-12-22T06:31:14Z"
+      },
+      {
+        "version": "1.26.2.1",
+        "changelog": "Keep the search cap when a web-search turn resumes (#77)",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/perlingon/jellyfin-plugin-media-insights/releases/download/v1.26.2.1/MediaInsights_1.26.2.1_jellyfin-12.zip",
+        "checksum": "74c947a9bbeda8a80b1eb20138a8136b",
+        "timestamp": "2026-12-19T23:57:34Z"
+      },
+      {
         "version": "1.26.2.0",
         "changelog": "Keep collection names with an abbreviation untranslated (#75)",
         "targetAbi": "12.0.0.0",

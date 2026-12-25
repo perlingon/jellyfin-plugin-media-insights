@@ -42,6 +42,11 @@ public class ConnectionTitle
     [JsonPropertyName("tmdbCollection")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? TmdbCollection { get; set; }
+
+    /// <summary>A film's TMDb ID, to match it against filmographies from TMDb.</summary>
+    [JsonPropertyName("tmdb")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Tmdb { get; set; }
 }
 
 /// <summary>One collection (box set) in the connections index.</summary>
@@ -80,7 +85,7 @@ public class ConnectionCollection
 public class ConnectionsIndex
 {
     /// <summary>The index layout; an older one is rebuilt before use.</summary>
-    public const int CurrentFormat = 3;
+    public const int CurrentFormat = 4;
 
     [JsonPropertyName("format")]
     public int Format { get; set; }
@@ -308,6 +313,21 @@ public class PersonConnections
     [JsonPropertyName("directedGroups")]
     public List<CoStarGroup> DirectedGroups { get; set; } = new();
 
+    /// <summary>"tmdb" when built from whole filmographies on TMDb; absent for the library's connections.</summary>
+    [JsonPropertyName("source")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Source { get; set; }
+
+    /// <summary>With source "tmdb": the films in the answer that the library doesn't have.</summary>
+    [JsonPropertyName("outsideFilms")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<OutsideFilm>? OutsideFilms { get; set; }
+
+    /// <summary>With source "tmdb": TMDb pictures of people and collections the library has no item for, by ID.</summary>
+    [JsonPropertyName("outsidePictures")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<OutsidePicture>? OutsidePictures { get; set; }
+
     /// <summary>Row headings for the web UI in the asked language; only when ?language is given.</summary>
     [JsonPropertyName("uiText")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -374,6 +394,9 @@ public class LibraryConnections
 
     private const int MaxSeriesLookups = 300;
 
+    /// <summary>The library's part of the progress bar, in percent, when TMDb follows.</summary>
+    public const int LibraryShare = 10;
+
     /// <summary>Most recurring co-stars in an answer.</summary>
     public const int MaxCoStars = 50;
 
@@ -421,7 +444,10 @@ public class LibraryConnections
     /// Reads the library and replaces the index. The run shows in the Overview status box and in
     /// Jellyfin's scheduled tasks (progress goes out over the dashboard's web socket like any task's).
     /// </summary>
-    public async Task BuildAsync(IProgress<double>? progress, CancellationToken ct)
+    /// <param name="progress">Jellyfin's progress bar, when run as a task.</param>
+    /// <param name="ct">Cancels the run.</param>
+    /// <param name="then">More work shown as part of the run, after the new index is in use.</param>
+    public async Task BuildAsync(IProgress<double>? progress, CancellationToken ct, Func<RunProgress, CancellationToken, Task>? then = null)
     {
         await _buildLock.WaitAsync(ct).ConfigureAwait(false);
         var run = _tracker.Begin("connections", progress ?? new Progress<double>());
@@ -429,7 +455,8 @@ public class LibraryConnections
         try
         {
             var started = DateTime.UtcNow;
-            var index = ReadLibrary(run, ct);
+            // Reading the library is quick beside what may follow it
+            var index = ReadLibrary(run, then is null ? 100 : LibraryShare, ct);
             index.TmdbCollectionNames = await SeriesNamesAsync(index, ct).ConfigureAwait(false);
             Save(index);
             _prepared = new Prepared(index);
@@ -448,6 +475,10 @@ public class LibraryConnections
                 index.Titles.Count,
                 index.Collections.Count,
                 (DateTime.UtcNow - started).TotalSeconds);
+            if (then is not null)
+            {
+                await then(run, ct).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -628,7 +659,7 @@ public class LibraryConnections
         File.Move(_path + ".tmp", _path, true);
     }
 
-    private ConnectionsIndex ReadLibrary(RunProgress run, CancellationToken ct)
+    private ConnectionsIndex ReadLibrary(RunProgress run, double share, CancellationToken ct)
     {
         var items = _libraryManager.GetItemList(new InternalItemsQuery
         {
@@ -639,7 +670,7 @@ public class LibraryConnections
         var titles = new List<ConnectionTitle>(items.Count);
         // Titles per person, any role, for the person search
         var credited = new Dictionary<string, IndexedPerson>(StringComparer.OrdinalIgnoreCase);
-        run.Phase("titles", 0, 85, items.Count);
+        run.Phase("titles", 0, share * .85, items.Count);
         for (var start = 0; start < items.Count; start += PeopleBatch)
         {
             ct.ThrowIfCancellationRequested();
@@ -677,6 +708,7 @@ public class LibraryConnections
                     Actors = Names(credits, PersonKind.Actor) ?? new List<string>(),
                     Directors = item is Series ? null : Names(credits, PersonKind.Director),
                     TmdbCollection = item is Series ? null : Clean(item.GetProviderId(MetadataProvider.TmdbCollection)),
+                    Tmdb = item is Series ? null : Clean(item.GetProviderId(MetadataProvider.Tmdb)),
                 });
             }
 
@@ -695,7 +727,7 @@ public class LibraryConnections
         var movieIds = titles.Where(t => !t.Show).Select(t => t.Id).ToHashSet();
         var boxSetIds = boxSets.Select(b => b.Id).ToHashSet();
         var collections = new List<ConnectionCollection>(boxSets.Count);
-        run.Phase("collections", 85, 100, boxSets.Count);
+        run.Phase("collections", share * .85, share, boxSets.Count);
         foreach (var boxSet in boxSets)
         {
             ct.ThrowIfCancellationRequested();
@@ -799,6 +831,31 @@ public class LibraryConnections
             c.Ancestors = seen.Count > 0 ? seen : null;
         }
     }
+
+    /// <summary>The library's films and collections by TMDb ID, or empty when the index isn't built.</summary>
+    internal (Dictionary<string, Guid> Films, Dictionary<string, Guid> Collections) ByTmdbId()
+    {
+        var index = Current()?.Index;
+        return (
+            (index?.Titles ?? new()).Where(t => !t.Show && t.Tmdb is not null).GroupBy(t => t.Tmdb!).ToDictionary(g => g.Key, g => g.First().Id),
+            (index?.Collections ?? new()).Where(c => c.Tmdb is not null).GroupBy(c => c.Tmdb!).ToDictionary(g => g.Key, g => g.First().Id));
+    }
+
+    /// <summary>Who acts in or directs at least <paramref name="min"/> of the library's films, most films first.</summary>
+    internal List<string> PeopleWithFilms(int min) => Current() is { } p ? PeopleWithFilms(p.Index, min) : new();
+
+    internal static List<string> PeopleWithFilms(ConnectionsIndex index, int min) =>
+        index.Titles.Where(t => !t.Show)
+            .SelectMany(t => t.Actors.Concat(t.Directors ?? new List<string>()).Distinct(StringComparer.OrdinalIgnoreCase))
+            .GroupBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() >= min)
+            .OrderByDescending(g => g.Count())
+            .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.Key)
+            .ToList();
+
+    /// <summary>The Jellyfin person item ID for a name, if the library has that person.</summary>
+    internal Guid? LibraryPersonId(string name) => PersonId(name);
 
     /// <summary>Collections that have collections in them, for the settings page.</summary>
     public List<ParentCollection> ParentCollections()

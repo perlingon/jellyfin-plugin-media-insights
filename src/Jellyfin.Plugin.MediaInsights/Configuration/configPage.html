@@ -359,6 +359,10 @@
                 </div>
                 </div>
                 <div class="mi-sub" data-show-if="EnableLibraryConnections">
+                    <div class="checkboxContainer checkboxContainer-withDescription" data-needs="TmdbApiKey">
+                        <label class="emby-checkbox-label"><input id="ConnectionsOutsideLibrary" type="checkbox" is="emby-checkbox" /><span>Connections - Seerr support - also show films outside the library</span></label>
+                        <div class="fieldDescription checkboxFieldDescription"><p>Apps connected to a Seerr server build the person page from the whole filmography on TMDb, so missing films can be requested. Apps without Seerr keep showing the library only.</p><p>The connections task (nightly, and about 10 minutes after new titles are added) fetches everyone with two or more films in the library ahead of time (the first run can take a while); others are fetched when first opened. Kept on the server. No AI, no cost. <span class="mi-needs">Needs the TMDb key under API keys.</span></p></div>
+                    </div>
                     <div class="checkboxListLabel mi-listLabel">Collections that count as themes</div>
                     <div class="fieldDescription"><p>Only collections with no collections in them count, and only where the actor is in at least 2 of their films. At most 4 are shown, most films first.</p><p>Tick the collections whose collections are themes, so technical or place collections stay out. None ticked: every collection counts.</p></div>
                     <div id="ThemeParentsList" class="checkboxList paperList checkboxList-paperList mi-list"></div>
@@ -849,6 +853,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                 if (t.running) {
                     var line = t.phase === 'collections' ? 'Reading collections' + of(t) + cur(t)
                         : t.phase === 'titles' ? 'Reading cast and directors' + of(t, 'titles')
+                        : t.phase === 'tmdb' ? 'Fetching filmographies from TMDb' + of(t, 'people') + cur(t)
                         : 'Running';
                     return line + bar(t.percent);
                 }
@@ -856,7 +861,8 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
                 if (!r) return 'Not built yet. Built tonight, or now with Run.';
                 var secs = Math.max(0, (new Date(r.finished) - new Date(r.started)) / 1000);
                 return 'Last run finished ' + clock(r.finished) + endNote(r) + ': ' + plural(r.checked || 0, 'title', 'titles') + ' and ' +
-                    plural(r.series || 0, 'collection', 'collections') + ' read in ' + (secs < 10 ? secs.toFixed(1) : Math.round(secs)) + ' s. No AI, no cost.';
+                    plural(r.series || 0, 'collection', 'collections') + ' read in ' + (secs < 10 ? secs.toFixed(1) : Math.round(secs)) + ' s' +
+                    (r.tmdbPeople ? ', filmographies of ' + plural(r.tmdbPeople, 'person', 'people') + ' ready' : '') + '. No AI, no cost.';
             }
 
             function renewalLine(t) {
@@ -1010,7 +1016,7 @@ curl -H 'Authorization: MediaBrowser Token="&lt;token&gt;"' \
             var text = ['ApiKey', 'Model', 'Effort', 'Languages', 'TmdbApiKey', 'OmdbApiKey', 'OverviewMode', 'AwardsPlacement', 'ConsensusHeading', 'MoodTitle', 'HeadsUpTitle', 'TriviaTitle', 'AwardsTitle', 'LabelModel'];
             var numbers = ['HideNotConfirmedMonths', 'RenewalWebChecksPerRun', 'RenewalMaxSearches', 'MonthlyCostCapUsd', 'TitlesPerRun', 'HiddenGemMaxTmdbVotes', 'TriviaMaxWords', 'TriviaMaxItems'];
             var checks = ['UseTranslations', 'EnableMovies', 'EnableSeries', 'WriteToNfo', 'FetchWikipediaTrivia', 'FetchWikidataAwards', 'WriteConsensus', 'WriteMood', 'WriteHeadsUp', 'TranslateUi', 'UseBatchApi', 'FetchPlots', 'EnableRenewalCheck', 'RevivalWatch', 'WriteSeriesStatus', 'CheckNewSeries', 'WriteNewTitles',
-                'HeadlineAsTag', 'WebShowConsensus', 'WebShowTrivia', 'WebShowRenewal', 'WebShowConnections', 'EnableLibraryConnections', 'TranslateLabels'];
+                'HeadlineAsTag', 'WebShowConsensus', 'WebShowTrivia', 'WebShowRenewal', 'WebShowConnections', 'EnableLibraryConnections', 'ConnectionsOutsideLibrary', 'TranslateLabels'];
             var page = document.querySelector('#MediaInsightsPage');
             // Radio lists (data-radio) act like a select: .value reads and sets the checked option.
             page.querySelectorAll('[data-radio]').forEach(function (group) {

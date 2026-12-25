@@ -21,6 +21,54 @@ public partial class Sources
         return data;
     }
 
+    private static readonly SemaphoreSlim TmdbParallel = new(8, 8);
+
+    /// <summary>
+    /// A TMDb answer without the one-at-a-time pacing of the other lookups, for filmographies that
+    /// someone is waiting on: a few at once (well within TMDb's limit). Null unless it has an id.
+    /// </summary>
+    internal async Task<JsonNode?> TmdbNowAsync(string pathAndQuery, string apiKey, CancellationToken ct)
+    {
+        var key = apiKey.Trim();
+        var bearer = key.Length > 40 ? key : null;
+        var url = "https://api.themoviedb.org/3/" + pathAndQuery
+            + (bearer is null ? (pathAndQuery.Contains('?') ? "&" : "?") + "api_key=" + Uri.EscapeDataString(key) : string.Empty);
+        await TmdbParallel.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            using var client = _httpClientFactory.CreateClient();
+            client.Timeout = TimeSpan.FromSeconds(15);
+            for (var attempt = 0; ; attempt++)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                request.Headers.UserAgent.ParseAdd(UserAgent);
+                if (bearer is not null)
+                {
+                    request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", bearer);
+                }
+
+                using var response = await client.SendAsync(request, ct).ConfigureAwait(false);
+                if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests && attempt < 3)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(attempt + 1), ct).ConfigureAwait(false);
+                    continue;
+                }
+
+                // The URL can hold the key, so the message doesn't include it
+                if (!response.IsSuccessStatusCode)
+                {
+                    throw new HttpRequestException($"TMDb answered {(int)response.StatusCode}");
+                }
+
+                return JsonNode.Parse(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+            }
+        }
+        finally
+        {
+            TmdbParallel.Release();
+        }
+    }
+
     /// <summary>A film series' (TMDb collection's) English name; null when TMDb doesn't know the id.</summary>
     public async Task<string?> TmdbCollectionNameAsync(string collectionId, string apiKey, CancellationToken ct)
     {

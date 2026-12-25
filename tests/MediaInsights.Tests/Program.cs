@@ -212,6 +212,11 @@ var plBack = store.ReadNfo(plNfo)!;
 Check(plBack.PlotShort == pl.PlotShort && plBack.PlotSource == "omdb" && plBack.OriginalOverview == "" && plBack.Titles!["sv"] == "Papillon – flykten"
     && plBack.TitlesChecked!.SequenceEqual(new[] { "sv", "de" }) && plBack.Taglines!["de"] == "Flucht ist alles." && plBack.Tagline == pl.Tagline
     && plBack.Translations!["sv"].PlotLong == "Lång handling.", "plots, titles and taglines kept in the nfo");
+var skNfo = Path.Combine(Path.GetTempPath(), "mi-skip.nfo");
+File.WriteAllText(skNfo, "<?xml version=\"1.0\"?>\n<movie>\n  <title>X</title>\n</movie>\n");
+InsightsStore.WriteNfo(skNfo, new Insights { Skip = "negative", PlotShort = "A plot.", PlotLong = "A plot.", PlotSource = "omdb", Trivia = new() { "One." } });
+var skBack = store.ReadNfo(skNfo)!;
+Check(skBack.Skip == "negative" && skBack.PlotSource == "omdb" && skBack.PlotShort == "A plot." && skBack.Trivia.Count == 1, "skipped title keeps plot, plot source and trivia in the nfo");
 Check(Sources.CleanTitle("Papillon (film, 2017)") == "Papillon" && Sources.CleanTitle("Dark (TV-serie)") == "Dark" && Sources.CleanTitle("Gudfadern") == "Gudfadern" && Sources.CleanTitle("M (Fritz Lang)") == "M (Fritz Lang)", "wikidata label cleaned");
 var tl = InsightsGenerator.PickTaglines("En svensk tagline", "sv", new Dictionary<string, string> { ["en"] = "An English tagline", ["de"] = "Ein Slogan" }, new[] { "sv", "de" }, null);
 Check(tl.English == "An English tagline" && tl.Others["sv"] == "En svensk tagline" && tl.Others["de"] == "Ein Slogan", "taglines: Jellyfin's own for the library language, TMDb for the rest");
@@ -636,6 +641,8 @@ Check(plan3.Contains("up to 3 searches") && plan3.IndexOf("season 5 renewed or c
 Check(RenewalPrompts.SearchPlan("Example Show", 5, 2).Contains("then \"Example Show renewed through season\""), "search plan with two searches keeps the multi-season search");
 Check(RenewalPrompts.SearchPlan("Example Show", 5, 1).Contains("renewed cancelled renewed through"), "search plan with one search combines all three");
 
+Check(ClaudeWriter.RemainingSearches(3, 3) == 1 && ClaudeWriter.RemainingSearches(3, 1) == 2 && ClaudeWriter.RemainingSearches(5, 0) == 5, "a resumed turn gets only the searches left");
+
 // Search log: which search found each source, and after which one the outcome was settled.
 var traceSteps = SearchTrace.Steps(System.Text.Json.Nodes.JsonNode.Parse("""
 [{"type":"server_tool_use","id":"s1","name":"web_search","input":{"query":"Example Show season 3"}},
@@ -771,6 +778,44 @@ var withTag = InsightsStore.SetTag(tagNfo, "Classic", "Cult");
 Check(withTag.Contains("<tag>Classic</tag>") && !withTag.Contains("<tag>Cult</tag>") && withTag.TrimEnd().EndsWith("</movie>"), "nfo tag swapped: " + withTag);
 Check(InsightsStore.SetTag(withTag, "Classic", null) == withTag, "nfo tag not added twice");
 Check(!InsightsStore.SetTag(withTag, null, "Classic").Contains("<tag>"), "nfo tag removed");
+
+// Connections from TMDb filmographies: the same rules, films outside the library included.
+{
+    var self = Guid.NewGuid();
+    var owned = Guid.NewGuid();
+    var credits = System.Text.Json.Nodes.JsonNode.Parse("""
+        {"cast":[{"id":1,"vote_count":50,"release_date":"2001-01-01"},{"id":2,"vote_count":40,"release_date":"2002-01-01"},
+          {"id":3,"vote_count":99,"release_date":"2003-01-01","character":"Self"},{"id":4,"vote_count":2,"release_date":"2004-01-01"},
+          {"id":5,"vote_count":99,"release_date":"2999-01-01"}],
+         "crew":[{"id":6,"vote_count":30,"release_date":"2005-01-01","job":"Director"},{"id":7,"vote_count":30,"release_date":"2005-01-01","job":"Writer"}]}
+        """)!;
+    var filmography = TmdbConnections.ParseFilmography(credits);
+    Check(filmography.Acted.SequenceEqual(new[] { 1, 2 }) && filmography.Directed.SequenceEqual(new[] { 6 }), "tmdb connections: released acted and directed films with votes, no appearances as oneself");
+    TmdbFilm Film(int id) => TmdbConnections.ParseFilm(System.Text.Json.Nodes.JsonNode.Parse($$$"""
+        {"id":{{{id}}},"title":"Film {{{id}}}","release_date":"200{{{id}}}-01-01","belongs_to_collection":{"id":9},
+         "credits":{"crew":[{"id":20,"name":"Dee Director","job":"Director"}],"cast":[{"id":100,"name":"Other Spelling"},{"id":21,"name":"Pat Pal","profile_path":"/p.jpg"}]}}
+        """)!);
+    var answer = TmdbConnections.Build("Lead", self, 100, new TmdbFilmography(new() { 1, 2 }, new()), new() { Film(1), Film(2) },
+        new() { new TmdbSeries(9, "Example Collection", 3, "/b.jpg") }, id => id == 1 ? owned : null, _ => null, _ => null, _ => true);
+    var outside = TmdbConnections.StandIn(2);
+    Check(answer.Source == "tmdb" && answer.DirectedBy.Single().Name == "Dee Director" && answer.DirectedBy.Single().Items!.OrderBy(i => i).SequenceEqual(new[] { owned, outside }.OrderBy(i => i)),
+        "tmdb connections: directors over library and outside films");
+    Check(answer.FrequentCoStars.Single().Name == "Pat Pal" && answer.FrequentCoStars.Single().Id == TmdbConnections.StandIn(21) && answer.FrequentCoStars.Single().LibraryCount == 0,
+        "tmdb connections: co-stars by TMDb ID, the person themselves left out");
+    Check(answer.OutsideFilms!.Single().Id == outside && answer.OutsideFilms!.Single().Tmdb == 2, "tmdb connections: only films the library lacks are described");
+    Check(answer.Themes.Single() is { Films: 2, CollectionSize: 3 } && answer.OutsidePictures!.Any(p => p.Path == "/b.jpg") && answer.OutsidePictures!.Any(p => p.Path == "/p.jpg"),
+        "tmdb connections: film series as themes, with pictures");
+    var library = new ConnectionsIndex
+    {
+        Titles = new()
+        {
+            new() { Id = Guid.NewGuid(), Actors = new() { "Once", "Twice", "Both" }, Directors = new() { "Both" } },
+            new() { Id = Guid.NewGuid(), Actors = new() { "Twice" }, Directors = new() { "Both" } },
+            new() { Id = Guid.NewGuid(), Show = true, Actors = new() { "Once" } },
+        },
+    };
+    Check(LibraryConnections.PeopleWithFilms(library, 2).SequenceEqual(new[] { "Both", "Twice" }), "tmdb connections: fetched ahead for people with two or more films, shows not counted");
+}
 
 // Library connections: a small made-up library.
 {

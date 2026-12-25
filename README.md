@@ -332,6 +332,19 @@ inside any other collection" adds the top-level ones. None ticked: every collect
 without collections in it counts. `GET /MediaInsights/Connections/ParentCollections`
 (administrators) lists the parent collections.
 
+**Films outside the library (Seerr).** With the setting **Connections - Seerr
+support - also show films outside the library** on (needs the TMDb key), an app
+connected to a Seerr server adds `?seerr=true` and gets connections built from
+the person's whole filmography on TMDb, by the same rules (up to 80 films acted
+in and 40 directed, the first 20 of each cast). The answer then has
+`"source": "tmdb"`, `outsideFilms` (the listed films the library lacks: `id`,
+`tmdb`, `title`, `released`, `poster`) and `outsidePictures` (TMDb pictures for
+people and film series without a library item); `themes` are TMDb film series.
+Each film is fetched once and kept on the server for 90 days. The **Find library
+connections** task (nightly, and about 10 minutes after new titles are added) fetches ahead everyone who acts in or directs two or more films
+in the library; others are fetched when first asked for. Without a TMDb ID
+on the person, or if TMDb can't answer, the library's connections are returned.
+
 ### `GET /MediaInsights/Persons/Search?query=…`
 
 Person search for apps: the people credited in **two or more** of the library's movies
