@@ -215,6 +215,12 @@ public class PluginConfiguration : BasePluginConfiguration
     public bool EnableLibraryConnections { get; set; } = true;
 
     /// <summary>
+    /// Apps with a Seerr server get connections from whole TMDb filmographies, films outside the
+    /// library included (needs a TMDb key). Off: library only.
+    /// </summary>
+    public bool ConnectionsOutsideLibrary { get; set; }
+
+    /// <summary>
     /// Collections whose collections count as themes, comma-separated collection IDs, plus "top" for
     /// collections not inside any other. Empty: every collection without collections in it counts.
     /// </summary>
