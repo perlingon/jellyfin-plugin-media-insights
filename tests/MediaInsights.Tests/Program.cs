@@ -1047,6 +1047,8 @@ Check(!InsightsStore.SetTag(withTag, null, "Classic").Contains("<tag>"), "nfo ta
     var sug = LabelTranslations.SuggestLabels(li, "hel", "sv");
     Check(sug.Single().Text == "Helger" && sug.Single().Titles == 30, "labels: suggestions in the user's language");
     Check(LabelTranslations.SuggestLabels(li, "se", "sv").Single().Text == "holiday season", "labels: a later word of the name is suggested");
+    Check(sug.Single().Language == "sv" && LabelTranslations.SuggestLabels(li, "se", "sv").Single().Language == string.Empty,
+        "labels: suggestions say which language their text is in");
     Check(LabelTranslations.WordStartRank("Science fiction", "fic") == 1 && LabelTranslations.WordStartRank("Science fiction", "sci") == 0 && LabelTranslations.WordStartRank("Science fiction", "ien") == -1,
         "labels: word starts only");
     var people = new ConnectionsIndex { People = new() { new() { Name = "Sam Example", Movies = 3 }, new() { Name = "Example Sample", Movies = 50 } } };
